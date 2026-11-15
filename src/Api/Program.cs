@@ -6,6 +6,7 @@ using Common.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddProblemDetails();
 builder.Services.AddApiSecurity(builder.Configuration);
 builder.Services.AddUserContext();
 builder.Services.AddDatabaseBootstrap(builder.Configuration);
@@ -20,6 +21,9 @@ if (args.Contains("--migrate"))
     await app.Services.MigrateAllAsync(CancellationToken.None);
     return;
 }
+
+// Unexpected failures: 500 with a ProblemDetails body and no exception text (Failure -> 500, CLAUDE.md).
+app.UseExceptionHandler();
 
 app.UseAuthentication();
 app.UseAuthorization();

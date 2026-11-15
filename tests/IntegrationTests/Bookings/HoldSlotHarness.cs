@@ -22,10 +22,44 @@ internal sealed class FakeFieldsQueries : IFieldsQueries
 
     public int Calls => _calls;
 
-    public Task<FieldSlotQuote> GetSlotQuoteAsync(Guid fieldId, DateTimeOffset startsAt, DateTimeOffset endsAt, CancellationToken cancellationToken)
+    /// <summary>When set, the call throws: the way to test what an unexpected failure looks like to a client.</summary>
+    public Exception? Failure { get; set; }
+
+    private TaskCompletionSource _everyoneArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _expected;
+    private int _arrived;
+
+    /// <summary>
+    /// Makes the next <paramref name="callers"/> quote requests wait for each other. All of them are then inside the
+    /// handler at the same moment and reach the database together: a real race, not a lucky interleaving.
+    /// A caller that never gets company fails after 15 s, which shows the requests were serialised somewhere.
+    /// </summary>
+    public void RequireConcurrency(int callers)
+    {
+        _everyoneArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _arrived = 0;
+        _expected = callers;
+    }
+
+    public async Task<FieldSlotQuote> GetSlotQuoteAsync(Guid fieldId, DateTimeOffset startsAt, DateTimeOffset endsAt, CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _calls);
-        return Task.FromResult(new FieldSlotQuote(Status, OwnerId, PriceMinor));
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
+        if (_expected > 0)
+        {
+            if (Interlocked.Increment(ref _arrived) == _expected)
+            {
+                _everyoneArrived.TrySetResult();
+            }
+
+            await _everyoneArrived.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
+        }
+
+        return new FieldSlotQuote(Status, OwnerId, PriceMinor);
     }
 }
 

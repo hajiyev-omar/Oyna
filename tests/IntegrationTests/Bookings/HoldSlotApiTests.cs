@@ -126,6 +126,19 @@ public sealed class HoldSlotApiTests(PostgresFixture postgres) : IAsyncLifetime
         await AssertProblem(response, HttpStatusCode.NotFound, "Bookings.FieldNotFound");
     }
 
+    [Fact]
+    public async Task An_unexpected_failure_should_be_a_500_problem_without_the_exception_text()
+    {
+        _factory.Fields.Failure = new InvalidOperationException("secret connection detail");
+        var client = _factory.ClientFor(Guid.NewGuid(), "player");
+
+        var response = await client.PostAsJsonAsync(Url, Body(Guid.NewGuid(), Guid.NewGuid(), Start));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        response.Content.Headers.ContentType!.MediaType.ShouldBe("application/problem+json");
+        (await response.Content.ReadAsStringAsync()).ShouldNotContain("secret connection detail");
+    }
+
     // ---- who may call ----
 
     [Fact]
