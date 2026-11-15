@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgis/postgis:17-3.5
+    container_name: oyna-postgres
+    environment:
+      POSTGRES_DB: oyna
+      POSTGRES_USER: oyna
+      POSTGRES_PASSWORD: oyna_dev   # local development only
+    ports:
+      - "5432:5432"
+    volumes:
+      - oyna-pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/01-extensions.sql:/docker-entrypoint-initdb.d/01-extensions.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oyna -d oyna"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  oyna-pgdata:
