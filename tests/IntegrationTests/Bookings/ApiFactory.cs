@@ -18,6 +18,9 @@ internal sealed class ApiFactory(PostgresFixture postgres, Dictionary<string, st
 {
     public FakeFieldsQueries Fields { get; } = new();
 
+    /// <summary>Everything the host logged at Error level: unexpected exceptions that clients only see as a bare 500.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Errors { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -37,7 +40,9 @@ internal sealed class ApiFactory(PostgresFixture postgres, Dictionary<string, st
                 options.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
                 options.DefaultChallengeScheme = TestAuthHandler.SchemeName;
             });
-            services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Warning));
+            services.AddLogging(logging => logging
+                .SetMinimumLevel(LogLevel.Warning)
+                .AddProvider(new ErrorCollector(Errors)));
         });
     }
 
@@ -77,5 +82,37 @@ internal sealed class TestAuthHandler(
         var identity = new ClaimsIdentity(claims, SchemeName);
         return Task.FromResult(AuthenticateResult.Success(
             new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
+    }
+}
+
+internal sealed class ErrorCollector(System.Collections.Concurrent.ConcurrentQueue<string> sink) : ILoggerProvider
+{
+    public ILogger CreateLogger(string categoryName) => new Collector(categoryName, sink);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class Collector(string category, System.Collections.Concurrent.ConcurrentQueue<string> sink) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            // EF logs every failed command as an error, including constraint violations the handler turns into
+            // domain errors. Only exceptions that reached the exception handler explain a 500.
+            if (IsEnabled(logLevel) && exception is not null && category.Contains("ExceptionHandler"))
+            {
+                var chain = new List<string>();
+                for (var e = exception; e is not null; e = e.InnerException)
+                {
+                    chain.Add($"{e.GetType().Name}: {e.Message.Split('\n')[0]}");
+                }
+
+                sink.Enqueue(string.Join(" <- ", chain));
+            }
+        }
     }
 }

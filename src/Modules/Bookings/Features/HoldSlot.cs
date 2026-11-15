@@ -96,6 +96,13 @@ internal static class HoldSlot
                 };
             }
 
+            // 4-8. The transaction.
+            return await HoldInTransactionAsync(command, hash, quote, cancellationToken);
+        }
+
+        private async Task<Result<Response>> HoldInTransactionAsync(
+            Command command, byte[] hash, FieldSlotQuote quote, CancellationToken cancellationToken)
+        {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             // 4. One player at a time: serialises the player's own holds and the limit count below.
@@ -109,6 +116,14 @@ internal static class HoldSlot
             {
                 return storedUnderLock;
             }
+
+            // 5b. One insert per field at a time. Two overlapping inserts that run together each find the other's
+            //     uncommitted row inside the exclusion-constraint check and wait for each other: PostgreSQL resolves
+            //     that as a deadlock, one victim per second, which a client would see as a 500. Queued here, the
+            //     loser instead meets the committed booking and gets a plain SlotTaken. Taken after the player's lock,
+            //     in the same order by everyone, so the two locks cannot form a cycle.
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock(hashtext({"field:" + command.FieldId}))", cancellationToken);
 
             // 6. Expired holds of this field and of this player step aside (conditional UPDATE, 0 rows = nothing to do).
             await ExpireOverdueHoldsAsync(command.FieldId, command.UserId, now, cancellationToken);

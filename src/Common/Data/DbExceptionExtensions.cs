@@ -19,14 +19,17 @@ public static class DbExceptionExtensions
     public static bool IsCheckViolation(this Exception exception, string? constraint = null) =>
         exception.IsViolation(CheckViolation, constraint);
 
+    // EF may wrap the database error more than once (e.g. InvalidOperationException -> DbUpdateException -> PostgresException).
     private static bool IsViolation(this Exception exception, string sqlState, string? constraint)
     {
-        var postgres = exception as PostgresException
-                       ?? (exception as DbUpdateException)?.InnerException as PostgresException
-                       ?? exception.InnerException as PostgresException;
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is PostgresException postgres)
+            {
+                return postgres.SqlState == sqlState && (constraint is null || postgres.ConstraintName == constraint);
+            }
+        }
 
-        return postgres is not null
-               && postgres.SqlState == sqlState
-               && (constraint is null || postgres.ConstraintName == constraint);
+        return false;
     }
 }
