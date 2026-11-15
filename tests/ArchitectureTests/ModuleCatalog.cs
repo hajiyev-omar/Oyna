@@ -48,6 +48,14 @@ internal static class ModuleCatalog
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
 
+    /// <summary>Every <c>*.Contracts</c> project on disk, including those of modules whose implementation does not exist yet.</summary>
+    public static IReadOnlyList<string> ContractsOnDisk() =>
+        Directory.GetDirectories(Path.Combine(SrcDirectory, "Modules"))
+            .Select(d => Path.GetFileName(d)!)
+            .Where(n => n.EndsWith(".Contracts", StringComparison.Ordinal))
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
     public static IEnumerable<object[]> AsTheoryData() => Discover().Select(m => new object[] { m });
 
     public static IReadOnlyList<string> ProjectReferences(string csprojPath) =>

@@ -26,11 +26,11 @@ public sealed partial class ModuleBoundaryTests
     [Theory, MemberData(nameof(Modules))]
     public void Module_project_references_only_core_and_foreign_contracts(ModuleInfo module)
     {
-        var allowedModules = ModuleCatalog.NamesOnDisk();
+        var contracts = ModuleCatalog.ContractsOnDisk();
 
         var violations = ModuleCatalog.ProjectReferences(module.ProjectFile)
             .Where(reference => !CoreProjects.Contains(reference))
-            .Where(reference => !IsModuleContracts(reference, allowedModules))
+            .Where(reference => !contracts.Contains(reference))
             .ToList();
 
         Assert.True(violations.Count == 0,
@@ -78,6 +78,19 @@ public sealed partial class ModuleBoundaryTests
     }
 
     // ---- Contracts: no dependencies, only snapshots (rule 4) ----
+
+    [Fact]
+    public void Every_contracts_project_on_disk_has_no_project_or_package_references()
+    {
+        // Covers Contracts of modules whose implementation does not exist yet (e.g. Fields.Contracts).
+        foreach (var name in ModuleCatalog.ContractsOnDisk())
+        {
+            var csproj = Path.Combine(ModuleCatalog.SrcDirectory, "Modules", name, name + ".csproj");
+
+            Assert.True(ModuleCatalog.ProjectReferences(csproj).Count == 0, $"{name} must not reference projects.");
+            Assert.True(ModuleCatalog.PackageReferences(csproj).Count == 0, $"{name} must not reference packages.");
+        }
+    }
 
     [Theory, MemberData(nameof(Modules))]
     public void Contracts_have_no_project_or_package_references(ModuleInfo module)
@@ -167,10 +180,6 @@ public sealed partial class ModuleBoundaryTests
             Assert.True(violations.Count == 0, $"{project} references modules: {string.Join(", ", violations)}.");
         }
     }
-
-    private static bool IsModuleContracts(string reference, IReadOnlyList<string> modules) =>
-        reference.EndsWith(".Contracts", StringComparison.Ordinal)
-        && modules.Contains(reference[..^".Contracts".Length]);   // own Contracts (it publishes there) or another module's
 
     private static bool IsPubliclyVisible(Type type) =>
         type.IsPublic || (type.IsNestedPublic && type.DeclaringType is { } outer && IsPubliclyVisible(outer));
