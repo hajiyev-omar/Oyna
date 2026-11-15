@@ -1,4 +1,5 @@
 using NpgsqlTypes;
+using SharedKernel;
 
 namespace Bookings.Domain;
 
@@ -42,6 +43,65 @@ internal sealed class Booking
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
+
+    public DateTimeOffset StartsAt => new(DateTime.SpecifyKind(Period.LowerBound, DateTimeKind.Utc));
+
+    public DateTimeOffset EndsAt => new(DateTime.SpecifyKind(Period.UpperBound, DateTimeKind.Utc));
+
+    /// <summary>
+    /// The lead-time guard on its own, so that HoldSlot can apply it before any lock or insert.
+    /// A slot must start at least <see cref="BookingsOptions.MinLeadMinutes"/> from now (inclusive).
+    /// </summary>
+    public static Error? CheckLeadTime(DateTimeOffset startsAt, DateTimeOffset now, BookingsOptions options) =>
+        startsAt < now.AddMinutes(options.MinLeadMinutes) ? BookingErrors.TooCloseToStart : null;
+
+    /// <summary>T1: a new booking in <see cref="BookingStatus.Held"/>. Timing values are copied from the settings.</summary>
+    public static Result<Booking> Hold(
+        Guid id,
+        Guid fieldId,
+        Guid ownerId,
+        Guid heldBy,
+        DateTimeOffset startsAt,
+        DateTimeOffset endsAt,
+        long priceMinor,
+        DateTimeOffset now,
+        BookingsOptions options)
+    {
+        if (endsAt <= startsAt)
+        {
+            return BookingErrors.InvalidPeriod;
+        }
+
+        if (CheckLeadTime(startsAt, now, options) is { } tooLate)
+        {
+            return tooLate;
+        }
+
+        // F1: collection_deadline = max(start - lead, created + late window). Always before start because
+        // the minimum lead is validated to be longer than the late window.
+        var deadline = Max(startsAt.AddHours(-options.CollectionLeadHours), now.AddMinutes(options.LateCollectionMinutes));
+
+        return new Booking
+        {
+            Id = id,
+            FieldId = fieldId,
+            OwnerId = ownerId,
+            Kind = BookingKind.Match,
+            HeldBy = heldBy,
+            Period = new NpgsqlRange<DateTime>(startsAt.UtcDateTime, true, endsAt.UtcDateTime, false),
+            Status = BookingStatus.Held,
+            PriceMinor = priceMinor,
+            CommissionBps = options.CommissionBps,
+            HoldExpiresAt = now.AddMinutes(options.HoldMinutes),
+            CollectionDeadline = deadline,
+            FreeCancelUntil = startsAt.AddHours(-options.FreeCancellationHours),
+            Version = 1,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+    }
+
+    private static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a >= b ? a : b;
 }
 
 /// <summary>bookings.requests: one row per (user, RequestId), written in the same transaction as the change.</summary>
