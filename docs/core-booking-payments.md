@@ -544,6 +544,7 @@ CREATE TABLE bookings.bookings (
     hold_expires_at     timestamptz,
     collection_deadline timestamptz,
     free_cancel_until   timestamptz,
+    version             bigint      NOT NULL DEFAULT 1 CHECK (version >= 1),   -- растёт на каждом переходе; это Version в событиях
     created_at          timestamptz NOT NULL,
     updated_at          timestamptz NOT NULL,
     CONSTRAINT ck_period_shape CHECK (NOT isempty(period) AND lower_inc(period) AND NOT upper_inc(period)),
@@ -557,6 +558,12 @@ CREATE TABLE bookings.bookings (
 
 -- не больше одного неоплаченного hold на игрока
 CREATE UNIQUE INDEX ux_bookings_one_hold_per_player ON bookings.bookings (held_by) WHERE status = 'Held';
+
+-- подсчёт лимита max_collecting_per_captain под advisory lock
+CREATE INDEX ix_bookings_held_by_active ON bookings.bookings (held_by) WHERE status IN ('Held', 'Collecting');
+
+-- таймер HoldExpired, гашение просроченных в HoldSlot, метрика «зависшие брони»
+CREATE INDEX ix_bookings_hold_expiry ON bookings.bookings (hold_expires_at) WHERE status = 'Held';
 
 -- идемпотентность команд; такая же таблица в Matches, Payments, Access
 CREATE TABLE bookings.requests (
@@ -572,7 +579,15 @@ CREATE TABLE bookings.requests (
 
 Лимит `max_collecting_per_captain` не выражается индексом (нужно «не больше двух»), поэтому `HoldSlot` берёт `pg_advisory_xact_lock(hashtext(held_by::text))` и считает строки игрока в `Held` и `Collecting` в той же транзакции. Лимит считается по создателю брони (`held_by`); после передачи капитанства бронь остаётся в лимите создателя — для диплома допустимо.
 
-Истёкший hold не блокирует слот навсегда: `HoldSlot` в своей транзакции сначала переводит просроченные `Held` этого поля в `Expired`, затем вставляет свою строку.
+Истёкший hold не блокирует слот навсегда. `HoldSlot` в своей транзакции сначала переводит в `Expired` все просроченные `Held` (`hold_expires_at <= now`) **этого поля и этого игрока** (условный `UPDATE ... WHERE status = 'Held' AND hold_expires_at <= @now`, `version + 1`), затем вставляет свою строку. Просроченные по полю освобождают слот (иначе `ex_bookings_no_overlap`), просроченные по игроку — `ux_bookings_one_hold_per_player`: таймер `HoldExpired` срабатывает на 60 с позже, и без этого игрок получил бы ложный `Bookings.HoldAlreadyActive` на чужом поле. Каждая погашенная бронь публикует `BookingExpiredV1` через outbox в той же транзакции. Если вставка затем падает (`SlotTaken`), откатывается и гашение: бронь погасит таймер.
+
+Таймер `HoldExpired` меняет бронь только при `status = 'Held' AND hold_expires_at <= now`; при 0 строк он ничего не делает (бронь уже оплачена, погашена лениво или отменена). Событие `SlotHeldV1` и планирование `HoldExpired` идут через outbox Wolverine в той же транзакции, что и вставка брони.
+
+**Порядок guard'ов в `HoldSlot`.** Проверка `min_lead_minutes` (`startsAt >= now + min_lead_minutes`) выполняется до обращения к базе: ограничение `ck_deadline_before_start` — страховка, а не источник ошибок для пользователя, а его срабатывание (`23514`) считается дефектом (`Failure`, 500). Чтобы страховка не срабатывала из-за настроек, при старте проверяется `min_lead_minutes > late_collection_minutes`.
+
+**Цена и правила поля.** Цена, владелец, часы работы и сетка периодов принадлежат Fields. `HoldSlot` читает их через read-only фасад `IFieldsQueries` (в `Fields.Contracts`) и копирует цену, `owner_id` и `commission_bps` в бронь: решение о деньгах не читает копию (правило 3 в `CLAUDE.md`). До появления модуля Fields в срезе Bookings существует только контракт `IFieldsQueries`, в тестах его заменяет fake. Настройки платформы из таблицы выше до появления админского хранилища берутся из секции `Bookings` конфигурации и копируются в бронь при создании.
+
+**Идемпотентность `HoldSlot`.** Два одновременных запроса с одним `(user_id, request_id)`: второй упирается в первичный ключ `bookings.requests`, откатывает свою транзакцию и возвращает сохранённый ответ первого (200); при другом хеше запроса — 409. В `requests` сохраняются только успешные ответы: бизнес-отказы (`SlotTaken` и др.) со временем меняются, повтор должен получить свежий результат.
 
 ### E2. Matches: матч и места
 
