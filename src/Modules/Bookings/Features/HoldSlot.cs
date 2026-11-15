@@ -3,9 +3,14 @@ using System.Text.Json.Serialization;
 using Bookings.Data;
 using Bookings.Domain;
 using Common.Data;
+using Common.Endpoints;
+using Common.Identity;
 using Common.Messaging;
 using Fields.Contracts;
 using FluentValidation;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
@@ -208,5 +213,30 @@ internal static class HoldSlot
             booking.CollectionDeadline!.Value,
             booking.FreeCancelUntil!.Value,
             now);
+    }
+
+    internal sealed class Endpoint : IEndpoint
+    {
+        public void MapEndpoint(IEndpointRouteBuilder app) =>
+            app.MapPost("bookings/holds", async (
+                    Request request,
+                    IUserContext user,
+                    ICommandHandler<Command, Response> handler,
+                    CancellationToken cancellationToken) =>
+                {
+                    var command = new Command(user.UserId, request.RequestId, request.FieldId, request.StartsAt, request.EndsAt);
+
+                    var result = await handler.Handle(command, cancellationToken);
+
+                    // 201 for a new hold, 200 for a replay of the same request. No Location: there is no GET yet.
+                    return result.Match(
+                        response => response.Replayed
+                            ? Results.Ok(response)
+                            : Results.Json(response, statusCode: StatusCodes.Status201Created),
+                        CustomResults.Problem);
+                })
+                .WithTags("Bookings")
+                .RequireAuthorization(Policies.Player)
+                .RequireRateLimiting(RateLimitPolicies.SlotHolds);
     }
 }

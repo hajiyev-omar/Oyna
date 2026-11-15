@@ -1,7 +1,9 @@
 using Bookings.Data;
 using Bookings.Domain;
+using Common.Endpoints;
 using Common.Messaging;
 using FluentValidation;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +35,9 @@ public static class BookingsModule
         // Next: the Wolverine outbox, events and timers (step 4).
         return services;
     }
+
+    public static IEndpointRouteBuilder MapBookings(this IEndpointRouteBuilder app) =>
+        app.MapModuleEndpoints(typeof(BookingsModule).Assembly);
 
     /// <summary>Applies pending migrations of this module. Called only from the separate --migrate step.</summary>
     public static async Task MigrateBookingsAsync(this IServiceProvider services, CancellationToken cancellationToken)
