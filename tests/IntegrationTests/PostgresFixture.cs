@@ -18,6 +18,8 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public NpgsqlDataSource DataSource { get; private set; } = null!;
 
+    public string ConnectionString { get; private set; } = null!;
+
     internal ServiceProvider Services { get; private set; } = null!;
 
     public async Task InitializeAsync()
@@ -25,6 +27,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         await _container.StartAsync();
 
         var connectionString = _container.GetConnectionString();
+        ConnectionString = connectionString;
         DataSource = NpgsqlDataSource.Create(connectionString);
 
         var configuration = new ConfigurationBuilder()

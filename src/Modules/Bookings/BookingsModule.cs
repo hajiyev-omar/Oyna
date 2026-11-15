@@ -1,7 +1,12 @@
 using Bookings.Data;
+using Bookings.Domain;
+using Common.Messaging;
+using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Bookings;
 
@@ -16,7 +21,16 @@ public static class BookingsModule
 
         services.AddDbContext<BookingsDbContext>(options => ConfigureDbContext(options, connectionString));
 
-        // Next steps: handlers, validators and Wolverine outbox are registered here with HoldSlot.
+        services.AddOptions<BookingsOptions>()
+            .Bind(configuration.GetSection(BookingsOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<BookingsOptions>, BookingsOptionsValidator>());
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddModuleHandlers(typeof(BookingsModule).Assembly);
+        services.AddValidatorsFromAssembly(typeof(BookingsModule).Assembly, includeInternalTypes: true);
+
+        // Next: the Wolverine outbox, events and timers (step 4).
         return services;
     }
 

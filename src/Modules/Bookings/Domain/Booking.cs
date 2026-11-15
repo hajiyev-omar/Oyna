@@ -67,6 +67,12 @@ internal sealed class Booking
         DateTimeOffset now,
         BookingsOptions options)
     {
+        // Everything stored is UTC: Npgsql refuses a timestamptz with a non-zero offset, and values derived
+        // from the start (deadline, free cancellation) would inherit the client's offset.
+        startsAt = startsAt.ToUniversalTime();
+        endsAt = endsAt.ToUniversalTime();
+        now = now.ToUniversalTime();
+
         if (endsAt <= startsAt)
         {
             return BookingErrors.InvalidPeriod;
@@ -122,4 +128,15 @@ internal sealed class IdempotentRequest
     public string? Response { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
+
+    public static IdempotentRequest Create(
+        Guid userId, Guid requestId, byte[] payloadHash, int statusCode, string response, DateTimeOffset now) => new()
+    {
+        UserId = userId,
+        RequestId = requestId,
+        PayloadHash = payloadHash,
+        StatusCode = statusCode,
+        Response = response,
+        CreatedAt = now,
+    };
 }

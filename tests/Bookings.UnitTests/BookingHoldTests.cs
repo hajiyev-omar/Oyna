@@ -66,6 +66,21 @@ public sealed class BookingHoldTests
         booking.EndsAt.ShouldBe(start.AddHours(1));
     }
 
+    [Fact]
+    public void Hold_should_derive_every_timestamp_in_utc_when_the_request_has_an_offset()
+    {
+        var start = new DateTimeOffset(2030, 6, 5, 19, 0, 0, TimeSpan.FromHours(4));
+
+        var booking = HoldAt(start);
+
+        // Npgsql writes timestamptz only with offset 0, so a derived value with +04:00 would fail on insert.
+        booking.HoldExpiresAt!.Value.Offset.ShouldBe(TimeSpan.Zero);
+        booking.CollectionDeadline!.Value.Offset.ShouldBe(TimeSpan.Zero);
+        booking.FreeCancelUntil!.Value.Offset.ShouldBe(TimeSpan.Zero);
+        booking.StartsAt.Offset.ShouldBe(TimeSpan.Zero);
+        booking.EndsAt.Offset.ShouldBe(TimeSpan.Zero);
+    }
+
     // ---- F1: collection_deadline = max(start - 3h, created + 30 min) ----
 
     [Fact]
