@@ -135,7 +135,7 @@ stateDiagram-v2
 
 | № | Переход | Модуль и триггер | Guard | Деньги |
 | --- | --- | --- | --- | --- |
-| S1 | — → `Reserved` | Matches, команды `CreateMatch` (место 1 капитана, при `cover_count > 0` вместе с оплачиваемыми местами, F17), `ApproveJoinRequest`, `JoinMatch`, `AcceptInvite` | бронь `Collecting` (или `Confirmed`, если есть место `Vacated` или `Covered` без игрока); рейтинг в диапазоне; у игрока нет активного места; есть свободный `seat_no` (под блокировкой строки матча) | Движения нет. Payments по `SeatReservedV1` создаёт payable; при `CreateMatch` с `cover_count > 0` вместо этого `BundleSeatsReservedV1` и один payable `Bundle` |
+| S1 | — → `Reserved` | Matches, команды `CreateMatch` (место 1 капитана, при `cover_count > 0` вместе с оплачиваемыми местами, F17), `ApproveJoinRequest`, `JoinMatch`, `AcceptInvite` | бронь `Held` (только `CreateMatch`: место капитана и места `Bundle` создаются вместе с бронью) или `Collecting` / `Confirmed` (остальные входы; `Confirmed` — только если есть место `Vacated` или `Covered` без игрока); рейтинг в диапазоне; у игрока нет активного места; есть свободный `seat_no` (под блокировкой строки матча) | Движения нет. Payments по `SeatReservedV1` создаёт payable; при `CreateMatch` с `cover_count > 0` вместо этого `BundleSeatsReservedV1` и один payable `Bundle` |
 | S2 | `Reserved` → `Paid` | Matches, событие `PaymentCapturedV1` (`SeatShare`; для места капитана при `Bundle` см. S6) | `status = Reserved`; иначе `SeatPaymentRejectedV1` | Проводка 1 или 2 уже сделана |
 | S3 | `Reserved` → `Expired` | Matches, таймер `SeatExpired` | `status = Reserved` и `expires_at <= now` | Движения нет. Payable закрыт |
 | S4 | `Paid` → `Released` | Matches, команда `LeaveMatch` | не капитан; бронь `Collecting` (статус читается через `IBookingsQueries`, не из копии) ИЛИ `now < free_cancel_until` | Возврат сразу (проводка 3). Если бронь была `Confirmed`, срабатывает T7 |
@@ -165,7 +165,7 @@ stateDiagram-v2
 
 ### B1. Создание матча и сбор до Confirmed
 
-Бронь подтверждается в момент, когда Payments видит `collected = target`; Bookings только реагирует на это событие.
+Бронь подтверждается в момент, когда Payments видит `collected = target`; Bookings только реагирует на это событие. Диаграмма показывает `cover_count = 0`; создание матча с оплатой мест (`cover_count > 0`, F17) — в B1b.
 
 ```mermaid
 sequenceDiagram
@@ -208,6 +208,55 @@ sequenceDiagram
     Note over M: копия статуса брони, билеты активны в Access
 ```
 
+### B1b. Создание матча с оплатой мест (F17)
+
+Капитан платит за свою долю и за `cover_count` других мест одним платежом. В примере поле 6000 q, 10 мест, `cover_count = 3`: payable `Bundle` на 2400 q (место 1 и три места без игрока). Если `cover_count = capacity − 1`, тем же платежом собирается вся цена, и бронь подтверждается сразу (T4 из `Held`).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as App (капитан)
+    participant B as Bookings
+    participant M as Matches
+    participant P as Payments
+    participant PSP
+    App->>B: POST /bookings/holds (fieldId, period, requestId)
+    B-->>App: 201 bookingId, price 6000, holdExpiresAt
+    B-)M: SlotHeldV1
+    B-)P: SlotHeldV1
+    Note over P: сбор target 6000, collected 0
+    App->>M: POST /matches (bookingId, capacity 10, cover_count 3)
+    Note over M: матч Draft, место 1 (SeatShare) и места 2–4 (TopUp, без игрока) Reserved, expires = holdExpiresAt
+    M-->>App: 201 matchId, bundleId, сумма 2400
+    M-)P: BundleSeatsReservedV1 (BundleId, Seats[] по 600)
+    Note over P: один payable Bundle 2400 и строки payable_seats по четырём местам
+    App->>P: POST /payments (payableId = bundleId, card, requestId)
+    P->>PSP: создать платёж 2400, idempotency key = paymentId
+    P-->>App: 202 paymentId, ссылка на оплату
+    alt платёж принят до hold_expires_at
+        PSP-)P: webhook captured
+        Note over P: одна транзакция, payable Open и не истёк, проводка 1 на 2400, collected 2400
+        P-)M: PaymentCapturedV1 (Bundle, SeatIds[])
+        P-)B: PaymentCapturedV1 (Bundle)
+        Note over M: S2 место 1 Paid, S6 места 2–4 Covered, матч Active
+        Note over B: T2 Held → Collecting
+        opt cover_count = capacity − 1, collected = target
+            P-)B: CollectionCompletedV1
+            Note over B: T4 Held или Collecting → Confirmed, порядок с T2 не важен
+            B-)M: BookingConfirmedV1
+        end
+    else платёж пришёл после hold_expires_at
+        PSP-)P: webhook captured
+        Note over P: payable не Open или истёк, платёж CapturedLate, проводка 10, места и collected не тронуты
+        P->>PSP: refund 2400, ключ late-{paymentId}
+        Note over B: таймер HoldExpired на hold_expires_at + 60 с, T3 Held → Expired
+        B-)M: BookingExpiredV1
+        Note over M: S8 все места Released, матч Cancelled
+        B-)P: BookingExpiredV1
+        Note over P: сбор и payable Bundle Closed
+    end
+```
+
 ### B2. Вход в открытый матч по заявке и 10 минут на оплату
 
 Место резервируется при одобрении, а не при подаче заявки, поэтому неодобренные заявки не занимают места.
@@ -246,7 +295,7 @@ sequenceDiagram
 
 ### B3. Доплата капитана до дедлайна или автоотмена
 
-Окна доплаты после дедлайна нет (F2): капитан доплачивает в любой момент сбора, на дедлайне несобранная бронь отменяется. За 30 минут до дедлайна, если сбор не полон, капитан получает push «не хватает 1800 q». В примере оплачено 7 мест из 10 (4200 q).
+Окна доплаты после дедлайна нет (F2): капитан доплачивает в любой момент сбора, на дедлайне несобранная бронь отменяется. За 30 минут до дедлайна, если сбор не полон, капитан получает push «не хватает 1800 q». В примере оплачено 7 мест из 10 (4200 q). Если часть мест оплачена платежом `TopUp` или `Bundle`, платёж один, а при отмене возвраты идут по его местам частями (E3, `payable_seats`).
 
 ```mermaid
 sequenceDiagram
@@ -262,7 +311,7 @@ sequenceDiagram
         Note over M: блокировка строки матча, свободные номера 8, 9, 10
         Note over M: S6 три места Reserved (TopUp), payer = капитан, expires = min(now + 10 мин, дедлайн)
         M-)P: TopUpSeatsReservedV1 (SeatIds, AmountMinor 1800)
-        Note over P: один payable TopUp 1800
+        Note over P: один payable TopUp 1800 и строки payable_seats по местам 8, 9, 10 (по 600)
         Cap->>P: POST /payments (payable TopUp, requestId)
         P->>PSP: платёж 1800
         PSP-)P: webhook captured
@@ -359,6 +408,8 @@ sequenceDiagram
 
 Два правила из F7: счёт принимается только от капитана стороны, чей вход на поле подтверждён (`CheckInConfirmedV1`, копия в Matches); если за 72 ч после матча счёт не ввёл никто, результат `NoResult` и рейтинг не меняется.
 
+Правило из F21: рейтинг меняется только у вошедших по QR (`CheckInConfirmedV1` с `Method = Qr`) и только если в составах вошедших поровну; иначе не меняется ни у кого. Матч `NoResult` не идёт в счёт первых десяти. Коэффициент K равен `rating_k_new` для первых `rating_new_matches` рейтинговых матчей игрока, затем `rating_k_regular`, и записывается в `rating_changes.k_factor`.
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -388,7 +439,7 @@ sequenceDiagram
         Note over M: таймер, guard status = OneSubmitted, Final (Timeout)
     end
     M-)R: MatchResultFinalizedV1
-    Note over R: одна транзакция, rating_changes UNIQUE (player_id, match_id), новый Elo
+    Note over R: считает только вошедших по QR и только при равном числе вошедших в составах, иначе рейтинг не меняется, одна транзакция, rating_changes UNIQUE (player_id, match_id), K в k_factor
     R-)M: PlayerRatingChangedV1
     Note over M: копия рейтинга для фильтра открытых матчей
 ```
@@ -416,7 +467,7 @@ Ledger — двойная запись в Payments, суммы в целых qə
 
 - Записи только добавляются. В каждой транзакции сумма дебетов равна сумме кредитов.
 - У каждой транзакции уникальный `idempotency_key`: `capture:{paymentId}`, `refund:{refundKey}`, `settle:{bookingId}`, `payout:{payoutId}`, `freeze:{disputeId}`.
-- Возврат ссылается на исходный платёж, возвращает ровно списанное и идёт тем же способом: карта на карту, корпоративный платёж на баланс компании.
+- Возврат ссылается на исходный платёж и идёт тем же способом: карта на карту, корпоративный платёж на баланс компании. Платёж за одно место возвращается целиком. Платёж за несколько мест (`TopUp`, `Bundle`) возвращается частичными возвратами по местам: сумма каждого берётся из `payments.payable_seats`, а не из события, сумма всех возвратов по платежу не больше суммы платежа (`ck_refunded`) и при отмене брони равна ей. Лишнего против списанного не возвращается никогда.
 - Комиссия считается один раз при расчёте, от цены брони: `commission = (price * bps + 5000) / 10000`, `owner = price - commission`.
 - Доли мест: `q = price / n`, `r = price % n`, первые `r` мест платят `q + 1`. Для 70 AZN на 9 игроков: места 1–7 платят 778 q, места 8–9 платят 777 q, всего 7000 q.
 
@@ -497,15 +548,15 @@ Ledger — двойная запись в Payments, суммы в целых qə
 | --- | --- | --- |
 | `SeatReservedV1` | `SeatId`, `MatchId`, `BookingId`, `SeatNo`, `PlayerId`, `AmountMinor`, `ExpiresAt`, `ReplacesSeatId?` | Payments: создаёт payable с `id = SeatId` |
 | `SeatPaidV1` | `SeatId`, `MatchId`, `BookingId`, `PlayerId` | Access: выпускает билет |
-| `SeatReleasedV1` | `SeatId`, `BookingId`, `PlayerId`, `Reason` (Expired, Left, Removed, Cancelled, CoveredReleased), `Refund` | Payments: закрывает payable; при `Refund = true` возврат по ключу `seat-{SeatId}:{PaymentId}`. Access: отзывает билет |
+| `SeatReleasedV1` | `SeatId`, `BookingId`, `PlayerId`, `Reason` (Expired, Left, Removed, Cancelled, CoveredReleased), `Refund` | Payments: закрывает payable; при `Refund = true` возврат по ключу `seat-{SeatId}:{PaymentId}`, сумма берётся из `payable_seats` (для `SeatShare` из `payables.amount_minor`), в событии суммы нет. Access: отзывает билет |
 | `SeatVacatedV1` | `SeatId`, `BookingId`, `PlayerId` | Access: отзывает билет |
 | `SeatPaymentRejectedV1` | `PaymentId`, `SeatId`, `Reason` | Payments: возврат |
-| `TopUpSeatsReservedV1` | `TopUpId`, `BookingId`, `CaptainId`, `Seats[]` (SeatId, AmountMinor), `ExpiresAt` | Payments: один payable `TopUp` с `id = TopUpId`, сумма = сумма по местам |
-| `BundleSeatsReservedV1` | `BundleId`, `BookingId`, `CaptainId`, `Seats[]` (SeatId, AmountMinor), `ExpiresAt` | Payments: один payable `Bundle` с `id = BundleId`, сумма = сумма по местам. Публикуется вместо `SeatReservedV1` при `CreateMatch` с `cover_count > 0` (F17) |
+| `TopUpSeatsReservedV1` | `TopUpId`, `BookingId`, `CaptainId`, `Seats[]` (SeatId, AmountMinor), `ExpiresAt` | Payments: один payable `TopUp` с `id = TopUpId`, сумма = сумма по местам, и по строке `payable_seats` на каждое место |
+| `BundleSeatsReservedV1` | `BundleId`, `BookingId`, `CaptainId`, `Seats[]` (SeatId, AmountMinor), `ExpiresAt` | Payments: один payable `Bundle` с `id = BundleId`, сумма = сумма по местам, и по строке `payable_seats` на каждое место. Публикуется вместо `SeatReservedV1` при `CreateMatch` с `cover_count > 0` (F17) |
 | `SeatUnassignedV1` | `SeatId`, `MatchId`, `PlayerId` | Access: отзывает билет. Публикуют S11 (снятие игрока с `Covered`) и S12 |
 | `SeatAssignedV1` | `SeatId`, `MatchId`, `BookingId`, `PlayerId`, `Source` (Captain, Link) | Access: выпускает билет игроку на месте, оплаченном капитаном (S9), если у игрока подходящий статус селфи (см. ниже) |
 | `MatchCancelledByCaptainV1` | `MatchId`, `BookingId`, `CaptainId` | Bookings: T9 |
-| `MatchResultFinalizedV1` | `MatchId`, `ScoreA`, `ScoreB`, `SideA[]`, `SideB[]`, `Source` (Agreed, Timeout, Admin, NoResult), `FinalizedAt` | Players: пересчёт Elo, кроме `Source = NoResult`, и только для вошедших по QR при равных составах по числу вошедших (F21). Teams: опционально |
+| `MatchResultFinalizedV1` | `MatchId`, `BookingId`, `ScoreA`, `ScoreB`, `SideA[]`, `SideB[]`, `Source` (Agreed, Timeout, Admin, NoResult), `FinalizedAt` | Players: пересчёт Elo, кроме `Source = NoResult`, и только для вошедших по QR (записи о входах по `BookingId`, см. E7) при равных составах по числу вошедших (F21). Teams: опционально |
 
 ### Payments.Contracts
 
@@ -522,13 +573,13 @@ Ledger — двойная запись в Payments, суммы в целых qə
 
 | Событие | Producer | Ключевые поля | Consumers и что они делают |
 | --- | --- | --- | --- |
-| `CheckInConfirmedV1` | Access | `CheckInId`, `BookingId`, `PlayerId`, `Method` (Qr, Manual), `ConfirmedAt` | Matches: отметка явки. Players: репутация (опционально) |
+| `CheckInConfirmedV1` | Access | `CheckInId`, `BookingId`, `PlayerId`, `Method` (Qr, Manual), `ConfirmedAt` | Matches: отметка явки. Players: запись о входе по QR для рейтинга (F21), репутация (опционально) |
 | `PlayerRatingChangedV1` | Players | `PlayerId`, `Rating`, `Version` | Matches: копия рейтинга для фильтра открытых матчей |
 | `PlayerSelfieAcceptedV1` | Players | `PlayerId`, `Status` (AutoChecked, ManualReview), `Version` | Access: выпускает отложенный билет |
 | `EmployeeLimitSetV1` | Companies | `CompanyId`, `TeamId`, `PlayerId`, `MonthlyLimitMinor`, `Version` | Payments: строка в `employee_limit_rules` |
 | `EmployeeRemovedFromTeamV1` | Companies | `CompanyId`, `TeamId`, `PlayerId` | Payments: правило неактивно |
 
-**Билет и селфи (F20).** Access выпускает билет по `SeatPaidV1` и `SeatAssignedV1`, только если у игрока статус селфи `AutoChecked` или `ManualReview`. Иначе билет ждёт `PlayerSelfieAcceptedV1`. Статус `Rejected` и блокировка «Это не он» (S-02b) билет не выпускают.
+**Билет и селфи (F20).** Access выпускает билет по `SeatPaidV1` и `SeatAssignedV1`, только если у игрока статус селфи `AutoChecked` или `ManualReview`. Иначе билет создаётся со статусом `Pending` и становится `Issued` по `PlayerSelfieAcceptedV1` (E6). Статус `Rejected` и блокировка «Это не он» (S-02b) билет не выпускают.
 
 ### Идемпотентность consumers
 
@@ -537,6 +588,7 @@ Inbox Wolverine ловит повтор одного сообщения в ко�
 | Consumer | Чем защищён |
 | --- | --- |
 | Payments, создание payable | `payables.id = SeatId`, `TopUpId` или `BundleId` (primary key) |
+| Payments, места payable | `payable_seats` PRIMARY KEY `(payable_id, seat_id)` и `UNIQUE (seat_id)` |
 | Payments, возврат | `refunds.refund_key` UNIQUE и `CHECK (refunded_minor <= amount_minor)` |
 | Payments, любая проводка | `ledger_transactions.idempotency_key` UNIQUE |
 | Bookings и Matches, переходы | условный `UPDATE ... WHERE status = <ожидаемый>`; 0 строк — переход уже сделан |
@@ -545,7 +597,7 @@ Inbox Wolverine ловит повтор одного сообщения в ко�
 
 ## E. Таблицы и ограничения
 
-Добавленное 16 ноября (F17–F22: `matches.invites`, `Bundle` в `payments.payables`, `ux_payables_one_bundle`) проверено отдельным прогоном на PostgreSQL 17, раздел Players описан списком полей без DDL. DDL остальных таблиц применён к PostgreSQL (встроенный PGlite, движок 18): схема создаётся, а 17 запрещённых операций (пересечение слотов, перебор сбора, несбалансированная проводка, второй вход и другие) отклоняются нужным ограничением. Нужен PostgreSQL 15+ из-за `UNIQUE NULLS NOT DISTINCT`.
+Добавленное 16 ноября (F17–F22: `matches.invites`, `Bundle` в `payments.payables`, `ux_payables_one_bundle`, `payments.payable_seats`, статус `Pending` в `access.tickets`) проверено отдельным прогоном на PostgreSQL 17, раздел Players описан списком полей без DDL. DDL остальных таблиц применён к PostgreSQL (встроенный PGlite, движок 18): схема создаётся, а 17 запрещённых операций (пересечение слотов, перебор сбора, несбалансированная проводка, второй вход и другие) отклоняются нужным ограничением. Нужен PostgreSQL 15+ из-за `UNIQUE NULLS NOT DISTINCT`.
 
 Для EF Core: статусы хранятся строкой (`HasConversion<string>()`), частичные индексы задаются через `HasFilter`, а `EXCLUDE`, триггер и расширение добавляются в миграцию через `migrationBuilder.Sql`. На строках со статусом стоит включить `xmin` как concurrency token.
 
@@ -714,6 +766,15 @@ CREATE UNIQUE INDEX ux_payables_one_topup ON payments.payables (booking_id)
 CREATE UNIQUE INDEX ux_payables_one_bundle ON payments.payables (booking_id)
     WHERE purpose = 'Bundle';
 
+-- места, которые оплачивает payable TopUp или Bundle, и сумма каждого места;
+-- заполняется из TopUpSeatsReservedV1 и BundleSeatsReservedV1 (Seats[] с AmountMinor)
+CREATE TABLE payments.payable_seats (
+    payable_id   uuid   NOT NULL REFERENCES payments.payables (id),
+    seat_id      uuid   NOT NULL UNIQUE,   -- место принадлежит ровно одному payable
+    amount_minor bigint NOT NULL CHECK (amount_minor > 0),
+    PRIMARY KEY (payable_id, seat_id)
+);
+
 CREATE TABLE payments.payments (
     id             uuid        PRIMARY KEY,
     payable_id     uuid        NOT NULL REFERENCES payments.payables (id),
@@ -760,7 +821,7 @@ CREATE TABLE payments.provider_events (
 );
 ```
 
-**`Bundle` (F17).** При `CreateMatch` с `cover_count > 0` Matches публикует `BundleSeatsReservedV1` вместо `SeatReservedV1`, а Payments создаёт один payable `Bundle` с `id = BundleId` на сумму доли капитана и всех выбранных мест. Собственного payable доли у места капитана в этом случае нет. Срок оплаты — `hold_expires_at`: не оплатил — hold истекает (T3), места `Released` (S8). Источник `Corporate` разрешён, только если вся сумма `Bundle` помещается в остаток месячного лимита пары (команда, сотрудник), иначе платить можно только картой (F19); разделённой оплаты нет. Платёж один, а возвраты идут по местам частичными возвратами этого платежа с ключом `seat-{seatId}:{paymentId}`; при отмене (T9, T10) сумма возвратов по всем местам равна сумме платежа. При `cover_count = 0` остаётся прежний поток с `SeatReservedV1`.
+**`Bundle` (F17).** При `CreateMatch` с `cover_count > 0` Matches публикует `BundleSeatsReservedV1` вместо `SeatReservedV1`, а Payments создаёт один payable `Bundle` с `id = BundleId` на сумму доли капитана и всех выбранных мест. Собственного payable доли у места капитана в этом случае нет. Срок оплаты — `hold_expires_at`: не оплатил — hold истекает (T3), места `Released` (S8). Источник `Corporate` разрешён, только если вся сумма `Bundle` помещается в остаток месячного лимита пары (команда, сотрудник), иначе платить можно только картой (F19); разделённой оплаты нет. Платёж один, а возвраты идут по местам частичными возвратами этого платежа с ключом `seat-{seatId}:{paymentId}`; при отмене (T9, T10) сумма возвратов по всем местам равна сумме платежа. Сумму возврата за место Payments берёт из `payable_seats` (для `SeatShare`, где `payables.id = seat_id`, из `payables.amount_minor`), а не из события: `SeatReleasedV1` суммы не несёт. Сумма строк `payable_seats` равна `payables.amount_minor`; это проверяет consumer в той же транзакции, которая создаёт payable. При `cover_count = 0` остаётся прежний поток с `SeatReservedV1`.
 
 Принятие платежа — одна транзакция из двух условных обновлений и проводки:
 
@@ -878,14 +939,15 @@ CREATE TABLE access.tickets (
     booking_id  uuid        NOT NULL,
     field_id    uuid        NOT NULL,
     player_id   uuid        NOT NULL,
-    status      text        NOT NULL CHECK (status IN ('Issued', 'Revoked')),
+    status      text        NOT NULL CHECK (status IN ('Pending', 'Issued', 'Revoked')),
     valid_from  timestamptz NOT NULL,
     valid_until timestamptz NOT NULL,
-    key_id      smallint    NOT NULL,   -- каким ключом подписан QR
-    CONSTRAINT ck_validity CHECK (valid_from < valid_until)
+    key_id      smallint,               -- каким ключом подписан QR; пуст, пока билет Pending
+    CONSTRAINT ck_validity CHECK (valid_from < valid_until),
+    CONSTRAINT ck_ticket_key CHECK (CASE status WHEN 'Issued' THEN key_id IS NOT NULL WHEN 'Pending' THEN key_id IS NULL ELSE true END)
 );
-CREATE UNIQUE INDEX ux_tickets_active ON access.tickets (booking_id, player_id) WHERE status = 'Issued';
-CREATE UNIQUE INDEX ux_tickets_one_per_seat ON access.tickets (seat_id) WHERE status = 'Issued';   -- снятый игрок освобождает место для нового билета
+CREATE UNIQUE INDEX ux_tickets_active ON access.tickets (booking_id, player_id) WHERE status IN ('Pending', 'Issued');
+CREATE UNIQUE INDEX ux_tickets_one_per_seat ON access.tickets (seat_id) WHERE status IN ('Pending', 'Issued');   -- снятый игрок освобождает место для нового билета
 
 CREATE TABLE access.check_ins (
     id            uuid        PRIMARY KEY,
@@ -921,6 +983,8 @@ CREATE UNIQUE INDEX ux_check_ins_one_entry ON access.check_ins (booking_id, play
 
 Сканирование создаёт строку `Scanned`, и входом она не считается. Сотрудник сверяет человека и переводит её в `Confirmed` или `Rejected`. Ручной впуск — строка сразу `Confirmed` с `method = 'Manual'` и причиной не короче 5 символов.
 
+**Билет и селфи (F20).** Билет создаётся по `SeatPaidV1` и `SeatAssignedV1`. Если у игрока статус селфи `AutoChecked` или `ManualReview`, билет сразу `Issued` и подписан (`key_id`). Иначе строка создаётся со статусом `Pending`: `key_id` пуст, QR игроку не выдаётся, вход невозможен ни по QR, ни вручную (F10). По `PlayerSelfieAcceptedV1` Access переводит `Pending` игрока в `Issued` и подписывает: `UPDATE ... SET status = 'Issued', key_id = @key WHERE player_id = @player AND status = 'Pending' AND valid_until > @now`, 0 строк — переход уже сделан. Если место освободилось раньше селфи, `Pending` отзывается так же, как `Issued` (`Revoked`). Статус селфи `Rejected` оставляет билет `Pending`.
+
 ### E7. Players: поля, нужные правилам F20–F22
 
 DDL профиля игрока пока не написан (модуль Players тонкий). Правила требуют таких полей:
@@ -928,7 +992,8 @@ DDL профиля игрока пока не написан (модуль Playe
 - `experience` (`Rare`, `Regular`, `Club`), `rating` int, `rated_matches` int (счётчик рейтинговых матчей; от `rating_new_matches` и больше K = `rating_k_regular`, дальше счётчик по смыслу не растёт);
 - `selfie_status` (`None`, `AutoChecked`, `ManualReview`, `Rejected`), `selfie_updated_at`, `selfie_entry_confirmations` int (сбрасывается новым фото);
 - `phone_changed_at` и история номеров `players.phone_history (player_id, phone, valid_from, valid_to, reason)`;
-- `rating_changes.k_factor smallint` рядом с уникальным ключом `(player_id, match_id)`: коэффициент записывается, чтобы пересчёт был воспроизводим.
+- `rating_changes.k_factor smallint` рядом с уникальным ключом `(player_id, match_id)`: коэффициент записывается, чтобы пересчёт был воспроизводим;
+- `players.qr_entries (booking_id, player_id)`: локальная запись о входах по QR из `CheckInConfirmedV1` (`Method = Qr`). Она нужна рейтингу (F21): `MatchResultFinalizedV1` несёт `BookingId`, по нему Players находит вошедших.
 
 ## F. Решения по открытым вопросам (14–16 ноября)
 
