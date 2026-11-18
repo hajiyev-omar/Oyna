@@ -87,7 +87,7 @@ A module is a business area, not a table. Add new modules with `/add-module`.
    **at capture time**; otherwise it is `CapturedLate` and refunded automatically.
 9. **Money.** Amounts are `long` in qəpik (`bigint` in the DB), never `decimal` in storage. Payments keeps an
    append-only **double-entry ledger**; every transaction balances to zero. A refund references the original
-   payment and returns exactly what was taken, by the same method. Shares use `Money.Split(total, n)`
+   payment and returns no more than was taken, by the same method (per seat for `TopUp` and `Bundle`). Shares use `Money.Split(total, n)`
    (remainder goes to the lowest seat numbers, the captain first). Commission is computed once at settlement:
    `owner = price − commission`. Payment providers sit behind `IPaymentGateway`; the diploma uses a realistic
    fake (intent → provider call with idempotency key → signed webhook, `Unknown` on timeout, reconciliation job).
