@@ -11,6 +11,7 @@ Bookings, Matches, Payments or Access. If code and that document disagree, stop 
 ## Architecture
 
 Modular monolith. One process, one PostgreSQL database (with `btree_gist` and `postgis`), **one schema per module**.
+The one exception is the infrastructure schema `wolverine` (outbox, inbox, scheduled messages) owned by Api and created by `--migrate`.
 
 ```
 src/
