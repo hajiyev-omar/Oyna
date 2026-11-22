@@ -1,4 +1,5 @@
 using Api.Database;
+using Api.Messaging;
 using Api.Security;
 using Bookings;
 using Common.Identity;
@@ -12,6 +13,7 @@ builder.Services.AddUserContext();
 builder.Services.AddDatabaseBootstrap(builder.Configuration);
 builder.Services.AddBookings(builder.Configuration);
 builder.Services.AddHandlerDecorators();   // once, after every module: see HandlerRegistration
+builder.Host.UseOynaMessaging(builder.Configuration);
 
 var app = builder.Build();
 

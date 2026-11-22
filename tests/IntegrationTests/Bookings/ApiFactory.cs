@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -20,6 +21,12 @@ internal sealed class ApiFactory(PostgresFixture postgres, Dictionary<string, st
 
     /// <summary>Everything the host logged at Error level: unexpected exceptions that clients only see as a bare 500.</summary>
     public System.Collections.Concurrent.ConcurrentQueue<string> Errors { get; } = new();
+
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        postgres.ResetMessaging();
+        return base.CreateHost(builder);
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -44,6 +51,12 @@ internal sealed class ApiFactory(PostgresFixture postgres, Dictionary<string, st
                 .SetMinimumLevel(LogLevel.Warning)
                 .AddProvider(new ErrorCollector(Errors)));
         });
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync();
+        TestPools.Release();
     }
 
     public HttpClient ClientFor(Guid? userId, params string[] roles)

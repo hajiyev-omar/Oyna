@@ -1,11 +1,15 @@
+using Api.Messaging;
 using Bookings;
 using Bookings.Features;
 using Common.Messaging;
 using Fields.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using SharedKernel;
+using Wolverine;
 
 namespace IntegrationTests.Bookings;
 
@@ -63,35 +67,47 @@ internal sealed class FakeFieldsQueries : IFieldsQueries
     }
 }
 
-/// <summary>The real handler pipeline (validation and logging decorators included) over real PostgreSQL, with a fake clock and a fake Fields.</summary>
+/// <summary>
+/// The real handler pipeline (validation and logging decorators included) over real PostgreSQL, with a fake clock and a
+/// fake Fields, inside a started Wolverine host configured exactly like Api. The test assembly's
+/// <see cref="BookingEventsHandler"/> subscribes to the events, so they are stored and delivered as they will be once
+/// Matches and Payments exist.
+/// </summary>
 internal sealed class HoldSlotHarness : IAsyncDisposable
 {
+    private readonly IHost _host;
+
     public HoldSlotHarness(PostgresFixture postgres, Dictionary<string, string?>? settings = null)
     {
         Clock = new FakeTimeProvider(new DateTimeOffset(2030, 6, 1, 12, 0, 0, TimeSpan.Zero));
 
-        var values = new Dictionary<string, string?> { ["ConnectionStrings:Database"] = postgres.ConnectionString };
-        foreach (var (key, value) in settings ?? [])
-        {
-            values[key] = value;
-        }
+        var builder = Host.CreateApplicationBuilder();
+        builder.Configuration.AddInMemoryCollection(
+            new Dictionary<string, string?> { ["ConnectionStrings:Database"] = postgres.ConnectionString });
+        builder.Configuration.AddInMemoryCollection(settings ?? []);
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
-
-        Services = new ServiceCollection()
-            .AddLogging()
+        builder.Services
             .AddSingleton<TimeProvider>(Clock)
             .AddSingleton<IFieldsQueries>(Fields)
-            .AddBookings(configuration)
-            .AddHandlerDecorators()
-            .BuildServiceProvider();
+            .AddBookings(builder.Configuration)
+            .AddHandlerDecorators();
+        builder.UseWolverine(options =>
+        {
+            Messaging.Configure(options, postgres.ConnectionString);
+            options.Discovery.IncludeAssembly(typeof(BookingEventsHandler).Assembly);
+        });
+
+        _host = builder.Build();
+        postgres.ResetMessaging();
+        _host.Start();
     }
 
     public FakeTimeProvider Clock { get; }
 
     public FakeFieldsQueries Fields { get; } = new();
 
-    public ServiceProvider Services { get; }
+    public IServiceProvider Services => _host.Services;
 
     public DateTimeOffset Now => Clock.GetUtcNow();
 
@@ -109,5 +125,14 @@ internal sealed class HoldSlotHarness : IAsyncDisposable
             CancellationToken.None);
     }
 
-    public ValueTask DisposeAsync() => Services.DisposeAsync();
+    /// <summary>Delivers the timer message now, through Wolverine and Api's handler, as the scheduler would.</summary>
+    public Task FireHoldExpiredAsync(Guid bookingId) =>
+        Services.GetRequiredService<IMessageBus>().InvokeAsync(new BookingsModule.HoldExpired(bookingId));
+
+    public async ValueTask DisposeAsync()
+    {
+        await _host.StopAsync();
+        _host.Dispose();
+        TestPools.Release();
+    }
 }

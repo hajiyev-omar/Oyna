@@ -1,3 +1,4 @@
+using Api.Messaging;
 using Bookings;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,7 +18,10 @@ internal static class DatabaseBootstrap
     internal static void Configure(DbContextOptionsBuilder options, string connectionString) =>
         options.UseNpgsql(connectionString);
 
-    /// <summary>The --migrate step: extensions first, then every module in turn. Never runs on application start.</summary>
+    /// <summary>
+    /// The --migrate step: extensions first, then every module in turn, then Wolverine's envelope tables.
+    /// Never runs on application start.
+    /// </summary>
     public static async Task MigrateAllAsync(this IServiceProvider services, CancellationToken cancellationToken)
     {
         await using (var scope = services.CreateAsyncScope())
@@ -27,5 +31,6 @@ internal static class DatabaseBootstrap
         }
 
         await services.MigrateBookingsAsync(cancellationToken);
+        await services.MigrateMessagingAsync();
     }
 }

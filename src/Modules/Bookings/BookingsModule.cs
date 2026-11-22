@@ -1,5 +1,6 @@
 using Bookings.Data;
 using Bookings.Domain;
+using Bookings.Timers;
 using Common.Endpoints;
 using Common.Messaging;
 using FluentValidation;
@@ -16,6 +17,12 @@ public static class BookingsModule
 {
     internal const string Schema = "bookings";
 
+    /// <summary>
+    /// Timer message T3, scheduled by HoldSlot. Public only because Wolverine accepts public message and handler types;
+    /// it is not a contract: other modules never send it. The handler lives in Api and calls <see cref="HandleHoldExpiredAsync"/>.
+    /// </summary>
+    public sealed record HoldExpired(Guid BookingId);
+
     public static IServiceCollection AddBookings(this IServiceCollection services, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString("Database")
@@ -29,11 +36,22 @@ public static class BookingsModule
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<BookingsOptions>, BookingsOptionsValidator>());
         services.TryAddSingleton(TimeProvider.System);
 
+        services.AddScoped<HoldExpiry>();
+        services.AddScoped<HoldExpiredTimer>();
+
         services.AddModuleHandlers(typeof(BookingsModule).Assembly);
         services.AddValidatorsFromAssembly(typeof(BookingsModule).Assembly, includeInternalTypes: true);
 
-        // Next: the Wolverine outbox, events and timers (step 4).
         return services;
+    }
+
+    /// <summary>Entry point for the Wolverine handler of <see cref="HoldExpired"/> in Api. True when this run expired the booking.</summary>
+    public static async Task<bool> HandleHoldExpiredAsync(
+        IServiceScopeFactory scopes, HoldExpired message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var timer = scope.ServiceProvider.GetRequiredService<HoldExpiredTimer>();
+        return await timer.RunAsync(message.BookingId, cancellationToken);
     }
 
     public static IEndpointRouteBuilder MapBookings(this IEndpointRouteBuilder app) =>

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Bookings.Contracts;
 using Bookings.Data;
 using Bookings.Domain;
 using Common.Data;
@@ -12,10 +13,10 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
-using Npgsql;
 using SharedKernel;
+using Wolverine;
+using Wolverine.EntityFrameworkCore;
 
 namespace Bookings.Features;
 
@@ -57,6 +58,8 @@ internal static class HoldSlot
 
     internal sealed class Handler(
         BookingsDbContext db,
+        IDbContextOutbox<BookingsDbContext> outbox,
+        HoldExpiry expiry,
         IFieldsQueries fields,
         TimeProvider clock,
         IOptions<BookingsOptions> options) : ICommandHandler<Command, Response>
@@ -96,7 +99,7 @@ internal static class HoldSlot
                 };
             }
 
-            // 4-8. The transaction.
+            // 4-9. The transaction.
             return await HoldInTransactionAsync(command, hash, quote, cancellationToken);
         }
 
@@ -126,7 +129,9 @@ internal static class HoldSlot
                 $"SELECT pg_advisory_xact_lock(hashtext({"field:" + command.FieldId}))", cancellationToken);
 
             // 6. Expired holds of this field and of this player step aside (conditional UPDATE, 0 rows = nothing to do).
-            await ExpireOverdueHoldsAsync(command.FieldId, command.UserId, now, cancellationToken);
+            //    Each one publishes BookingExpiredV1 into this transaction's outbox: an early return below rolls back
+            //    both the expiry and its events, and the timer expires those bookings later.
+            await expiry.ExpireOverdueAsync(command.FieldId, command.UserId, now, cancellationToken);
 
             // 7. Limits. The Held check is more specific than the total, so it goes first.
             if (await db.Bookings.AnyAsync(b => b.HeldBy == command.UserId && b.Status == BookingStatus.Held, cancellationToken))
@@ -175,7 +180,13 @@ internal static class HoldSlot
                 return await FindStoredAsync(command, hash, clock.GetUtcNow(), cancellationToken) ?? BookingErrors.SlotTaken;
             }
 
+            // 9. Event and timer in the same transaction as the row (rule 3, rule 8). Sent only after the commit.
+            await outbox.PublishAsync(ToSlotHeld(booking, now));
+            await outbox.ScheduleAsync(
+                new BookingsModule.HoldExpired(booking.Id), booking.HoldExpiresAt!.Value + Booking.TimerDelay);
+
             await transaction.CommitAsync(cancellationToken);
+            await outbox.FlushOutgoingMessagesAsync();
             return response;
         }
 
@@ -203,20 +214,6 @@ internal static class HoldSlot
             return original with { ServerTime = now, Replayed = true };
         }
 
-        private async Task ExpireOverdueHoldsAsync(Guid fieldId, Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
-        {
-            var transaction = (NpgsqlTransaction)db.Database.CurrentTransaction!.GetDbTransaction();
-            await using var command = new NpgsqlCommand("""
-                UPDATE bookings.bookings
-                SET status = 'Expired', version = version + 1, updated_at = @now
-                WHERE status = 'Held' AND hold_expires_at <= @now AND (field_id = @field OR held_by = @user)
-                """, transaction.Connection, transaction);
-            command.Parameters.AddWithValue("now", now.ToUniversalTime());
-            command.Parameters.AddWithValue("field", fieldId);
-            command.Parameters.AddWithValue("user", userId);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-
         private static Response ToResponse(Booking booking, DateTimeOffset now) => new(
             booking.Id,
             booking.Status.ToString(),
@@ -228,6 +225,22 @@ internal static class HoldSlot
             booking.CollectionDeadline!.Value,
             booking.FreeCancelUntil!.Value,
             now);
+
+        private static SlotHeldV1 ToSlotHeld(Booking booking, DateTimeOffset now) => new(
+            Guid.NewGuid(),
+            now,
+            booking.Version,
+            booking.Id,
+            booking.FieldId,
+            booking.OwnerId,
+            booking.HeldBy!.Value,
+            booking.StartsAt,
+            booking.EndsAt,
+            booking.PriceMinor,
+            booking.CommissionBps,
+            booking.HoldExpiresAt!.Value,
+            booking.CollectionDeadline!.Value,
+            booking.FreeCancelUntil!.Value);
     }
 
     internal sealed class Endpoint : IEndpoint

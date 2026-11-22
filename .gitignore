@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Contract snapshot output of a failed ArchitectureTests run
+*.received.txt

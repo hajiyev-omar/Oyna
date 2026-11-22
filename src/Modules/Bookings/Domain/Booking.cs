@@ -6,6 +6,9 @@ namespace Bookings.Domain;
 /// <summary>Data shape of bookings.bookings (E1). Transitions and factories arrive with the features.</summary>
 internal sealed class Booking
 {
+    /// <summary>Timers fire this long after the deadline the user sees (CLAUDE.md rule 8, timer table of the core document).</summary>
+    public static readonly TimeSpan TimerDelay = TimeSpan.FromSeconds(60);
+
     private Booking()
     {
     }

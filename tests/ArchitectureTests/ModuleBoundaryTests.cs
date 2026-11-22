@@ -59,6 +59,7 @@ public sealed partial class ModuleBoundaryTests
         var publicTypes = module.Implementation.GetTypes()
             .Where(IsPubliclyVisible)
             .Where(t => !IsGeneratedMigration(t))
+            .Where(t => !IsTimerMessage(t, entryPoint))
             .Select(t => t.FullName!)
             .ToList();
 
@@ -183,6 +184,10 @@ public sealed partial class ModuleBoundaryTests
 
     private static bool IsPubliclyVisible(Type type) =>
         type.IsPublic || (type.IsNestedPublic && type.DeclaringType is { } outer && IsPubliclyVisible(outer));
+
+    /// <summary>Variant A of step 4: Wolverine accepts only public messages, so timers nest in the module class.</summary>
+    private static bool IsTimerMessage(Type type, string entryPoint) =>
+        type.IsNested && type.DeclaringType!.FullName == entryPoint && type.IsSealed && type.GetMethod("<Clone>$") is not null;
 
     private static bool IsGeneratedMigration(Type type) =>
         type.Namespace?.EndsWith(".Data.Migrations", StringComparison.Ordinal) == true;

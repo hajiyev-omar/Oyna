@@ -1,54 +1,83 @@
 using Api.Database;
+using Api.Messaging;
 using Bookings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Testcontainers.PostgreSql;
+using Wolverine;
+using Wolverine.Persistence.Durability;
 
 namespace IntegrationTests;
 
-/// <summary>One real PostgreSQL (PostGIS image) per test run, migrated through the same path as <c>--migrate</c>.</summary>
+/// <summary>
+/// One real PostgreSQL (PostGIS image) per test run, migrated through the same path as <c>--migrate</c>,
+/// Wolverine's envelope tables included. The host is built but never started: migrations need no messaging.
+/// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgis/postgis:17-3.5")
         .WithDatabase("oyna")
         .WithUsername("oyna")
         .WithPassword("oyna_test")
+        // A host uses two pools: EF Core's and Wolverine's own. The race tests raise the EF pool to 50; with
+        // Wolverine's pool next to it the default max_connections (100) is not enough for one test.
+        .WithCommand("-c", "max_connections=200")
         .Build();
 
     public NpgsqlDataSource DataSource { get; private set; } = null!;
 
     public string ConnectionString { get; private set; } = null!;
 
-    internal ServiceProvider Services { get; private set; } = null!;
+    private IHost _host = null!;
+
+    internal IServiceProvider Services => _host.Services;
 
     public async Task InitializeAsync()
     {
         await _container.StartAsync();
 
-        var connectionString = _container.GetConnectionString();
+        var connectionString = _container.GetConnectionString() + ";Include Error Detail=true";
         ConnectionString = connectionString;
         DataSource = NpgsqlDataSource.Create(connectionString);
 
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Database"] = connectionString })
-            .Build();
-
-        Services = new ServiceCollection()
-            .AddLogging()
-            .AddDatabaseBootstrap(configuration)
-            .AddBookings(configuration)
-            .BuildServiceProvider();
+        var builder = Host.CreateApplicationBuilder();
+        builder.Configuration.AddInMemoryCollection(
+            new Dictionary<string, string?> { ["ConnectionStrings:Database"] = connectionString });
+        builder.Services
+            .AddDatabaseBootstrap(builder.Configuration)
+            .AddBookings(builder.Configuration);
+        builder.UseWolverine(options => Messaging.Configure(options, connectionString));
+        _host = builder.Build();
 
         await Services.MigrateAllAsync(CancellationToken.None);
     }
 
+    /// <summary>
+    /// Empties Wolverine's envelope tables before a test host starts. A Solo-mode host takes over every stored envelope
+    /// on start while its recovery agent does the same, and with hundreds of leftover HoldExpired timers the two bulk
+    /// updates deadlock (40P01 in StartSoloModeAsync). Each test checks only the envelopes it wrote itself.
+    /// </summary>
+    internal void ResetMessaging() =>
+        Services.GetRequiredService<IMessageStore>().Admin.ClearAllAsync().GetAwaiter().GetResult();
+
     public async Task DisposeAsync()
     {
-        await Services.DisposeAsync();
+        _host.Dispose();
         await DataSource.DisposeAsync();
         await _container.DisposeAsync();
     }
+}
+
+/// <summary>
+/// Npgsql keeps one global pool per connection string, and idle connections live in it for minutes after the host
+/// that opened them has stopped. Every host of this collection releases them when it stops, so one test class does
+/// not use up max_connections for the next. Safe because the collection runs its tests one at a time.
+/// </summary>
+internal static class TestPools
+{
+    public static void Release() => NpgsqlConnection.ClearAllPools();
 }
 
 [CollectionDefinition(Name)]
