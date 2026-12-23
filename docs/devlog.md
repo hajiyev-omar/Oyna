@@ -180,7 +180,7 @@
 
 - **Техдолг тестов: один общий хост Wolverine на коллекцию вместо хоста на тест.** Сейчас каждый тест поднимает свой хост (около 60 за прогон), отсюда очистка пулов, `max_connections=200` и очистка хранилища перед стартом. Нужен общий хост, а свои часы и fake Fields подменяются на тест (или сброс состояния между тестами).
 - Риск deadlock при старте в `Solo` на проде (см. «Не проверено»).
-- Регистрация `IFieldsQueries` до появления модуля Fields, чтобы Api стартовал в `Development`.
+- ~~Регистрация `IFieldsQueries` до появления модуля Fields~~ — сделано 24 дек., см. ниже.
 - Потребители `SlotHeldV1` и `BookingExpiredV1` в Matches (пока событий в проде никто не слушает, и Wolverine их не сохраняет). Payments больше нет (24 дек.).
 - `GET /api/v1/bookings/{id}`, модуль Fields, skill `/add-module` — как раньше.
 
@@ -201,3 +201,11 @@
 - колонки `commission_bps`, `collection_deadline`, `free_cancel_until` и `ck_deadline_before_start`;
 - поля `SlotHeldV1`: `CommissionBps`, `CollectionDeadline`, `FreeCancelUntil` (удаление — ломающее изменение, нужен `SlotHeldV2` или правка до первого потребителя);
 - настройки `Bookings` в конфигурации про сбор и комиссию.
+
+### `--migrate` в Development (24 дек.)
+
+- Причина: проверка контейнера при сборке (`ValidateOnBuild`, только в Development) не находила `IFieldsQueries`.
+- Исправление: `Api/Placeholders/FieldsQueriesPlaceholder.cs` через `TryAddSingleton` после модулей. Любое поле — «не найдено», `HoldSlot` отвечает 404 `Bookings.FieldNotFound`. Настоящий модуль Fields перекроет регистрацию, файл тогда удалить.
+- Тест `DevelopmentStartupTests`: настоящий `Program` в Development без подмен, `MigrateAllAsync` дважды. Без исправления падает с той же ошибкой, с исправлением проходит.
+- Факт: на базе из compose `--migrate` в Development дважды подряд — код 0, новых миграций нет (база уже была мигрирована 18 ноября), ошибок в логе нет.
+- По пути: сборка падала на NU1903 — `Microsoft.Bcl.Cryptography` 10.0.2 (CVE-2026-128145, через JwtBearer 10.0.15). Закреплена 10.0.16 в `Api.csproj`. Установленный рантайм .NET 10.0.9 тоже в уязвимом диапазоне (≤ 10.0.15) — обновить SDK/рантайм на машине.
