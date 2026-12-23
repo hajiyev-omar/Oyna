@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Api\Api.csproj" />
     <ProjectReference Include="..\..\src\Modules\Bookings\Bookings.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Identity\Identity.csproj" />
   </ItemGroup>
 
   <ItemGroup>

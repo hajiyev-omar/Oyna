@@ -1,3 +1,4 @@
+using Common.Identity;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -29,7 +30,7 @@ public sealed class HoldSlotApiTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task Post_should_return_201_with_the_hold_for_a_free_slot()
     {
-        var client = _factory.ClientFor(Guid.NewGuid(), "player");
+        var client = _factory.ClientFor(Guid.NewGuid(), Roles.Player);
         var start = Start;
 
         var response = await client.PostAsJsonAsync(Url, Body(Guid.NewGuid(), Guid.NewGuid(), start));
@@ -47,7 +48,7 @@ public sealed class HoldSlotApiTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task Post_should_return_200_with_the_same_body_when_the_request_is_repeated()
     {
-        var client = _factory.ClientFor(Guid.NewGuid(), "player");
+        var client = _factory.ClientFor(Guid.NewGuid(), Roles.Player);
         var body = Body(Guid.NewGuid(), Guid.NewGuid(), Start);
 
         var first = await client.PostAsJsonAsync(Url, body);
@@ -61,7 +62,7 @@ public sealed class HoldSlotApiTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task Post_should_return_409_when_the_request_id_is_reused_with_another_payload()
     {
-        var client = _factory.ClientFor(Guid.NewGuid(), "player");
+        var client = _factory.ClientFor(Guid.NewGuid(), Roles.Player);
         var request = Guid.NewGuid();
         var field = Guid.NewGuid();
         await client.PostAsJsonAsync(Url, Body(request, field, Start));
@@ -76,9 +77,9 @@ public sealed class HoldSlotApiTests(PostgresFixture postgres) : IAsyncLifetime
     {
         var field = Guid.NewGuid();
         var start = Start;
-        await _factory.ClientFor(Guid.NewGuid(), "player").PostAsJsonAsync(Url, Body(Guid.NewGuid(), field, start));
+        await _factory.ClientFor(Guid.NewGuid(), Roles.Player).PostAsJsonAsync(Url, Body(Guid.NewGuid(), field, start));
 
-        var response = await _factory.ClientFor(Guid.NewGuid(), "player").PostAsJsonAsync(Url, Body(Guid.NewGuid(), field, start));
+        var response = await _factory.ClientFor(Guid.NewGuid(), Roles.Player).PostAsJsonAsync(Url, Body(Guid.NewGuid(), field, start));
 
         await AssertProblem(response, HttpStatusCode.Conflict, "Bookings.SlotTaken");
     }
@@ -86,7 +87,7 @@ public sealed class HoldSlotApiTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task Post_should_return_409_when_the_player_already_holds_a_slot()
     {
-        var client = _factory.ClientFor(Guid.NewGuid(), "player");
+        var client = _factory.ClientFor(Guid.NewGuid(), Roles.Player);
         await client.PostAsJsonAsync(Url, Body(Guid.NewGuid(), Guid.NewGuid(), Start));
 
         var response = await client.PostAsJsonAsync(Url, Body(Guid.NewGuid(), Guid.NewGuid(), Start.AddHours(5)));
@@ -97,7 +98,7 @@ public sealed class HoldSlotApiTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task Post_should_return_400_for_a_slot_closer_than_min_lead()
     {
-        var client = _factory.ClientFor(Guid.NewGuid(), "player");
+        var client = _factory.ClientFor(Guid.NewGuid(), Roles.Player);
 
         var response = await client.PostAsJsonAsync(Url, Body(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(30)));
 
@@ -107,7 +108,7 @@ public sealed class HoldSlotApiTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task Post_should_return_400_with_a_validation_code_when_the_period_is_not_positive()
     {
-        var client = _factory.ClientFor(Guid.NewGuid(), "player");
+        var client = _factory.ClientFor(Guid.NewGuid(), Roles.Player);
         var start = Start;
 
         var response = await client.PostAsJsonAsync(Url, Body(Guid.NewGuid(), Guid.NewGuid(), start, start));
@@ -119,7 +120,7 @@ public sealed class HoldSlotApiTests(PostgresFixture postgres) : IAsyncLifetime
     public async Task Post_should_return_404_when_the_field_does_not_exist()
     {
         _factory.Fields.Status = SlotQuoteStatus.FieldNotFound;
-        var client = _factory.ClientFor(Guid.NewGuid(), "player");
+        var client = _factory.ClientFor(Guid.NewGuid(), Roles.Player);
 
         var response = await client.PostAsJsonAsync(Url, Body(Guid.NewGuid(), Guid.NewGuid(), Start));
 
@@ -130,7 +131,7 @@ public sealed class HoldSlotApiTests(PostgresFixture postgres) : IAsyncLifetime
     public async Task An_unexpected_failure_should_be_a_500_problem_without_the_exception_text()
     {
         _factory.Fields.Failure = new InvalidOperationException("secret connection detail");
-        var client = _factory.ClientFor(Guid.NewGuid(), "player");
+        var client = _factory.ClientFor(Guid.NewGuid(), Roles.Player);
 
         var response = await client.PostAsJsonAsync(Url, Body(Guid.NewGuid(), Guid.NewGuid(), Start));
 
@@ -152,7 +153,7 @@ public sealed class HoldSlotApiTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task Post_should_return_403_for_a_user_without_the_player_role()
     {
-        var response = await _factory.ClientFor(Guid.NewGuid(), "field_owner").PostAsJsonAsync(Url, Body(Guid.NewGuid(), Guid.NewGuid(), Start));
+        var response = await _factory.ClientFor(Guid.NewGuid(), Roles.Owner).PostAsJsonAsync(Url, Body(Guid.NewGuid(), Guid.NewGuid(), Start));
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
@@ -162,7 +163,7 @@ public sealed class HoldSlotApiTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task Post_should_return_429_after_five_requests_a_minute_from_one_player_without_affecting_others()
     {
-        var limited = _factory.ClientFor(Guid.NewGuid(), "player");   // a user of this test only
+        var limited = _factory.ClientFor(Guid.NewGuid(), Roles.Player);   // a user of this test only
         var body = Body(Guid.NewGuid(), Guid.NewGuid(), Start);
 
         var statuses = new List<HttpStatusCode>();
@@ -174,7 +175,7 @@ public sealed class HoldSlotApiTests(PostgresFixture postgres) : IAsyncLifetime
         statuses.Take(5).ShouldAllBe(s => s == HttpStatusCode.Created || s == HttpStatusCode.OK);
         statuses[5].ShouldBe(HttpStatusCode.TooManyRequests);
 
-        var other = _factory.ClientFor(Guid.NewGuid(), "player");
+        var other = _factory.ClientFor(Guid.NewGuid(), Roles.Player);
         (await other.PostAsJsonAsync(Url, Body(Guid.NewGuid(), Guid.NewGuid(), Start))).StatusCode.ShouldBe(HttpStatusCode.Created);
     }
 

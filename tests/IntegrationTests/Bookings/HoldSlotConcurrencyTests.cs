@@ -1,3 +1,4 @@
+using Common.Identity;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -45,7 +46,7 @@ public sealed class HoldSlotConcurrencyTests(PostgresFixture postgres) : IAsyncL
 
         var tasks = calls.Select(call => Task.Run(async () =>
         {
-            var response = await _factory.ClientFor(call.User, "player").PostAsJsonAsync(Url, call.Body);
+            var response = await _factory.ClientFor(call.User, Roles.Player).PostAsJsonAsync(Url, call.Body);
             string? code = null;
             if (!response.IsSuccessStatusCode)
             {

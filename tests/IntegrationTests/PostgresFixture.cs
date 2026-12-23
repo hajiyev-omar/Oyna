@@ -1,6 +1,7 @@
 using Api.Database;
 using Api.Messaging;
 using Bookings;
+using Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -44,9 +45,10 @@ public sealed class PostgresFixture : IAsyncLifetime
 
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(
-            new Dictionary<string, string?> { ["ConnectionStrings:Database"] = connectionString });
+            new Dictionary<string, string?>(TestSecrets.Settings) { ["ConnectionStrings:Database"] = connectionString });
         builder.Services
             .AddDatabaseBootstrap(builder.Configuration)
+            .AddIdentity(builder.Configuration)
             .AddBookings(builder.Configuration);
         builder.UseWolverine(options => Messaging.Configure(options, connectionString));
         _host = builder.Build();

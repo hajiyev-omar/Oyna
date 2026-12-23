@@ -1,7 +1,14 @@
 namespace Common.Endpoints;
 
-/// <summary>Names of the per-user rate limit policies defined in Api. Modules only refer to them.</summary>
+/// <summary>Names of the rate limit policies defined in Api. Modules only refer to them.</summary>
 public static class RateLimitPolicies
 {
+    /// <summary>Per user.</summary>
     public const string SlotHolds = "slot-holds";
+
+    /// <summary>Per IP: requests for an SMS code. Per-number limits live in Identity.</summary>
+    public const string AuthCodes = "auth-codes";
+
+    /// <summary>Per IP: code checks.</summary>
+    public const string AuthVerify = "auth-verify";
 }

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Fields.Contracts;
+using Identity.Security;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -8,16 +9,24 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 
 namespace IntegrationTests.Bookings;
 
 /// <summary>
-/// The real Api over the real database. Only two things are replaced: authentication (a header-driven test scheme,
-/// real Keycloak validation is not exercised) and <see cref="IFieldsQueries"/> (the Fields module does not exist yet).
+/// The real Api over the real database. Replaced: <see cref="IFieldsQueries"/> (the Fields module does not exist yet),
+/// the SMS sender (codes are captured) and, unless <paramref name="realAuth"/> is set, authentication (a header-driven
+/// test scheme). With <paramref name="clock"/> the whole host runs on a fake clock.
 /// </summary>
-internal sealed class ApiFactory(PostgresFixture postgres, Dictionary<string, string?>? settings = null) : WebApplicationFactory<Program>
+internal sealed class ApiFactory(
+    PostgresFixture postgres,
+    Dictionary<string, string?>? settings = null,
+    bool realAuth = false,
+    FakeTimeProvider? clock = null) : WebApplicationFactory<Program>
 {
     public FakeFieldsQueries Fields { get; } = new();
+
+    public CapturedSms Sms { get; } = new();
 
     /// <summary>Everything the host logged at Error level: unexpected exceptions that clients only see as a bare 500.</summary>
     public System.Collections.Concurrent.ConcurrentQueue<string> Errors { get; } = new();
@@ -32,7 +41,7 @@ internal sealed class ApiFactory(PostgresFixture postgres, Dictionary<string, st
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Database", postgres.ConnectionString);
-        foreach (var (key, value) in settings ?? [])
+        foreach (var (key, value) in TestSecrets.Settings.Concat(settings ?? []))
         {
             builder.UseSetting(key, value);
         }
@@ -40,13 +49,22 @@ internal sealed class ApiFactory(PostgresFixture postgres, Dictionary<string, st
         builder.ConfigureServices(services =>
         {
             services.AddSingleton<IFieldsQueries>(Fields);
-            services.AddAuthentication(TestAuthHandler.SchemeName)
-                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
-            services.PostConfigure<AuthenticationOptions>(options =>
+            services.AddSingleton<ISmsSender>(Sms);
+            if (clock is not null)
             {
-                options.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
-                options.DefaultChallengeScheme = TestAuthHandler.SchemeName;
-            });
+                services.AddSingleton<TimeProvider>(clock);
+            }
+
+            if (!realAuth)
+            {
+                services.AddAuthentication(TestAuthHandler.SchemeName)
+                    .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
+                services.PostConfigure<AuthenticationOptions>(options =>
+                {
+                    options.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
+                    options.DefaultChallengeScheme = TestAuthHandler.SchemeName;
+                });
+            }
             services.AddLogging(logging => logging
                 .SetMinimumLevel(LogLevel.Warning)
                 .AddProvider(new ErrorCollector(Errors)));
@@ -128,4 +146,24 @@ internal sealed class ErrorCollector(System.Collections.Concurrent.ConcurrentQue
             }
         }
     }
+}
+
+/// <summary>Stands in for the SMS stub: keeps the last code per number.</summary>
+internal sealed class CapturedSms : ISmsSender
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _last = new();
+
+    public int Sent => _sent;
+
+    private int _sent;
+
+    public Task SendCodeAsync(string phone, string code, CancellationToken cancellationToken)
+    {
+        _last[phone] = code;
+        Interlocked.Increment(ref _sent);
+        return Task.CompletedTask;
+    }
+
+    public string CodeFor(string phone) =>
+        _last.TryGetValue(phone, out var code) ? code : throw new InvalidOperationException($"No code was sent to {phone}.");
 }

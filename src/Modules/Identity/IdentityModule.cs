@@ -1,0 +1,67 @@
+using Common.Endpoints;
+using Common.Identity;
+using Common.Messaging;
+using FluentValidation;
+using Identity.Data;
+using Identity.Domain;
+using Identity.Security;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+namespace Identity;
+
+/// <summary>Sign-in by phone and SMS code, roles, refresh tokens. Issues the JWTs that Api validates.</summary>
+public static class IdentityModule
+{
+    internal const string Schema = "identity";
+
+    public static IServiceCollection AddIdentity(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("Database")
+                               ?? throw new InvalidOperationException("ConnectionStrings:Database is not configured.");
+
+        services.AddDbContext<IdentityDbContext>(options => ConfigureDbContext(options, connectionString));
+
+        services.AddOptions<IdentityOptions>()
+            .Bind(configuration.GetSection(IdentityOptions.SectionName))
+            // The SMS sender is a stub that logs codes: refuse to start anywhere it could reach real users.
+            .Validate<IHostEnvironment>(
+                (_, environment) => environment.IsDevelopment() || environment.IsEnvironment("Testing"),
+                "The SMS sender is a logging stub, allowed only in Development and Testing. Add a real provider first.")
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<IdentityOptions>, IdentityOptionsValidator>());
+        services.AddOptions<JwtOptions>().Bind(configuration.GetSection(JwtOptions.SectionName)).ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>());
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddSingleton<Secrets>();
+        services.AddScoped<SessionIssuer>();
+        services.TryAddSingleton<ISmsSender, LoggingSmsSender>();
+
+        services.AddModuleHandlers(typeof(IdentityModule).Assembly);
+        services.AddValidatorsFromAssembly(typeof(IdentityModule).Assembly, includeInternalTypes: true);
+
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapIdentity(this IEndpointRouteBuilder app) =>
+        app.MapModuleEndpoints(typeof(IdentityModule).Assembly);
+
+    /// <summary>Applies pending migrations of this module. Called only from the separate --migrate step.</summary>
+    public static async Task MigrateIdentityAsync(this IServiceProvider services, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        await db.Database.MigrateAsync(cancellationToken);
+    }
+
+    internal static void ConfigureDbContext(DbContextOptionsBuilder options, string connectionString) =>
+        options
+            .UseNpgsql(connectionString, pg => pg.MigrationsHistoryTable("__EFMigrationsHistory", Schema))
+            .UseSnakeCaseNamingConvention();
+}

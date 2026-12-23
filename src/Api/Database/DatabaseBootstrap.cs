@@ -1,5 +1,6 @@
 using Api.Messaging;
 using Bookings;
+using Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace Api.Database;
@@ -30,6 +31,7 @@ internal static class DatabaseBootstrap
             await bootstrap.Database.MigrateAsync(cancellationToken);
         }
 
+        await services.MigrateIdentityAsync(cancellationToken);
         await services.MigrateBookingsAsync(cancellationToken);
         await services.MigrateMessagingAsync();
     }

@@ -209,3 +209,39 @@
 - Тест `DevelopmentStartupTests`: настоящий `Program` в Development без подмен, `MigrateAllAsync` дважды. Без исправления падает с той же ошибкой, с исправлением проходит.
 - Факт: на базе из compose `--migrate` в Development дважды подряд — код 0, новых миграций нет (база уже была мигрирована 18 ноября), ошибок в логе нет.
 - По пути: сборка падала на NU1903 — `Microsoft.Bcl.Cryptography` 10.0.2 (CVE-2026-128145, через JwtBearer 10.0.15). Закреплена 10.0.16 в `Api.csproj`. Установленный рантайм .NET 10.0.9 тоже в уязвимом диапазоне (≤ 10.0.15) — обновить SDK/рантайм на машине.
+
+### Контракт входа (24 дек.)
+
+- `docs/api/auth.yaml` (OpenAPI 3.1): `/otp`, `/otp/verify`, `/refresh`, `/logout`, `/me`. Redocly lint: 0 ошибок, 2 предупреждения (нет `license`, сервер на localhost). Закоммичен отдельно и запушен в `main` до кода (`02d0029`).
+
+### Модуль Identity (24 дек.)
+
+**Сделано**
+- Модуль `Identity` + `Identity.Contracts` (пустой), схема `identity`: `users`, `roles` (5 ролей сидятся миграцией), `user_roles`, `otp_codes`, `refresh_tokens`.
+- Код: 6 цифр, хранится HMAC-SHA256 с перцем `Identity:CodePepper`, живёт 5 мин, 5 попыток. Лимиты на номер (под advisory lock номера, поэтому точные): код раз в 60 с, 5 кодов в час, 10 неверных вводов в час. На IP — лимитер ASP.NET (`RateLimiting:AuthCodesPerIpPerMinute` 20, `AuthVerifiesPerIpPerMinute` 30).
+- JWT HS256 15 мин (`sub`, `phone`, `role`), refresh 30 дней, SHA-256 в базе, ротация условным `UPDATE`; повтор использованного токена отзывает всю семью.
+- Web — cookie `oyna_refresh` (HttpOnly, Secure, SameSite=Strict, Path=/api/v1/auth) + заголовок `X-Requested-With: oyna-web`; mobile — токен в теле.
+- Keycloak удалён из Api. Роли в `Common.Identity.Roles`, политики по ролям. CORS `Cors:WebOrigins` с credentials.
+- `ErrorType` получил `Unauthorized` (401) и `TooManyRequests` (429, заголовок `Retry-After`); у `Error` появились `Details` (например, `attemptsLeft`).
+- SMS — заглушка в лог; старт вне Development/Testing падает с понятной ошибкой.
+- Секреты только в user-secrets (`UserSecretsId` в `Api.csproj`) или переменных окружения. Без них старт падает с подсказкой команды.
+
+**Проверено (факты)**
+- 178 тестов зелёные (33 unit, 22 архитектурных, 123 интеграционных; из них 25 новых про вход и CORS, 1 про старт в Development). Сборка без предупреждений.
+- Тесты проверены поломками M1–M8 (без блокировки и условия попыток, без отзыва семьи, без `AllowCredentials`, срок токена по часам машины, без лимита неверных вводов на номер, без проверки CSRF-заголовка, без паузы 60 с, без админских номеров): каждую ловит хотя бы один тест.
+- `--migrate` на базе compose дважды: первый применил `InitialIdentity`, второй — ничего; роли в таблице.
+- Живой Api в Development, curl: код из лога → verify mobile → `/me` 200 → refresh 200 → повтор старого refresh 401 → web verify ставит cookie с нужными атрибутами → preflight с `localhost:5173` получает credentials и заголовки.
+- Старт без секретов и старт в Production с заглушкой SMS падают с понятным сообщением.
+
+**Не проверено / предположения**
+- За reverse proxy `RemoteIpAddress` — адрес прокси: лимит на IP станет общим для всех. `ForwardedHeaders` не настроены.
+- Заблокированный пользователь сохраняет действующий access-токен до 15 мин (`/me` его уже не пускает, остальные эндпоинты пускают).
+- Ротации ключа подписи JWT нет: смена `Jwt:SigningKey` разлогинивает всех.
+- Secure-cookie на `http://localhost`: браузеры (Chrome, Firefox) принимают — по документации, в браузере не проверял.
+- Нагрузку не мерил.
+
+**Осталось**
+- Настоящий SMS-провайдер (нужен для любого окружения, кроме Development и Testing).
+- Админские эндпоинты: блокировка пользователя, выдача ролей Owner/Staff/CompanyHr.
+- `ForwardedHeaders` перед деплоем.
+- Bookings: убрать `Collecting` и поля оплаты (см. «Код Bookings отстаёт от документов»).
