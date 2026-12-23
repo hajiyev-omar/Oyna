@@ -2,37 +2,64 @@
 
 Football field booking and player matching in Baku. Diploma MVP.
 
+## Scope
+- This folder is the frontend. Backend rules in ../CLAUDE.md do not apply here.
+- Never edit files outside frontend/.
+
+## Current task
+Auth and the full platform admin. Nothing else.
+1. web/ setup, tokens, base components, admin layout
+2. web auth: A-01 (admin), O-01 (owner)
+3. platform admin: A-02 to A-14 and A-16, with navigation, tabs,
+   filters and actions working on mock data
+4. mobile/ setup and player auth: M-01 to M-06, M-04d, M-08b
+
 ## Stack
 - mobile/: React Native (Expo), TypeScript, NativeWind
-- web/: React + Vite, TypeScript, Tailwind (owner, admin and company cabinets)
-- UI language: Azerbaijani by default, Russian and English switchable. No hard-coded strings: use i18n from day one.
-- Backend: separate .NET API (/api/v1). The OpenAPI contract is not written yet: keep all data access in one api/ layer and use mocks there. Do not invent final endpoint shapes.
+- web/: React + Vite, TypeScript, Tailwind
+- UI language: Azerbaijani by default, Russian and English switchable.
+  All texts go through i18n.
+
+## Auth
+- Our own auth, no Keycloak. All roles (Player, Owner, Staff, Admin) sign in
+  with a +994 number and a 6-digit SMS code. No password.
+- A-01 shows Keycloak in the design: build it with the O-01 form instead,
+  keeping the admin title.
+- Access token 15 min, kept in memory. Refresh token 30 days:
+  web gets it as an HttpOnly cookie (use credentials: 'include'),
+  mobile keeps it in expo-secure-store. Never use localStorage for tokens.
+- On 401: refresh once, retry, otherwise go to login. Only one refresh
+  may run at a time, because the refresh token rotates.
+- Contract: ../docs/api/auth.yaml. Until it exists, mock it (any 6 digits).
+
+## Data
+All requests go through the api/ layer. Other endpoints have no contract
+yet: use mocks and do not invent final shapes.
 
 ## Design
-- design/SCREENS.md: list of screens. design/png/: how each looks. design/html/: exact sizes, colors, texts and navigation links.
-- The .dc.html files are design references, not code to copy. Build real components; ignore the DCLogic script at the bottom.
-- M- = player app, S- = staff scanner, O- = owner web, A- = admin web, H- = company (HR) web, Main = design system.
+- design/SCREENS.md: list of screens. design/png/: how each looks.
+  design/html/: exact sizes, colors, texts, icons and navigation.
+- .dc.html files are references, not code to copy. Ignore the DCLogic script.
+- M- player app, S- staff scanner, O- owner web, A- admin web,
+  H- company web, Main = design system.
 - Names, numbers and dates on screens are sample data.
 
-## Tokens (from design/png/Main.png)
-ink #0F2A1F, text-secondary #4D5B54, accent #187A41, accent-pressed #12613A, accent-soft #E3F1E8,
-lime #B8E94A (dark background only), bg #F3F5EF, surface #FCFDFB, surface-muted #E9EDE6,
-border #D9DED6 (inputs #8A948C), warning #F2C14E (text #3A2A05), danger #B5473A (bg #F6E3DF)
-Fonts: Oswald 600 for titles, Inter for the rest. 4px grid. Radius 8/12/16/24/full.
-Button height 52, touch area at least 44. Mobile frame 390x844, web 1440.
+## Tokens
+ink #0F2A1F, text-secondary #4D5B54, accent #187A41, accent-pressed #12613A,
+accent-soft #E3F1E8, lime #B8E94A (dark background only), bg #F3F5EF,
+surface #FCFDFB, surface-muted #E9EDE6, border #D9DED6 (inputs #8A948C),
+warning #F2C14E (text #3A2A05), danger #B5473A (bg #F6E3DF)
+Fonts: Oswald 600 for titles, Inter for the rest. 4px grid.
+Radius 8/12/16/24/full. Button height 52, touch area at least 44.
+Mobile frame 390x844, web 1440.
 
 ## Product rules
-- No online payment in the MVP. Price is information only, paid at the field.
-- A booking is confirmed when the captain creates the match. A 10 min slot hold exists only while filling the form.
-- A match can be created no later than 60 min before start.
-- A player has at most 2 active matches. Leaving more than 24h before start has no penalty.
-- QR entry opens 30 min before the match; only field staff scan it.
-- Login: SMS code to a +994 number, no password. Admin signs in through Keycloak.
-- No SIMA verification in the MVP.
+- No online payment. Price is information only, paid at the field.
+- No SIMA verification.
 
 ## How to work
-- Plan first, then code. One screen or component per step, and compare it with the PNG.
-- Ask when a rule or a screen is unclear instead of guessing.
-
-## Scope
-This folder is the frontend. Backend rules in ../CLAUDE.md do not apply here. Never edit files outside frontend/.
+- Port screens 1:1. Build shared components first and reuse them.
+- After each screen take a Playwright screenshot (web 1440, Expo web 390x844),
+  compare with the PNG and fix differences.
+- One commit per group. No teaching, do not ask the developer to write code.
+- Ask only when something in the design is contradictory or unclear.
