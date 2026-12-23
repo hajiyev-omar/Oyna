@@ -1,0 +1,313 @@
+openapi: 3.1.0
+info:
+  title: Oyna — auth
+  version: 1.0.0
+  description: |
+    Sign-in for every role (Player, Owner, Staff, CompanyHr, Admin) with a +994 number and a 6-digit SMS code.
+    No passwords.
+
+    **Tokens**
+    - Access token: JWT, 15 minutes. Send it as `Authorization: Bearer <token>`. Keep it in memory only.
+    - Refresh token: 30 days. It **rotates**: every successful `/refresh` returns a new one and the old one dies.
+      Presenting an already used refresh token revokes the whole session (all tokens issued from that sign-in),
+      so a client must run **only one refresh at a time**.
+    - Web (`client: web`): the refresh token is never in the body. It is set as the cookie
+      `oyna_refresh` (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`, 30 days).
+      Call with `credentials: 'include'`. Cookie-based calls (`/refresh`, `/logout` without a body token)
+      must send the header `X-Requested-With: oyna-web`.
+    - Mobile (`client: mobile`): the refresh token is in the body. Store it in expo-secure-store and send it
+      in the body of `/refresh` and `/logout`.
+
+    **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
+    Field validation errors use `Validation.{Property}`, e.g. `Validation.Phone`.
+
+    **Development**: the SMS is not sent; the API logs the code. Base URL `http://localhost:5010`.
+    Web dev origin `http://localhost:5173` is allowed by CORS with credentials.
+servers:
+  - url: http://localhost:5010
+    description: Local development
+tags:
+  - name: auth
+    description: Phone + SMS code sign-in, token refresh and sign-out.
+paths:
+  /api/v1/auth/otp:
+    post:
+      tags: [auth]
+      operationId: requestCode
+      summary: Send a 6-digit code to the phone
+      description: |
+        The same answer for new and existing numbers. A new request replaces the previous code.
+        Limits: one code per 60 s and 5 codes per hour per number, plus a per-IP limit.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CodeRequest' }
+            example: { phone: '+994501234567' }
+      responses:
+        '202':
+          description: Code sent (or logged in Development).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CodeSent' }
+              example: { expiresInSeconds: 300, resendInSeconds: 60 }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/auth/otp/verify:
+    post:
+      tags: [auth]
+      operationId: verifyCode
+      summary: Check the code and sign in
+      description: |
+        Creates the account on the first sign-in (role `Player`, `isNewUser: true` → profile screen).
+        At most 5 attempts per code; after that the code is burned and a new one must be requested.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyRequest' }
+            example: { phone: '+994501234567', code: '123456', client: mobile }
+      responses:
+        '200':
+          description: |
+            Signed in. Web: `refreshToken` is absent and the `oyna_refresh` cookie is set.
+            Mobile: `refreshToken` is in the body.
+          headers:
+            Set-Cookie:
+              description: Only for `client = web`.
+              schema: { type: string }
+              example: oyna_refresh=...; Max-Age=2592000; Path=/api/v1/auth; Secure; HttpOnly; SameSite=Strict
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400':
+          description: |
+            `Validation.*` — malformed input.
+            `Identity.InvalidCode` — wrong code; `attemptsLeft` says how many tries remain.
+            `Identity.CodeExpired` — no active code for this number (expired, used or never sent).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                invalid:
+                  value: { status: 400, title: Identity.InvalidCode, code: Identity.InvalidCode, detail: The code is wrong., attemptsLeft: 3 }
+                expired:
+                  value: { status: 400, title: Identity.CodeExpired, code: Identity.CodeExpired, detail: Request a new code. }
+        '403': { $ref: '#/components/responses/UserBlocked' }
+        '429':
+          description: |
+            `Identity.TooManyAttempts` — 5 wrong tries on this code or 10 wrong tries on this number in an hour.
+            `Identity.TooManyRequests` — per-IP limit. Both carry `Retry-After`.
+          headers:
+            Retry-After: { $ref: '#/components/headers/RetryAfter' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refresh
+      summary: Exchange the refresh token for a new access token and a new refresh token
+      description: |
+        Mobile sends `{ refreshToken }`. Web sends no body (or `{}`), the cookie and `X-Requested-With: oyna-web`.
+        The answer has the same shape as `/otp/verify`; `isNewUser` is always false.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200':
+          description: New tokens. The previous refresh token is now used and must not be sent again.
+          headers:
+            Set-Cookie:
+              description: Only for cookie (web) calls.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400':
+          description: '`Identity.MissingCsrfHeader` — cookie call without `X-Requested-With: oyna-web`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401':
+          description: |
+            `Identity.InvalidRefreshToken` — missing, unknown, expired, revoked or already used
+            (reuse revokes the whole session). Go to the sign-in screen. Web: the cookie is cleared.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '403': { $ref: '#/components/responses/UserBlocked' }
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: End this session
+      description: Revokes every refresh token of this sign-in. Always 204, also for an unknown token. Web — the cookie is cleared.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/XRequestedWith'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '204':
+          description: Signed out.
+        '400':
+          description: '`Identity.MissingCsrfHeader` — cookie call without `X-Requested-With: oyna-web`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/auth/me:
+    get:
+      tags: [auth]
+      operationId: me
+      summary: The signed-in user
+      security:
+        - bearer: []
+      responses:
+        '200':
+          description: Current user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401':
+          description: No or expired access token (no body). Refresh once and retry.
+        '403': { $ref: '#/components/responses/UserBlocked' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Claims: `sub` (user id), `phone`, `role` (one claim per role), `exp`, `iss`, `aud`.
+        Clients should not rely on claims other than `sub` and `role`.
+  parameters:
+    XRequestedWith:
+      name: X-Requested-With
+      in: header
+      required: false
+      description: Required for cookie (web) calls; must be `oyna-web`.
+      schema: { type: string, enum: [oyna-web] }
+  headers:
+    RetryAfter:
+      description: Seconds to wait before the next try.
+      schema: { type: integer, minimum: 1 }
+  responses:
+    ValidationError:
+      description: '`Validation.{Property}` — e.g. `Validation.Phone` for a number that is not `+994` and 9 digits.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { status: 400, title: Validation.Phone, code: Validation.Phone, detail: The phone must be +994 followed by 9 digits. }
+    TooManyRequests:
+      description: '`Identity.TooManyRequests` — wait `Retry-After` seconds (per number or per IP).'
+      headers:
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { status: 429, title: Identity.TooManyRequests, code: Identity.TooManyRequests, detail: Too many requests. Try again later. }
+    UserBlocked:
+      description: '`Identity.UserBlocked` — the account is blocked by an admin (screen M-08b).'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { status: 403, title: Identity.UserBlocked, code: Identity.UserBlocked, detail: The account is blocked. }
+  schemas:
+    Phone:
+      type: string
+      pattern: '^\+994[0-9]{9}$'
+      description: E.164, Azerbaijan only.
+      examples: ['+994501234567']
+    CodeRequest:
+      type: object
+      required: [phone]
+      additionalProperties: false
+      properties:
+        phone: { $ref: '#/components/schemas/Phone' }
+    CodeSent:
+      type: object
+      required: [expiresInSeconds, resendInSeconds]
+      properties:
+        expiresInSeconds: { type: integer, description: Lifetime of the code. }
+        resendInSeconds: { type: integer, description: When the next code may be requested. }
+    VerifyRequest:
+      type: object
+      required: [phone, code, client]
+      additionalProperties: false
+      properties:
+        phone: { $ref: '#/components/schemas/Phone' }
+        code: { type: string, pattern: '^[0-9]{6}$' }
+        client:
+          type: string
+          enum: [web, mobile]
+          description: '`web` → refresh token in the cookie; `mobile` → in the body.'
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        refreshToken:
+          type: string
+          description: Mobile only. Web leaves it out and relies on the cookie.
+    Role:
+      type: string
+      enum: [Player, Owner, Staff, CompanyHr, Admin]
+    User:
+      type: object
+      required: [id, phone, roles]
+      properties:
+        id: { type: string, format: uuid }
+        phone: { $ref: '#/components/schemas/Phone' }
+        roles:
+          type: array
+          items: { $ref: '#/components/schemas/Role' }
+    Session:
+      type: object
+      required: [accessToken, accessTokenExpiresAt, refreshTokenExpiresAt, serverTime, user, isNewUser]
+      properties:
+        accessToken: { type: string }
+        accessTokenExpiresAt: { type: string, format: date-time }
+        refreshToken:
+          type: string
+          description: Mobile only. Absent for web (cookie).
+        refreshTokenExpiresAt: { type: string, format: date-time }
+        serverTime:
+          type: string
+          format: date-time
+          description: Server clock; count down from it, not from the device clock.
+        user: { $ref: '#/components/schemas/User' }
+        isNewUser:
+          type: boolean
+          description: True only on the first sign-in of this number → profile screen (M-05).
+      example:
+        accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+        accessTokenExpiresAt: '2026-12-24T10:15:00Z'
+        refreshToken: 3q2-7wEAAAB...
+        refreshTokenExpiresAt: '2027-01-23T10:00:00Z'
+        serverTime: '2026-12-24T10:00:00Z'
+        user: { id: 6f1c2b7e-1d2a-4c3b-9e8f-0a1b2c3d4e5f, phone: '+994501234567', roles: [Player] }
+        isNewUser: true
+    Problem:
+      type: object
+      required: [status, title, code]
+      properties:
+        status: { type: integer }
+        title: { type: string, description: Same as code. }
+        code:
+          type: string
+          description: |
+            Stable error code. Auth codes: Identity.InvalidCode, Identity.CodeExpired, Identity.TooManyAttempts,
+            Identity.TooManyRequests, Identity.InvalidRefreshToken, Identity.MissingCsrfHeader, Identity.UserBlocked,
+            Validation.{Property}.
+        detail: { type: string, description: 'English text for logs. Do not show it; localise by code.' }
+        attemptsLeft: { type: integer, description: Only with Identity.InvalidCode. }
