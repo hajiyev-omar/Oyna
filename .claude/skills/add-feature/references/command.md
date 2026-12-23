@@ -1,7 +1,7 @@
 # Command template
 
 > **Note (14 Nov):** this example shows the feature-file shape. Its idempotency shortcut (RequestId = booking Id) and
-> its booking fields predate `docs/core-booking-payments.md`. In real code follow CLAUDE.md rule 6 (request store
+> its booking fields predate `docs/core-booking.md`. In real code follow CLAUDE.md rule 6 (request store
 > `(user_id, request_id)` + payload hash) and the booking states, guards and events from that document.
 
 Example: hold a slot on a field for 10 minutes while the group pays. It is idempotent, race-safe, and notifies other modules.

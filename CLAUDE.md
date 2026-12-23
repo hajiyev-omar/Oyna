@@ -1,12 +1,15 @@
 # Oyna — notes for Claude Code
 
-Oyna is a football-field booking and player-matching platform (diploma project, one developer).
+Oyna is a football-field booking and player-matching platform (diploma project, one developer, deadline December).
 Backend: .NET 10 modular monolith. Clients: React Native (players, field staff scanner), React (field owners, company HR, admins).
-Match these conventions so generated code looks hand-written.
+Match these conventions so generated code looks hand-written. Keep explanations short.
 
-**The core flow (slot → group payment → match → entry) is specified in `docs/core-booking-payments.md`:**
-state machines, sequence diagrams, ledger postings, integration events and DDL. Read it before touching
-Bookings, Matches, Payments or Access. If code and that document disagree, stop and ask.
+**The core flow (slot → match → entry) is specified in `docs/core-booking.md`:** state machines, sequence
+diagrams, integration events and DDL. Read it before touching Bookings, Matches or Access.
+If code and that document disagree, stop and ask. The auth API contract is `docs/api/auth.yaml`.
+
+**No online payment.** The price is information only and is paid at the field. There is no Payments module,
+no ledger, no refunds and no group payment.
 
 ## Architecture
 
@@ -15,9 +18,9 @@ The one exception is the infrastructure schema `wolverine` (outbox, inbox, sched
 
 ```
 src/
-  Api/                         Composition root: Program.cs, auth, OpenAPI, rate limiting, health,
+  Api/                         Composition root: Program.cs, JWT validation, CORS, OpenAPI, rate limiting, health,
                                OpenTelemetry, --migrate entry point, bootstrap migration for extensions
-  SharedKernel/                Result, Error, ErrorType, Entity, IDomainEvent, Money helpers (Split). No dependencies.
+  SharedKernel/                Result, Error, ErrorType, Entity, IDomainEvent. No dependencies.
   Common/                      ICommand/IQuery + handlers, Validation/Logging decorators, IEndpoint,
                                CustomResults, IUserContext, DbUpdateException helpers, idempotent-request store
   Modules/
@@ -27,22 +30,24 @@ src/
 tests/
   ArchitectureTests/           Module boundary rules (see below). No Docker needed.
   IntegrationTests/            Real PostgreSQL via Testcontainers. Concurrency tests live here.
-  {Module}.UnitTests/          Pure domain logic, validators, property tests (Split, ledger balance).
+  {Module}.UnitTests/          Pure domain logic, validators.
 docs/
-  core-booking-payments.md     Core flow specification (source of truth for the four core modules).
+  core-booking.md              Core flow specification (source of truth for Bookings, Matches, Access).
+  api/                         OpenAPI contracts shared with the frontend (auth.yaml).
+frontend/                      Clients. Has its own CLAUDE.md; backend rules do not apply there.
 ```
 
 ### Modules
 
 | Module | Owns | Schema | Depth |
 |---|---|---|---|
-| Fields | Complexes, fields, opening hours, price grid, geo location (PostGIS) | `fields` | core |
-| Bookings | Slots and **the booking process and all its timers**: hold, collection deadline, completion, owner blocks | `bookings` | core |
+| Identity | Users by phone, SMS codes, roles, refresh tokens. Issues JWTs | `identity` | core |
+| Fields | Complexes, fields, opening hours, price grid (information only), geo location (PostGIS) | `fields` | core |
+| Bookings | Slots and **the booking process and its timers**: hold, booking end, owner blocks | `bookings` | core |
 | Matches | Matches, seats, captains, join requests, team split, score | `matches` | core |
-| Payments | Collections, payables, payments, refunds, **double-entry ledger**, corporate balances, employee limits, payouts | `payments` | core |
-| Players | Profile, Elo rating log, reputation, SİMA status | `players` | thin |
+| Players | Profile, Elo rating log, reputation | `players` | thin |
 | Access | Signed QR tickets, check-ins (scan → staff confirm), manual entry | `access` | thin |
-| Companies | Legal entities, HR users, corporate teams, employee limits (source) | `companies` | thin |
+| Companies | Legal entities, HR users, corporate teams and leagues. No money | `companies` | thin |
 | Notifications | Push, SMS, SignalR; delivery records are the source of truth, unique `(event_id, channel, recipient)`; clients re-read state after reconnect | `notifications` | thin |
 | Teams | Teams, rosters, team rating, challenges | `teams` | thin |
 | Championships | Championships, applications, groups, brackets | `championships` | light |
@@ -64,39 +69,34 @@ A module is a business area, not a table. Add new modules with `/add-module`.
    **Reads between modules** go through a read-only facade (`I{Module}Queries` in `*.Contracts`, `internal`
    implementation). Keep a **local read model** only where a hot path needs filtering or joins
    (open-match search by rating and distance, ticket validation, the booking copy in Matches for display).
-   **Decisions about money never read a copy:** refund guards read the source through its facade. Transport: Wolverine **durable local queues**
-   by default; RabbitMQ is a configuration switch, not a requirement.
+   Transport: Wolverine **durable local queues** by default; RabbitMQ is a configuration switch, not a requirement.
 4. **Contracts are versioned snapshots:** `SlotHeldV1`. Adding a nullable field is allowed in place;
    a breaking change means a new `V2` record. Every event carries `EventId`, `OccurredAt` and the aggregate `Version`.
 5. **Errors, not exceptions.** Expected failures return `Result`/`Result<T>` with an `Error` from
    `{Module}Errors`. Codes: `"{Module}.{Reason}"`, e.g. `Bookings.SlotTaken`.
    `Result<T>` has implicit conversions from both `T` and `Error`, so handlers write `return value;` or `return SomeErrors.X;`.
-6. **Idempotency by business keys, not by the inbox.** Commands that create a booking, a seat, a payment or a
+6. **Idempotency by business keys, not by the inbox.** Commands that create a booking, a match, a seat or a
    check-in carry a client-generated `RequestId`, stored as `(user_id, request_id)` with a payload hash in the
    **same transaction** as the change. Same payload → original result (200). Different payload → 409.
-   Consumers are idempotent through unique keys in the database (`payables.id = SeatId`, `refund_key`,
-   `ledger_transactions.idempotency_key`, `tickets.seat_id`, `rating_changes (player_id, match_id)`) and
-   conditional `UPDATE ... WHERE status = <expected>` (0 rows = already done). The Wolverine inbox only
-   filters short-term duplicates of the same message.
+   Consumers are idempotent through unique keys in the database (`tickets.seat_id`,
+   `rating_changes (player_id, match_id)`) and conditional `UPDATE ... WHERE status = <expected>`
+   (0 rows = already done). The Wolverine inbox only filters short-term duplicates of the same message.
 7. **The database enforces invariants** that concurrency can break: exclusion constraint against overlapping
-   slots (filtered by active statuses), CHECK on collected ≤ target, balances, employee limits and seat numbers,
+   slots (filtered by active statuses), seat numbers and match capacity, one active SMS code per phone,
    unique keys for idempotency. Code checks give nice errors; constraints give guarantees.
-8. **Timers are durable scheduled messages; state is the truth.** Every deadline (hold, seat payment,
-   collection deadline, booking end, score timeout) is a Wolverine scheduled message. The handler re-checks
-   the state with a conditional update and does nothing if the transition already happened. Timers fire
-   60 s after the deadline the user sees. A payment is accepted only if its payable is `Open` and not expired
-   **at capture time**; otherwise it is `CapturedLate` and refunded automatically.
-9. **Money.** Amounts are `long` in qəpik (`bigint` in the DB), never `decimal` in storage. Payments keeps an
-   append-only **double-entry ledger**; every transaction balances to zero. A refund references the original
-   payment and returns no more than was taken, by the same method (per seat for `TopUp` and `Bundle`). Shares use `Money.Split(total, n)`
-   (remainder goes to the lowest seat numbers, the captain first). Commission is computed once at settlement:
-   `owner = price − commission`. Payment providers sit behind `IPaymentGateway`; the diploma uses a realistic
-   fake (intent → provider call with idempotency key → signed webhook, `Unknown` on timeout, reconciliation job).
+8. **Timers are durable scheduled messages; state is the truth.** Every deadline (hold, booking end, score
+   timeout) is a Wolverine scheduled message. The handler re-checks the state with a conditional update and
+   does nothing if the transition already happened. Timers fire 60 s after the deadline the user sees.
+9. **Money is information only.** Prices are `long` in qəpik (`bigint` in the DB), never `decimal` in storage.
+   The price is copied into the booking at hold time and shown to players; nothing is charged in the app.
 10. **Time.** Use `TimeProvider` (never `DateTime.UtcNow`). Slots are `tstzrange` `[)` in `timestamptz`;
     each field has an IANA time zone (`Asia/Baku`), opening hours and prices are local time.
     Clients get `expiresAt` plus server time and count down from those.
 11. **`CancellationToken` everywhere**, `AsNoTracking` + `.Select(...)` projection for reads, keyset pagination
     for feeds (forum, open matches), `PagedList<T>` with offset only for small admin tables.
+12. **Secrets never go into the repo** (it is public): `Jwt:SigningKey`, `Identity:CodePepper`,
+    `Identity:AdminPhones` and real phone numbers come from user-secrets or environment variables.
+    Tests generate their own values and use fake `+99450000xxxx` numbers.
 
 ## Inside a module
 
@@ -107,7 +107,7 @@ Modules/Bookings/
   Features/                    HoldSlot.cs, CancelBooking.cs, GetFieldSchedule.cs — one file per use case
   Data/                        BookingsDbContext.cs, Configurations/, Migrations/
   Consumers/                   Handlers for other modules' integration events
-  Timers/                      Scheduled-message handlers (HoldExpired, CollectionDeadline, ...)
+  Timers/                      Scheduled-message handlers (HoldExpired, BookingEnded, ...)
   Facade/                      Internal implementation of IBookingsQueries
 ```
 
@@ -123,27 +123,36 @@ constraints and triggers via `migrationBuilder.Sql`. Rows with a status use `xmi
 
 - All routes under `/api/v1`. Clients localise errors by the stable `code`; the server translates only
   push and SMS (language from the profile).
-- Errors → HTTP: `Validation`/`Problem` → 400 · `Forbidden` → 403 · `NotFound` → 404 · `Conflict` → 409 · `Failure` → 500.
+- Errors → HTTP: `Validation`/`Problem` → 400 · `Unauthorized` → 401 · `Forbidden` → 403 · `NotFound` → 404 ·
+  `Conflict` → 409 · `TooManyRequests` → 429 · `Failure` → 500.
   Endpoints translate only via `result.Match(..., CustomResults.Problem)`.
   Create → 201, idempotent replay → 200, void command → 204, eventually consistent action → 202.
   A client that is ahead of an event gets 409 `{Module}.NotReady` and retries (max 3, 300 ms).
-- Rate limiting (built-in ASP.NET Core limiter, per user): slot holds, joining matches, SMS, forum posts.
-  At most one `Held` and at most two `Held` + `Collecting` bookings per player (unique index + advisory lock in `HoldSlot`).
+- CORS: web origins from `Cors:WebOrigins`, with credentials (the refresh cookie).
+- Rate limiting (built-in ASP.NET Core limiter, per user; per IP and per phone for auth): SMS codes,
+  code checks, slot holds, joining matches, forum posts.
+  At most one `Held` booking per player (unique index + advisory lock in `HoldSlot`).
 
 ## Auth and identity
 
-Keycloak issues JWTs. Roles: `player`, `field_owner`, `field_staff`, `company_hr`, `admin`.
-Endpoints call `.RequireAuthorization()` and, when needed, `.HasPermission("bookings:manage")`.
+Our own auth in the Identity module, no Keycloak, no passwords. Every role signs in with a `+994` number
+and a 6-digit SMS code (a logging stub in Development and Testing). Codes and refresh tokens are stored only
+as hashes (codes as HMAC with a secret pepper); attempts are limited per code, per phone and per IP.
+Access token: JWT (HS256), 15 min. Refresh token: 30 days, rotates on every use; reusing an old one revokes
+the whole family. Web gets the refresh token in an HttpOnly cookie, mobile in the response body.
+Roles (seeded): `Player`, `Owner`, `Staff`, `CompanyHr`, `Admin`. New users get `Player`; phones listed
+in `Identity:AdminPhones` get `Admin`.
+Endpoints call `.RequireAuthorization()` and, when needed, a policy from `Common.Identity.Policies`.
 Handlers on user-owned data filter by `IUserContext.UserId` (or the owner's field/company id).
-The player profile is created on the first authenticated request. From SİMA store only the status, the date
-and, if needed, a hash of the identifier. Deleting an account anonymises the profile; financial records stay by id.
+The player profile (Players) is created after the first sign-in. Deleting an account anonymises the
+profile; history stays by id.
 
 ## QR tickets and entry
 
 Ticket payload is signed (HMAC with key rotation) and carries ticket id, match id and validity window.
 Scanning creates a `Scanned` check-in; entry counts only when staff **confirms** the person. Manual entry is
-allowed only for a player with a paid seat (or a seat the captain covered and assigned) and needs a reason.
-A unique index allows one confirmed entry per player per booking. Refunds and leaving revoke the ticket.
+allowed only for a player with a seat in the match and needs a reason.
+A unique index allows one confirmed entry per player per booking. Leaving the match revokes the ticket.
 
 ## Caching
 
@@ -164,8 +173,9 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
 - N parallel holds on one slot → exactly one succeeds.
 - Race for the last seat of a match.
 - Repeat with the same `RequestId` → same result; different payload → 409.
-- Deadline vs. payment with `FakeTimeProvider` (late payment is refunded, slot is not resurrected).
-- Property tests: `Money.Split` sums to the total; every ledger transaction balances.
+- Deadline vs. action with `FakeTimeProvider` (an expired hold is not resurrected by creating the match).
+- Auth: code attempts cannot exceed the limit under parallel guesses; parallel refreshes with one token →
+  exactly one succeeds; a reused refresh token revokes the family.
 - Snapshot tests of contracts (rule 4 checked automatically).
 
 ## Build, test, migrate
@@ -178,6 +188,7 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
 - Each module has its own `__EFMigrationsHistory` table in its schema. Extensions (`btree_gist`, `postgis`)
   come from a bootstrap migration in Api. Apply with `dotnet run --project src/Api -- --migrate`
   (a separate step, never on app start in production).
+- Local secrets: `dotnet user-secrets set ... --project src/Api` (see `docs/devlog.md` for the list).
 
 ## Skills
 

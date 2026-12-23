@@ -5,7 +5,7 @@
 
 ## Где что лежит
 
-- Правила кода — `CLAUDE.md`. Ядро (бронь, оплата, места, вход) — `docs/core-booking-payments.md`.
+- Правила кода — `CLAUDE.md`. Ядро (бронь, матч, места, вход) — `docs/core-booking.md` (до 24 дек. назывался `core-booking-payments.md`). Контракт входа — `docs/api/auth.yaml`.
 - Дизайн для разработки — холст Claude Design «Oyna» (121 экран, версия 33): https://claude.ai/artifact/PKPMeobpcAcJVEYiFTGa8L
 - Дизайн для показа — Figma «Oyna — UI» (копия от 13 ноября, старее холста).
 
@@ -181,5 +181,23 @@
 - **Техдолг тестов: один общий хост Wolverine на коллекцию вместо хоста на тест.** Сейчас каждый тест поднимает свой хост (около 60 за прогон), отсюда очистка пулов, `max_connections=200` и очистка хранилища перед стартом. Нужен общий хост, а свои часы и fake Fields подменяются на тест (или сброс состояния между тестами).
 - Риск deadlock при старте в `Solo` на проде (см. «Не проверено»).
 - Регистрация `IFieldsQueries` до появления модуля Fields, чтобы Api стартовал в `Development`.
-- Потребители `SlotHeldV1` и `BookingExpiredV1` в Matches и Payments (пока событий в проде никто не слушает, и Wolverine их не сохраняет).
+- Потребители `SlotHeldV1` и `BookingExpiredV1` в Matches (пока событий в проде никто не слушает, и Wolverine их не сохраняет). Payments больше нет (24 дек.).
 - `GET /api/v1/bookings/{id}`, модуль Fields, skill `/add-module` — как раньше.
+
+## 2026-12-24 — решения изменились
+
+Дедлайн — декабрь. Документ ядра переписан и переименован в `docs/core-booking.md`, `CLAUDE.md` обновлён.
+
+**Решения**
+- Онлайн-оплаты нет. Цена — информация, оплата на поле. Модуля Payments нет: ни ledger, ни возвратов, ни сбора, ни доплаты капитана, ни `Bundle`, ни корпоративных балансов.
+- Бронь `Confirmed`, когда капитан создал матч (событие `MatchCreatedV1`). Hold 10 мин — только на заполнение формы. Статуса `Collecting` нет.
+- Место в матче без денег: `Taken` → `Left` / `Removed` / `Released`.
+- Свой модуль Identity вместо Keycloak: телефон + SMS-код, JWT 15 мин, refresh 30 дней с ротацией. Роли `Player`, `Owner`, `Staff`, `CompanyHr`, `Admin`. Первый админ — номера из `Identity:AdminPhones`.
+- Companies остаётся тонким: юрлица, HR, корпоративные команды, без денег. SİMA не используется.
+- Репозиторий публичный: секреты и реальные номера только в user-secrets.
+
+**Код Bookings отстаёт от документов** (решено менять вместе с Matches):
+- статус `Collecting`, лимит «два `Held` + `Collecting`» и advisory lock по игроку под него;
+- колонки `commission_bps`, `collection_deadline`, `free_cancel_until` и `ck_deadline_before_start`;
+- поля `SlotHeldV1`: `CommissionBps`, `CollectionDeadline`, `FreeCancelUntil` (удаление — ломающее изменение, нужен `SlotHeldV2` или правка до первого потребителя);
+- настройки `Bookings` в конфигурации про сбор и комиссию.

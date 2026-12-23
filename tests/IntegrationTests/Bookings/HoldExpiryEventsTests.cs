@@ -122,7 +122,7 @@ public sealed partial class HoldExpiryEventsTests(PostgresFixture postgres) : IA
     [Fact]
     public async Task The_timer_delay_in_code_should_match_the_timer_table_of_the_core_document()
     {
-        var document = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "docs", "core-booking-payments.md"));
+        var document = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "docs", "core-booking.md"));
 
         var row = TimerRow().Match(document);
 

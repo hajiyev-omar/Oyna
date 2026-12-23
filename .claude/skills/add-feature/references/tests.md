@@ -121,6 +121,6 @@ Use Wolverine's tracked sessions (`ITrackedSession`) to assert published message
 | Feature kind | Domain | Validator | Integration | Retry + mismatch | Parallel |
 |---|---|---|---|---|---|
 | Plain command | ✔ | ✔ | ✔ | — | — |
-| Money / booking / check-in / joining | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Booking / check-in / joining | ✔ | ✔ | ✔ | ✔ | ✔ |
 | Query | — | — | ✔ | — | — |
 | Consumer of an integration event | — | — | ✔ (incl. duplicate delivery) | — | — |

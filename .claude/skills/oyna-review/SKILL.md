@@ -1,6 +1,6 @@
 ---
 name: oyna-review
-description: Review pending Oyna changes against the project's conventions — module boundaries, data ownership, idempotency and concurrency of money/booking/check-in flows, error handling, security, caching and tests. Use when the user asks to review changes, check conventions, or audit a feature before committing.
+description: Review pending Oyna changes against the project's conventions — module boundaries, data ownership, idempotency and concurrency of booking/joining/check-in/auth flows, error handling, security, caching and tests. Use when the user asks to review changes, check conventions, or audit a feature before committing.
 argument-hint: [optional: files, module or feature to review; defaults to the working-tree diff]
 ---
 
@@ -22,7 +22,7 @@ Review the scope (default: `git diff` plus untracked files) against `CLAUDE.md`.
 - No navigation property to another module's entity; references are Ids.
 - Reads from another module go through its read-only facade (`I{Module}Queries` in `*.Contracts`); a local read model only on hot paths that filter or join. Commands across modules are events only.
 
-### Money, bookings, check-ins, joining (blockers)
+### Bookings, joining, check-ins, auth (blockers)
 - The command carries a client `RequestId`, persisted under a unique constraint in the same transaction as the change.
   Same payload → original result; different payload → `409`.
 - A race-sensitive invariant (overlapping slots, last place in a match, ticket used once, balance ≥ 0) is guarded by a
@@ -31,7 +31,8 @@ Review the scope (default: `git diff` plus untracked files) against `CLAUDE.md`.
 - An integration event that must not be lost is published through `IDbContextOutbox<T>` and committed with
   `SaveChangesAndFlushMessagesAsync`, not sent after the commit with a plain bus.
 - A consumer is idempotent through a business key in the database (unique key or conditional `UPDATE ... WHERE status`), not through the Wolverine inbox: a duplicate or a replay from the dead-letter queue changes nothing.
-- Money is `long` qəpik; every ledger transaction balances; a refund references the original payment. Timers are scheduled messages whose handler re-checks state. Core-flow changes match `docs/core-booking-payments.md`.
+- Prices are `long` qəpik and information only (no online payment). Timers are scheduled messages whose handler re-checks state. Core-flow changes match `docs/core-booking.md`; auth changes match `docs/api/auth.yaml`.
+- Auth: SMS codes and refresh tokens are stored only as hashes; attempt limits hold under parallel requests; no secret or real phone number is committed.
 - QR check-in: the ticket code is verified server-side (signature, time window, ticket status) and a second scan
   of the same ticket cannot create a second check-in.
 
@@ -65,7 +66,7 @@ Review the scope (default: `git diff` plus untracked files) against `CLAUDE.md`.
 - Domain tests cover every failure path and the happy path.
 - Validators have per-rule tests.
 - New endpoints have integration tests over HTTP on real PostgreSQL.
-- Money/booking/check-in/joining features have: idempotent retry, payload mismatch → 409, and a parallel-requests test.
+- Booking/joining/check-in features have: idempotent retry, payload mismatch → 409, and a parallel-requests test.
 - Consumers have a duplicate-delivery test.
 - `ArchitectureTests` still pass.
 

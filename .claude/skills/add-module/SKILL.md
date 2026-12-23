@@ -6,7 +6,7 @@ argument-hint: <ModuleName and what it owns, e.g. "Championships — championshi
 
 # Add a Module
 
-A module is a business area (Bookings, Payments), not a table. Before creating one, check the module table
+A module is a business area (Bookings, Matches), not a table. Before creating one, check the module table
 in `CLAUDE.md`: if the data clearly belongs to an existing module, add a feature there instead and say so.
 
 ## Workflow

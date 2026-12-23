@@ -14,7 +14,7 @@ argument-hint: <module and use case, e.g. "Bookings: hold a slot for 10 minutes"
 2. **Classify.** State change → command. Read → query. Name: verb + noun (`HoldSlot`, `GetFieldSchedule`).
 
 3. **Classify the risk.** Answer these before writing code — they decide the template:
-   - **Creates money, a booking, a match membership or a check-in?** → idempotent with `RequestId` (rule 6).
+   - **Creates a booking, a match, a match membership or a check-in?** → idempotent with `RequestId` (rule 6).
    - **Can two users race for the same thing?** (a slot, the last place in a match, one QR ticket) →
      a database constraint guards it (exclusion / unique / CHECK) and a concurrency integration test proves it.
    - **Does another module care?** → publish a `*V1` integration event through `IDbContextOutbox<TDbContext>`.
