@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<title>Oyna — dizayn sistemi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&amp;family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#187A41}a:hover{color:#12613A}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1840px; box-sizing: border-box; padding: 72px 80px; background: #F3F5EF; color: #0F2A1F; font-family: 'Inter', Arial, sans-serif; display: flex; flex-direction: column; gap: 48px">
+
+  <div style="display: flex; flex-direction: row; justify-content: space-between; align-items: flex-end">
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <p style="margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 2px; color: #187A41">OYNA · DESIGN SYSTEM v1</p>
+      <h1 style="margin: 0; font-family: 'Oswald', Arial, sans-serif; font-size: 56px; font-weight: 600; line-height: 64px">Dizayn sistemi</h1>
+    </div>
+    <p style="margin: 0; max-width: 520px; font-size: 16px; line-height: 24px; color: #4D5B54; text-align: right">Token adları koddakı adlarla eynidir: Tailwind (veb) və NativeWind (mobil). Şəbəkə 4 px. Mobil 390 × 844, veb 1440.</p>
+  </div>
+
+  <!-- COLORS -->
+  <div style="display: flex; flex-direction: column; gap: 16px">
+    <h2 style="margin: 0; font-family: 'Oswald', Arial, sans-serif; font-size: 28px; font-weight: 600; line-height: 36px">Rənglər · color</h2>
+    <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px">
+      <div style="display: flex; flex-direction: column; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 12px; overflow: hidden"><div style="height: 72px; background: #0F2A1F"></div><div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><p style="margin: 0; font-size: 14px; font-weight: 600">ink</p><p style="margin: 0; font-size: 12px; color: #4D5B54">#0F2A1F · mətn, tünd səth</p></div></div>
+      <div style="display: flex; flex-direction: column; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 12px; overflow: hidden"><div style="height: 72px; background: #4D5B54"></div><div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><p style="margin: 0; font-size: 14px; font-weight: 600">text-secondary</p><p style="margin: 0; font-size: 12px; color: #4D5B54">#4D5B54 · ikinci mətn</p></div></div>
+      <div style="display: flex; flex-direction: column; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 12px; overflow: hidden"><div style="height: 72px; background: #187A41"></div><div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><p style="margin: 0; font-size: 14px; font-weight: 600">accent</p><p style="margin: 0; font-size: 12px; color: #4D5B54">#187A41 · əsas aksent</p></div></div>
+      <div style="display: flex; flex-direction: column; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 12px; overflow: hidden"><div style="height: 72px; background: #12613A"></div><div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><p style="margin: 0; font-size: 14px; font-weight: 600">accent-pressed</p><p style="margin: 0; font-size: 12px; color: #4D5B54">#12613A · basılmış</p></div></div>
+      <div style="display: flex; flex-direction: column; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 12px; overflow: hidden"><div style="height: 72px; background: #E3F1E8"></div><div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><p style="margin: 0; font-size: 14px; font-weight: 600">accent-soft</p><p style="margin: 0; font-size: 12px; color: #4D5B54">#E3F1E8 · yumşaq fon</p></div></div>
+      <div style="display: flex; flex-direction: column; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 12px; overflow: hidden"><div style="height: 72px; background: #B8E94A"></div><div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><p style="margin: 0; font-size: 14px; font-weight: 600">lime</p><p style="margin: 0; font-size: 12px; color: #4D5B54">#B8E94A · yalnız tünd fonda</p></div></div>
+      <div style="display: flex; flex-direction: column; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 12px; overflow: hidden"><div style="height: 72px; background: #F3F5EF; border-bottom: 1px solid #D9DED6"></div><div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><p style="margin: 0; font-size: 14px; font-weight: 600">bg</p><p style="margin: 0; font-size: 12px; color: #4D5B54">#F3F5EF · ekran fonu</p></div></div>
+      <div style="display: flex; flex-direction: column; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 12px; overflow: hidden"><div style="height: 72px; background: #FCFDFB; border-bottom: 1px solid #D9DED6"></div><div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><p style="margin: 0; font-size: 14px; font-weight: 600">surface</p><p style="margin: 0; font-size: 12px; color: #4D5B54">#FCFDFB · kartlar</p></div></div>
+      <div style="display: flex; flex-direction: column; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 12px; overflow: hidden"><div style="height: 72px; background: #E9EDE6"></div><div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><p style="margin: 0; font-size: 14px; font-weight: 600">surface-muted</p><p style="margin: 0; font-size: 12px; color: #4D5B54">#E9EDE6 · çip, sahə</p></div></div>
+      <div style="display: flex; flex-direction: column; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 12px; overflow: hidden"><div style="height: 72px; background: #D9DED6"></div><div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><p style="margin: 0; font-size: 14px; font-weight: 600">border</p><p style="margin: 0; font-size: 12px; color: #4D5B54">#D9DED6 · xətlər; sahə: #8A948C</p></div></div>
+      <div style="display: flex; flex-direction: column; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 12px; overflow: hidden"><div style="height: 72px; background: #F2C14E"></div><div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><p style="margin: 0; font-size: 14px; font-weight: 600">warning</p><p style="margin: 0; font-size: 12px; color: #4D5B54">#F2C14E · mətn #3A2A05</p></div></div>
+      <div style="display: flex; flex-direction: column; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 12px; overflow: hidden"><div style="height: 72px; background: #B5473A"></div><div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><p style="margin: 0; font-size: 14px; font-weight: 600">danger</p><p style="margin: 0; font-size: 12px; color: #4D5B54">#B5473A · fon #F6E3DF</p></div></div>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px">
+    <!-- TYPE -->
+    <div style="display: flex; flex-direction: column; gap: 16px">
+      <h2 style="margin: 0; font-family: 'Oswald', Arial, sans-serif; font-size: 28px; font-weight: 600; line-height: 36px">Tipoqrafiya · text</h2>
+      <div style="display: flex; flex-direction: column; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 16px; padding: 8px 24px">
+        <div style="display: flex; flex-direction: row; align-items: baseline; gap: 16px; padding: 14px 0; border-bottom: 1px solid #E9EDE6"><p style="margin: 0; width: 150px; font-size: 12px; color: #4D5B54">display · Oswald 600 32/40</p><p style="margin: 0; font-family: 'Oswald', Arial, sans-serif; font-size: 32px; font-weight: 600; line-height: 40px">Meydançalar</p></div>
+        <div style="display: flex; flex-direction: row; align-items: baseline; gap: 16px; padding: 14px 0; border-bottom: 1px solid #E9EDE6"><p style="margin: 0; width: 150px; font-size: 12px; color: #4D5B54">title · Oswald 600 24/32</p><p style="margin: 0; font-family: 'Oswald', Arial, sans-serif; font-size: 24px; font-weight: 600; line-height: 32px">Yasamal Arena</p></div>
+        <div style="display: flex; flex-direction: row; align-items: baseline; gap: 16px; padding: 14px 0; border-bottom: 1px solid #E9EDE6"><p style="margin: 0; width: 150px; font-size: 12px; color: #4D5B54">heading · Inter 600 18/24</p><p style="margin: 0; font-size: 18px; font-weight: 600; line-height: 24px">Bu gün boş vaxtlar</p></div>
+        <div style="display: flex; flex-direction: row; align-items: baseline; gap: 16px; padding: 14px 0; border-bottom: 1px solid #E9EDE6"><p style="margin: 0; width: 150px; font-size: 12px; color: #4D5B54">body · Inter 400 16/24</p><p style="margin: 0; font-size: 16px; line-height: 24px">Ləğv 24 saat əvvəl — cərimə yoxdur</p></div>
+        <div style="display: flex; flex-direction: row; align-items: baseline; gap: 16px; padding: 14px 0; border-bottom: 1px solid #E9EDE6"><p style="margin: 0; width: 150px; font-size: 12px; color: #4D5B54">label · Inter 600 16/20</p><p style="margin: 0; font-size: 16px; font-weight: 600; line-height: 20px">Matça qoşul</p></div>
+        <div style="display: flex; flex-direction: row; align-items: baseline; gap: 16px; padding: 14px 0; border-bottom: 1px solid #E9EDE6"><p style="margin: 0; width: 150px; font-size: 12px; color: #4D5B54">small · Inter 400 14/20</p><p style="margin: 0; font-size: 14px; line-height: 20px; color: #4D5B54">1,2 km · qapalı · 60 AZN/saat</p></div>
+        <div style="display: flex; flex-direction: row; align-items: baseline; gap: 16px; padding: 14px 0"><p style="margin: 0; width: 150px; font-size: 12px; color: #4D5B54">caption · Inter 500 12/16</p><p style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; color: #4D5B54">ŞƏNBƏ · 21:00</p></div>
+      </div>
+    </div>
+
+    <!-- SPACING / RADIUS -->
+    <div style="display: flex; flex-direction: column; gap: 16px">
+      <h2 style="margin: 0; font-family: 'Oswald', Arial, sans-serif; font-size: 28px; font-weight: 600; line-height: 36px">Ölçülər · spacing, radius</h2>
+      <div style="display: flex; flex-direction: column; gap: 20px; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 16px; padding: 24px">
+        <div style="display: flex; flex-direction: row; align-items: flex-end; gap: 20px">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div style="width: 4px; height: 4px; background: #187A41"></div><p style="margin: 0; font-size: 12px; color: #4D5B54">1 · 4</p></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div style="width: 8px; height: 8px; background: #187A41"></div><p style="margin: 0; font-size: 12px; color: #4D5B54">2 · 8</p></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div style="width: 12px; height: 12px; background: #187A41"></div><p style="margin: 0; font-size: 12px; color: #4D5B54">3 · 12</p></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div style="width: 16px; height: 16px; background: #187A41"></div><p style="margin: 0; font-size: 12px; color: #4D5B54">4 · 16</p></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div style="width: 20px; height: 20px; background: #187A41"></div><p style="margin: 0; font-size: 12px; color: #4D5B54">5 · 20</p></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div style="width: 24px; height: 24px; background: #187A41"></div><p style="margin: 0; font-size: 12px; color: #4D5B54">6 · 24</p></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div style="width: 32px; height: 32px; background: #187A41"></div><p style="margin: 0; font-size: 12px; color: #4D5B54">8 · 32</p></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div style="width: 48px; height: 48px; background: #187A41"></div><p style="margin: 0; font-size: 12px; color: #4D5B54">12 · 48</p></div>
+        </div>
+        <div style="display: flex; flex-direction: row; gap: 20px">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div style="width: 64px; height: 48px; border: 2px solid #0F2A1F; border-radius: 8px"></div><p style="margin: 0; font-size: 12px; color: #4D5B54">sm · 8</p></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div style="width: 64px; height: 48px; border: 2px solid #0F2A1F; border-radius: 12px"></div><p style="margin: 0; font-size: 12px; color: #4D5B54">md · 12</p></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div style="width: 64px; height: 48px; border: 2px solid #0F2A1F; border-radius: 16px"></div><p style="margin: 0; font-size: 12px; color: #4D5B54">lg · 16</p></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div style="width: 64px; height: 48px; border: 2px solid #0F2A1F; border-radius: 24px"></div><p style="margin: 0; font-size: 12px; color: #4D5B54">xl · 24</p></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div style="width: 64px; height: 48px; border: 2px solid #0F2A1F; border-radius: 999px"></div><p style="margin: 0; font-size: 12px; color: #4D5B54">full</p></div>
+        </div>
+        <p style="margin: 0; font-size: 14px; line-height: 20px; color: #4D5B54">Ekran kənarı 20 · kartın içi 16 · bloklar arası 16 · düymə hündürlüyü 52 · toxunma sahəsi ən az 44 · təhlükəsiz zona yuxarı 54, aşağı 34.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- COMPONENTS -->
+  <div style="display: flex; flex-direction: column; gap: 16px">
+    <h2 style="margin: 0; font-family: 'Oswald', Arial, sans-serif; font-size: 28px; font-weight: 600; line-height: 36px">Komponentlər · components</h2>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px">
+
+      <div style="display: flex; flex-direction: column; gap: 12px; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 16px; padding: 24px">
+        <p style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 1px; color: #4D5B54">BUTTON</p>
+        <button type="button" style="height: 52px; border: 0; border-radius: 16px; background: #0F2A1F; color: #B8E94A; font-family: 'Inter', Arial, sans-serif; font-size: 16px; font-weight: 600">Primary · Matça qoşul</button>
+        <button type="button" style="height: 52px; border: 0; border-radius: 16px; background: #187A41; color: #FFFFFF; font-family: 'Inter', Arial, sans-serif; font-size: 16px; font-weight: 600">Accent · Qoşul</button>
+        <button type="button" style="height: 52px; border: 1.5px solid #0F2A1F; border-radius: 16px; background: #FCFDFB; color: #0F2A1F; font-family: 'Inter', Arial, sans-serif; font-size: 16px; font-weight: 600">Secondary · Dəvət et</button>
+        <button type="button" disabled style="height: 52px; border: 0; border-radius: 16px; background: #E9EDE6; color: #4D5B54; font-family: 'Inter', Arial, sans-serif; font-size: 16px; font-weight: 600">Disabled · 20:30-da açılır</button>
+        <button type="button" style="height: 52px; border: 0; border-radius: 16px; background: #B5473A; color: #FFFFFF; font-family: 'Inter', Arial, sans-serif; font-size: 16px; font-weight: 600">Danger · Yerimi burax</button>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 14px; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 16px; padding: 24px">
+        <p style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 1px; color: #4D5B54">INPUT</p>
+        <div style="display: flex; flex-direction: column; gap: 6px"><label for="ds-in1" style="font-size: 14px; font-weight: 500">Telefon nömrəsi</label><input id="ds-in1" value="+994 50 123 45 67" style="height: 52px; box-sizing: border-box; padding: 0 16px; border: 1px solid #D9DED6; border-radius: 12px; background: #FCFDFB; font-family: 'Inter', Arial, sans-serif; font-size: 16px; color: #0F2A1F"></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><label for="ds-in2" style="font-size: 14px; font-weight: 500">Fokus</label><input id="ds-in2" value="Yasamal" style="height: 52px; box-sizing: border-box; padding: 0 16px; border: 2px solid #187A41; border-radius: 12px; background: #FCFDFB; font-family: 'Inter', Arial, sans-serif; font-size: 16px; color: #0F2A1F"></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><label for="ds-in3" style="font-size: 14px; font-weight: 500">Xəta</label><input id="ds-in3" value="+994 50 12" style="height: 52px; box-sizing: border-box; padding: 0 16px; border: 2px solid #B5473A; border-radius: 12px; background: #FCFDFB; font-family: 'Inter', Arial, sans-serif; font-size: 16px; color: #0F2A1F"><p style="margin: 0; font-size: 12px; line-height: 16px; color: #8E3329">Nömrə tam deyil</p></div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 16px; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 16px; padding: 24px">
+        <p style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 1px; color: #4D5B54">CHIP · SLOT · BADGE</p>
+        <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px">
+          <span style="height: 36px; box-sizing: border-box; display: flex; align-items: center; padding: 0 14px; border-radius: 999px; background: #0F2A1F; color: #FCFDFB; font-size: 14px; font-weight: 500">Bu gün</span>
+          <span style="height: 36px; box-sizing: border-box; display: flex; align-items: center; padding: 0 14px; border-radius: 999px; background: #FCFDFB; border: 1px solid #D9DED6; font-size: 14px; font-weight: 500">5×5</span>
+          <span style="height: 36px; box-sizing: border-box; display: flex; align-items: center; padding: 0 14px; border-radius: 999px; background: #FCFDFB; border: 1px solid #D9DED6; font-size: 14px; font-weight: 500">Qapalı</span>
+        </div>
+        <div style="display: flex; flex-direction: row; gap: 8px">
+          <span style="width: 72px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: #E3F1E8; color: #12613A; font-size: 14px; font-weight: 600">19:00</span>
+          <span style="width: 72px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: #187A41; color: #FFFFFF; font-size: 14px; font-weight: 600">21:00</span>
+          <span style="width: 72px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: #E9EDE6; color: #4D5B54; font-size: 14px; font-weight: 500; text-decoration: line-through">20:00</span>
+        </div>
+        <p style="margin: 0; font-size: 12px; line-height: 16px; color: #4D5B54">Slot: boş · seçilmiş · tutulub</p>
+        <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px">
+          <span style="height: 26px; display: flex; align-items: center; padding: 0 10px; border-radius: 8px; background: #E3F1E8; color: #12613A; font-size: 12px; font-weight: 600">Qoşulub</span>
+          <span style="height: 26px; display: flex; align-items: center; padding: 0 10px; border-radius: 8px; background: #FBEFCB; color: #3A2A05; font-size: 12px; font-weight: 600">Gözlənilir</span>
+          <span style="height: 26px; display: flex; align-items: center; padding: 0 10px; border-radius: 8px; background: #F6E3DF; color: #8E3329; font-size: 12px; font-weight: 600">Ləğv edilib</span>
+          
+        </div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 14px; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 16px; padding: 24px">
+        <p style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 1px; color: #4D5B54">LIST ROW · AVATAR</p>
+        <div style="display: flex; flex-direction: row; align-items: center; gap: 12px"><div style="width: 44px; height: 44px; border-radius: 999px; background: #E9EDE6; display: flex; align-items: center; justify-content: center"><span style="font-size: 16px; font-weight: 600">Ö</span></div><div style="flex: 1; display: flex; flex-direction: column"><p style="margin: 0; font-size: 16px; font-weight: 600; line-height: 22px">Ömər</p><p style="margin: 0; font-size: 14px; line-height: 20px; color: #4D5B54">Hücumçu · 1 540</p></div><span style="height: 26px; display: flex; align-items: center; padding: 0 10px; border-radius: 8px; background: #E3F1E8; color: #12613A; font-size: 12px; font-weight: 600">Qoşulub</span></div>
+        <div style="height: 1px; background: #E9EDE6"></div>
+        <div style="display: flex; flex-direction: row; align-items: center; gap: 12px"><div style="width: 44px; height: 44px; border-radius: 999px; background: #E9EDE6; display: flex; align-items: center; justify-content: center"><span style="font-size: 16px; font-weight: 600">R</span></div><div style="flex: 1; display: flex; flex-direction: column"><p style="margin: 0; font-size: 16px; font-weight: 600; line-height: 22px">Rəşad</p><p style="margin: 0; font-size: 14px; line-height: 20px; color: #4D5B54">Qapıçı · 1 350</p></div><span style="height: 26px; display: flex; align-items: center; padding: 0 10px; border-radius: 8px; background: #FBEFCB; color: #3A2A05; font-size: 12px; font-weight: 600">Gözlənilir</span></div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 16px; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 16px; padding: 24px">
+        <p style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 1px; color: #4D5B54">SEGMENTED · TOGGLE</p>
+        <div style="display: flex; flex-direction: row; gap: 4px; padding: 4px; border-radius: 14px; background: #E9EDE6">
+          <button type="button" style="flex: 1; height: 40px; border: 0; border-radius: 10px; background: transparent; color: #4D5B54; font-family: 'Inter', Arial, sans-serif; font-size: 14px; font-weight: 500">Bağlı</button>
+          <button type="button" style="flex: 1; height: 40px; border: 0; border-radius: 10px; background: #FCFDFB; color: #0F2A1F; font-family: 'Inter', Arial, sans-serif; font-size: 14px; font-weight: 600; box-shadow: 0 1px 3px rgba(15,42,31,0.12)">Açıq</button>
+        </div>
+        <div style="display: flex; flex-direction: row; align-items: center; justify-content: space-between">
+          <p style="margin: 0; font-size: 16px; line-height: 24px">Qoşulma sorğu ilə</p>
+          <button type="button" aria-label="Qoşulma sorğu ilə: aktiv" style="width: 52px; height: 32px; padding: 3px; border: 0; border-radius: 999px; background: #187A41; display: flex; justify-content: flex-end"><span style="width: 26px; height: 26px; border-radius: 999px; background: #FFFFFF"></span></button>
+        </div>
+        <div style="display: flex; flex-direction: row; align-items: center; justify-content: space-between">
+          <p style="margin: 0; font-size: 16px; line-height: 24px">Bildirişlər</p>
+          <button type="button" aria-label="Bildirişlər: söndürülüb" style="width: 52px; height: 32px; padding: 3px; border: 0; border-radius: 999px; background: #D9DED6; display: flex; justify-content: flex-start"><span style="width: 26px; height: 26px; border-radius: 999px; background: #FFFFFF"></span></button>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 12px; background: #FCFDFB; border: 1px solid #D9DED6; border-radius: 16px; padding: 24px">
+        <p style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 1px; color: #4D5B54">TAB BAR (mobil)</p>
+        <nav style="display: flex; flex-direction: row; justify-content: space-around; padding: 10px 0 8px; border-top: 1px solid #D9DED6; background: #FCFDFB">
+          <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: #187A41"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14M3 12h3M18 12h3"/></svg><span style="font-size: 12px; font-weight: 600">Meydançalar</span></a>
+          <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: #4D5B54"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 5h-5L8 10z"/></svg><span style="font-size: 12px; font-weight: 500">Oyunlar</span></a>
+          <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: #4D5B54"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.9.8 3.1 2.6 3.5 5.2"/></svg><span style="font-size: 12px; font-weight: 500">Komandalar</span></a>
+          <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: #4D5B54"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span style="font-size: 12px; font-weight: 500">Profil</span></a>
+        </nav>
+        <p style="margin: 0; font-size: 12px; line-height: 16px; color: #4D5B54">Hündürlük 83 (o cümlədən təhlükəsiz zona 34). Aktiv: accent, qalanları text-secondary.</p>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1840}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

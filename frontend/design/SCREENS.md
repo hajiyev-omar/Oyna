@@ -1,0 +1,110 @@
+# Screens
+
+- A-01: A-01 Admin — giriş
+- A-02: A-02 İcmal
+- A-03: A-03 Meydança sorğuları
+- A-04: A-04 Sorğunun yoxlanışı
+- A-05: A-05 Bütün meydançalar
+- A-06: A-06 Şirkət sorğuları
+- A-07: A-07 İstifadəçilər
+- A-08: A-08 İstifadəçi kartı
+- A-09: A-09 Mübahisələr
+- A-10: A-10 Mübahisənin araşdırılması
+- A-11: A-11 Çempionatlar
+- A-12: A-12 Çempionat yaratmaq
+- A-13: A-13 Çempionat: sorğular və qruplar
+- A-14: A-14 Forum şikayətləri
+- A-16: A-16 Platformanın tənzimləmələri
+- H-01: H-01 Şirkətin qeydiyyatı
+- H-02: H-02 Sorğunun statusu
+- H-03: H-03 İcmal
+- H-04: H-04 İşçilər
+- H-05: H-05 Komandalar
+- H-07: H-07 Korporativ liqalar
+- M-00: M-00 Siyahı vəziyyətləri
+- M-01: M-01 Açılış ekranı
+- M-02: M-02 Dil seçimi
+- M-03: M-03 Nömrə ilə giriş
+- M-04: M-04 SMS kodu
+- M-04d: M-04d Giriş vəziyyətləri
+- M-05: M-05 Profil yaratmaq
+- M-06: M-06 İcazələr
+- M-07: M-07 Bildirişlər
+- M-08: M-08 Tənzimləmələr
+- M-08b: M-08b Hesab bloklanıb
+- M-09: M-09 Oyunçu profili
+- M-10: M-10 Dostlar
+- M-11: M-11 Meydançalar
+- M-12: M-12 Meydançalar — xəritə
+- M-13: M-13 Filtrlər
+- M-14: M-14 Meydança kartı
+- M-15: M-15 Yeni matç
+- M-16b: M-16b Vaxt bitdi
+- M-18: M-18 Matç lobbisi
+- M-18c: M-18c Lobbi menyusu
+- M-18d: M-18d Matç toplandı
+- M-18e: M-18e Matç toplanmadı
+- M-19: M-19 Dəvət et
+- M-19b: M-19b Dəvət səhifəsi
+- M-20: M-20 Açıq oyunlar
+- M-21: M-21 Açıq matç
+- M-21c: M-21c Yer tutuldu
+- M-21d: M-21d Kapitanın təsdiqini gözləyirsiniz
+- M-22: M-22 Qoşulma sorğuları
+- M-23: M-23 Komandalara böl
+- M-24: M-24 Mənim oyunlarım
+- M-25: M-25 Biletim
+- M-25b: M-25b Bilet etibarsızdır
+- M-26: M-26 Matçın nəticəsi
+- M-26b: M-26b Hesabı daxil et
+- M-26c: M-26c Mübahisə aç
+- M-26d: M-26d Mübahisə
+- M-27: M-27 Matçı qiymətləndir
+- M-28: M-28 Gələ bilməyəcəm
+- M-28b: M-28b Yerimi burax — cəriməsiz
+- M-28c: M-28c Kapitanlığı ver
+- M-28d: M-28d Matçı ləğv et
+- M-29: M-29 Komandalarım
+- M-30: M-30 Komanda yaratmaq
+- M-31: M-31 Komanda səhifəsi
+- M-32: M-32 Heyəti idarə et
+- M-33: M-33 Çağırış et
+- M-34: M-34 Gələn çağırış
+- M-34b: M-34b Çağırış: heyət
+- M-35: M-35 Reytinqlər
+- M-36: M-36 Profilim
+- M-36c: M-36c Nömrəni dəyiş
+- M-36d: M-36d Nömrə dəyişdirildi
+- M-38: M-38 Forum
+- M-39: M-39 Mövzular
+- M-40: M-40 Mövzu
+- M-41: M-41 Yeni mövzu
+- M-42: M-42 Çempionatlar
+- M-43: M-43 Çempionat
+- M-44: M-44 Çempionata yazılış
+- M-45: M-45 Turnir cədvəli
+- M-47: M-47 Şirkətim
+- M-47b: M-47b Şirkətə qoşul
+- Main: Oyna — dizayn sistemi
+- O-01: O-01 Sahib paneli — giriş
+- O-02: O-02 Partnyor sorğusu
+- O-03: O-03 Sorğunun statusu
+- O-04: O-04 Cədvəl
+- O-04b: O-04b Öz bronu
+- O-05: O-05 Bronun təfərrüatı
+- O-05b: O-05b Bronu ləğv et — təsdiq
+- O-06: O-06 Vaxtı bağla
+- O-07: O-07 Komplekslər
+- O-08: O-08 Kompleks — tənzimləmələr
+- O-09: O-09 Meydança — tənzimləmələr
+- O-10: O-10 Qiymətlər
+- O-11: O-11 İşçilər
+- O-14: O-14 Analitika
+- O-15: O-15 Rəylər
+- S-00: S-00 Skaner — kompleks seçimi
+- S-01: S-01 Skaner
+- S-01b: S-01b Skaner — şəbəkə yoxdur
+- S-02: S-02 Buraxın
+- S-03: S-03 Giriş qadağandır
+- S-04: S-04 Bugünkü matçlar
+- S-04b: S-04b Əllə burax
