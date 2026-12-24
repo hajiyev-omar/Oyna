@@ -9,6 +9,8 @@
     <ProjectReference Include="..\SharedKernel\SharedKernel.csproj" />
     <ProjectReference Include="..\Common\Common.csproj" />
     <ProjectReference Include="..\Modules\Bookings\Bookings.csproj" />
+    <ProjectReference Include="..\Modules\Companies\Companies.csproj" />
+    <ProjectReference Include="..\Modules\Companies.Contracts\Companies.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Fields\Fields.csproj" />
     <ProjectReference Include="..\Modules\Fields.Contracts\Fields.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Identity\Identity.csproj" />

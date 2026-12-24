@@ -6,6 +6,7 @@ using Bookings;
 using Common.Files;
 using Common.Identity;
 using Common.Messaging;
+using Companies;
 using Fields;
 using Identity;
 
@@ -18,6 +19,7 @@ builder.Services.AddDatabaseBootstrap(builder.Configuration);
 builder.Services.AddIdentity(builder.Configuration);
 builder.Services.AddFileStorage(builder.Configuration);
 builder.Services.AddFields(builder.Configuration);
+builder.Services.AddCompanies(builder.Configuration);
 builder.Services.AddBookings(builder.Configuration);
 builder.Services.AddHandlerDecorators();   // once, after every module: see HandlerRegistration
 builder.Host.UseOynaMessaging(builder.Configuration);
@@ -65,6 +67,7 @@ app.MapGet("/health/live", () => Results.Ok());
 var api = app.MapGroup("/api/v1");
 api.MapIdentity();
 api.MapFields();
+api.MapCompanies();
 api.MapBookings();
 
 app.Run();

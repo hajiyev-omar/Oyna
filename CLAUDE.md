@@ -7,7 +7,7 @@ Match these conventions so generated code looks hand-written. Keep explanations 
 **The core flow (slot → match → entry) is specified in `docs/core-booking.md`:** state machines, sequence
 diagrams, integration events and DDL. Read it before touching Bookings, Matches or Access.
 If code and that document disagree, stop and ask. The API contracts are
-`docs/api/auth.yaml`, `docs/api/admin-users.yaml` and `docs/api/fields.yaml`.
+`docs/api/auth.yaml`, `docs/api/admin-users.yaml`, `docs/api/fields.yaml` and `docs/api/companies.yaml`.
 
 **No online payment.** The price is information only and is paid at the field. There is no Payments module,
 no ledger, no refunds and no group payment.
@@ -35,7 +35,7 @@ tests/
   {Module}.UnitTests/          Pure domain logic, validators.
 docs/
   core-booking.md              Core flow specification (source of truth for Bookings, Matches, Access).
-  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml).
+  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml).
 frontend/                      Clients. Has its own CLAUDE.md; backend rules do not apply there.
 ```
 
@@ -203,7 +203,7 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
   come from a bootstrap migration in Api. Apply with `dotnet run --project src/Api -- --migrate`
   (a separate step, never on app start in production).
 - Test data: `dotnet run --project src/Api -- --seed` (Development only, safe to repeat): 3 complexes, 6 fields,
-  owner `+994500000100`.
+  owner `+994500000100`; a company application to review, applicant `+994500000200`. Needs the file storage running.
 - Local secrets: `dotnet user-secrets set ... --project src/Api` (see `docs/devlog.md` for the list).
 
 ## Skills
