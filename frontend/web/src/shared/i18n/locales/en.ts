@@ -7,6 +7,7 @@ export const en: Translation = {
     signOut: "Sign out",
     language: "Language",
     close: "Close",
+    darkTheme: "Dark theme",
   },
   auth: {
     subtitle: "We will send an SMS code to your phone.",

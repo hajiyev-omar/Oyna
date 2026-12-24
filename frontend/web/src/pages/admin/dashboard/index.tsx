@@ -1,6 +1,7 @@
 import { Building2, FileText, Flag, MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useGetDashboardQuery } from "@/shared/api/dashboardApi";
+import { formatMoney, formatNumber, percent } from "@/shared/lib/format";
 import { Badge } from "@/shared/ui/badge";
 import { LoadError } from "@/shared/ui/load-error";
 import { Loading } from "@/shared/ui/loading";
@@ -10,28 +11,51 @@ import { DailyChart } from "./components/DailyChart";
 import { PendingRow } from "./components/PendingRow";
 import { SmsRow } from "./components/SmsRow";
 import { StatCard } from "./components/StatCard";
-import { prepareDashboard } from "./prepareDashboard";
 
 export default function AdminDashboardPage() {
   const { t } = useTranslation();
-  const { data: dashboard, isError, refetch } = useGetDashboardQuery();
+  const { data, isError, refetch } = useGetDashboardQuery();
 
-  if (isError) return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
-  if (!dashboard) return <Loading />;
+  if (isError)
+    return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
+  if (!data) return <Loading />;
 
-  const data = prepareDashboard(dashboard);
+  const days = data.bookingsPerDay.map((count, index) => ({
+    day: index + 1,
+    count,
+    isToday: index === data.bookingsPerDay.length - 1,
+  }));
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={t("admin.nav.overview")} subtitle={t("admin.dashboard.subtitle")} />
+      <PageHeader
+        title={t("admin.nav.overview")}
+        subtitle={t("admin.dashboard.subtitle")}
+      />
 
       <div className="grid gap-4 md:grid-cols-3">
-        <StatCard label={t("admin.dashboard.bookingsToday")} value={data.bookingsToday} change={data.bookingsChange} />
-        <StatCard label={t("admin.dashboard.turnover")} value={data.turnover} change={data.turnoverChange} />
+        <StatCard
+          label={t("admin.dashboard.bookingsToday")}
+          value={formatNumber(data.bookingsToday)}
+          change={percent(
+            data.bookingsToday - data.bookingsBefore,
+            data.bookingsBefore,
+          )}
+          unit="%"
+        />
+        <StatCard
+          label={t("admin.dashboard.turnover")}
+          value={formatMoney(data.turnover)}
+          change={percent(
+            data.turnover - data.turnoverBefore,
+            data.turnoverBefore,
+          )}
+          unit="%"
+        />
         <StatCard
           label={t("admin.dashboard.activeFields")}
-          value={data.activeFields}
-          change={data.activeFieldsChange}
+          value={formatNumber(data.activeFields)}
+          change={data.activeFields - data.activeFieldsBefore}
         />
       </div>
 
@@ -40,11 +64,11 @@ export default function AdminDashboardPage() {
           title={t("admin.dashboard.dailyBookings")}
           badge={
             <Badge tone="success">
-              {t("admin.dashboard.today")} {data.bookingsToday}
+              {t("admin.dashboard.today")} {formatNumber(data.bookingsToday)}
             </Badge>
           }
         >
-          <DailyChart days={data.days} />
+          <DailyChart days={days} />
         </Panel>
 
         <div className="flex min-w-0 flex-col gap-4">
@@ -61,7 +85,13 @@ export default function AdminDashboardPage() {
               label={t("admin.nav.companyRequests")}
               count={data.companyRequests}
             />
-            <PendingRow to="/admin/disputes" icon={Flag} label={t("admin.nav.disputes")} count={data.disputes} danger />
+            <PendingRow
+              to="/admin/disputes"
+              icon={Flag}
+              label={t("admin.nav.disputes")}
+              count={data.disputes}
+              danger
+            />
             <PendingRow
               to="/admin/forum-reports"
               icon={MessageSquare}
@@ -71,9 +101,18 @@ export default function AdminDashboardPage() {
           </Panel>
 
           <Panel title={t("admin.dashboard.smsToday")}>
-            <SmsRow label={t("admin.dashboard.smsSent")} value={data.smsSent} />
-            <SmsRow label={t("admin.dashboard.smsConfirmed")} value={data.smsConfirmed} />
-            <SmsRow label={t("admin.dashboard.smsCost")} value={data.smsCost} />
+            <SmsRow
+              label={t("admin.dashboard.smsSent")}
+              value={formatNumber(data.smsSent)}
+            />
+            <SmsRow
+              label={t("admin.dashboard.smsConfirmed")}
+              value={`${formatNumber(data.smsConfirmed)} · ${percent(data.smsConfirmed, data.smsSent)}%`}
+            />
+            <SmsRow
+              label={t("admin.dashboard.smsCost")}
+              value={`${formatMoney(data.smsCost)} / ${formatMoney(data.smsBudget)}`}
+            />
           </Panel>
         </div>
       </div>

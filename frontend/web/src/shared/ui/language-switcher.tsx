@@ -19,7 +19,7 @@ export function LanguageSwitcher() {
           onClick={() => setLanguage(code)}
           className={cn(
             "h-7.5 rounded-lg px-2.5 pointer-coarse:h-11 pointer-coarse:px-3.5 text-[13px] font-semibold text-text-secondary",
-            i18n.language === code && "bg-surface text-ink",
+            i18n.language === code && "bg-surface text-foreground",
           )}
         >
           {code.toUpperCase()}

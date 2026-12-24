@@ -5,6 +5,7 @@ export const az = {
     signOut: "Çıxış",
     language: "Dil",
     close: "Bağla",
+    darkTheme: "Tünd tema",
   },
   auth: {
     subtitle: "Telefon nömrənizə SMS kodu göndərəcəyik.",

@@ -1,4 +1,5 @@
 import { LanguageSwitcher } from "@/shared/ui/language-switcher";
+import { ThemeSwitcher } from "@/shared/ui/theme-switcher";
 
 export function PageHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
@@ -7,7 +8,10 @@ export function PageHeader({ title, subtitle }: { title: string; subtitle?: stri
         <h1 className="font-heading text-[26px] leading-8 font-semibold lg:text-[32px] lg:leading-10">{title}</h1>
         {subtitle && <p className="text-sm text-text-secondary">{subtitle}</p>}
       </div>
-      <LanguageSwitcher />
+      <div className="flex items-center gap-2.5">
+        <ThemeSwitcher />
+        <LanguageSwitcher />
+      </div>
     </header>
   );
 }
