@@ -16,3 +16,13 @@ export function formatChange(value: number) {
 export function percent(part: number, total: number) {
   return total === 0 ? 0 : Math.round((part / total) * 100);
 }
+
+const bakuTime = new Intl.DateTimeFormat("ru", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "Asia/Baku",
+});
+
+export function formatDateTime(iso: string) {
+  return bakuTime.format(new Date(iso));
+}

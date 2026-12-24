@@ -1,16 +1,21 @@
 import { Building2, FileText, Flag, MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useGetDashboardQuery } from "@/shared/api/dashboardApi";
-import { formatMoney, formatNumber, percent } from "@/shared/lib/format";
+import {
+  formatChange,
+  formatMoney,
+  formatNumber,
+  percent,
+} from "@/shared/lib/format";
 import { Badge } from "@/shared/ui/badge";
 import { LoadError } from "@/shared/ui/load-error";
 import { Loading } from "@/shared/ui/loading";
+import { InfoRow } from "@/shared/ui/info-row";
 import { PageHeader } from "@/shared/ui/page-header";
 import { Panel } from "@/shared/ui/panel";
+import { StatCard } from "@/shared/ui/stat-card";
 import { DailyChart } from "./components/DailyChart";
 import { PendingRow } from "./components/PendingRow";
-import { SmsRow } from "./components/SmsRow";
-import { StatCard } from "./components/StatCard";
 
 export default function AdminDashboardPage() {
   const { t } = useTranslation();
@@ -26,6 +31,16 @@ export default function AdminDashboardPage() {
     isToday: index === data.bookingsPerDay.length - 1,
   }));
 
+  const bookingsChange = percent(
+    data.bookingsToday - data.bookingsBefore,
+    data.bookingsBefore,
+  );
+  const turnoverChange = percent(
+    data.turnover - data.turnoverBefore,
+    data.turnoverBefore,
+  );
+  const fieldsChange = data.activeFields - data.activeFieldsBefore;
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -37,25 +52,20 @@ export default function AdminDashboardPage() {
         <StatCard
           label={t("admin.dashboard.bookingsToday")}
           value={formatNumber(data.bookingsToday)}
-          change={percent(
-            data.bookingsToday - data.bookingsBefore,
-            data.bookingsBefore,
-          )}
-          unit="%"
+          note={`${formatChange(bookingsChange)}%`}
+          danger={bookingsChange < 0}
         />
         <StatCard
           label={t("admin.dashboard.turnover")}
           value={formatMoney(data.turnover)}
-          change={percent(
-            data.turnover - data.turnoverBefore,
-            data.turnoverBefore,
-          )}
-          unit="%"
+          note={`${formatChange(turnoverChange)}%`}
+          danger={turnoverChange < 0}
         />
         <StatCard
           label={t("admin.dashboard.activeFields")}
           value={formatNumber(data.activeFields)}
-          change={data.activeFields - data.activeFieldsBefore}
+          note={formatChange(fieldsChange)}
+          danger={fieldsChange < 0}
         />
       </div>
 
@@ -101,15 +111,15 @@ export default function AdminDashboardPage() {
           </Panel>
 
           <Panel title={t("admin.dashboard.smsToday")}>
-            <SmsRow
+            <InfoRow
               label={t("admin.dashboard.smsSent")}
               value={formatNumber(data.smsSent)}
             />
-            <SmsRow
+            <InfoRow
               label={t("admin.dashboard.smsConfirmed")}
               value={`${formatNumber(data.smsConfirmed)} · ${percent(data.smsConfirmed, data.smsSent)}%`}
             />
-            <SmsRow
+            <InfoRow
               label={t("admin.dashboard.smsCost")}
               value={`${formatMoney(data.smsCost)} / ${formatMoney(data.smsBudget)}`}
             />
