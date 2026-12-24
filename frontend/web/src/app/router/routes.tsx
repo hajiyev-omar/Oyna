@@ -1,6 +1,6 @@
 import { Navigate, type RouteObject } from "react-router";
 import AdminLayout from "@/app/layouts/adminLayout";
-import { RequireAdmin } from "@/app/router/RequireAdmin";
+import { RequireRole } from "@/app/router/RequireRole";
 import AdminDashboardPage from "@/pages/admin/dashboard";
 import AdminPlaceholderPage from "@/pages/admin/placeholder";
 import AdminLoginPage from "@/pages/auth/admin";
@@ -22,7 +22,7 @@ export const routes: RouteObject[] = [
   { path: "/", element: <Navigate to="/admin" replace /> },
   { path: "/admin/login", element: <AdminLoginPage /> },
   {
-    element: <RequireAdmin />,
+    element: <RequireRole role="Admin" loginPath="/admin/login" />,
     children: [{ element: <AdminLayout />, children: adminPages }],
   },
   { path: "*", element: <NotFoundPage /> },

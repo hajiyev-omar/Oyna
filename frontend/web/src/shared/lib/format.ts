@@ -1,0 +1,18 @@
+// The design separates thousands with a space in every language.
+const numbers = new Intl.NumberFormat("ru");
+
+export function formatNumber(value: number) {
+  return numbers.format(value);
+}
+
+export function formatMoney(qepik: number) {
+  return `${formatNumber(qepik / 100)} AZN`;
+}
+
+export function formatChange(value: number) {
+  return value > 0 ? `+${formatNumber(value)}` : formatNumber(value);
+}
+
+export function percent(part: number, total: number) {
+  return total === 0 ? 0 : Math.round((part / total) * 100);
+}

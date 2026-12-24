@@ -1,23 +1,32 @@
-export interface Day {
+import { Bar, BarChart, Rectangle, ResponsiveContainer, XAxis, YAxis, type BarShapeProps } from "recharts";
+
+interface Day {
   day: number;
-  height: number;
+  count: number;
   isToday: boolean;
+}
+
+function DayBar(props: BarShapeProps) {
+  const color = props.payload.isToday ? "var(--color-brand-muted)" : "var(--color-brand)";
+  return <Rectangle {...props} fill={color} />;
 }
 
 export function DailyChart({ days }: { days: Day[] }) {
   return (
-    <div className="mt-3 flex h-57.5 gap-1 sm:gap-2">
-      {days.map((item) => (
-        <div key={item.day} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
-          <div className="flex w-full flex-1 items-end justify-center">
-            <div
-              className={`w-full max-w-7 rounded-t-md ${item.isToday ? "bg-brand-muted" : "bg-brand"}`}
-              style={{ height: `${item.height}%` }}
-            />
-          </div>
-          <span className="text-[11px] leading-3.5 text-text-secondary">{item.day}</span>
-        </div>
-      ))}
+    <div className="mt-3 h-57.5">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={days} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
+          <XAxis
+            dataKey="day"
+            axisLine={false}
+            tickLine={false}
+            tick={{ fontSize: 11, fill: "var(--color-text-secondary)" }}
+            height={24}
+          />
+          <YAxis hide domain={[0, "dataMax"]} />
+          <Bar dataKey="count" maxBarSize={28} radius={[6, 6, 0, 0]} shape={DayBar} />
+        </BarChart>
+      </ResponsiveContainer>
     </div>
   );
 }

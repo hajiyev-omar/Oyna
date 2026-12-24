@@ -5,10 +5,7 @@
 @import "@fontsource/oswald/500.css";
 @import "@fontsource/oswald/600.css";
 
-@theme inline {
-  --font-heading: "Oswald", Arial, sans-serif;
-  --font-sans: "Inter Variable", Arial, sans-serif;
-
+@theme {
   --color-ink: #0f2a1f;
   --color-ink-raised: #1c3a2d;
   --color-ink-avatar: #2b4a3c;
@@ -29,6 +26,12 @@
   --color-danger: #b5473a;
   --color-danger-bg: #f6e3df;
   --color-danger-strong: #8e3329;
+}
+
+@theme inline {
+  --font-heading: "Oswald", Arial, sans-serif;
+  --font-sans: "Inter Variable", Arial, sans-serif;
+
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -76,6 +79,30 @@
   --input: #d9ded6;
   --ring: #187a41;
   --radius: 0.625rem;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: #0d1512;
+  --foreground: #e8efea;
+  --border: #2b3a33;
+  --input: #2b3a33;
+
+  --color-ink: #17382a;
+  --color-ink-raised: #24493a;
+  --color-ink-avatar: #315b49;
+  --color-text-secondary: #a9b8b0;
+  --color-brand: #25874c;
+  --color-brand-pressed: #7fd6a0;
+  --color-brand-soft: #1b3d2b;
+  --color-brand-muted: #7fb894;
+  --color-surface: #16211c;
+  --color-surface-muted: #24322b;
+  --color-warning-soft: #f2c14e;
+  --color-danger: #cf5f51;
+  --color-danger-bg: #47231d;
+  --color-danger-strong: #f0a79d;
 }
 
 @layer base {

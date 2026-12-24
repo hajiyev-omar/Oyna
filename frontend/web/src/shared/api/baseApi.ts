@@ -1,8 +1,8 @@
 import { createApi, type BaseQueryApi, type BaseQueryFn } from "@reduxjs/toolkit/query/react";
 import type { AxiosRequestConfig } from "axios";
-import { restoreFailed, signedIn, signedOut, type AuthState } from "@/shared/auth/authSlice";
+import { restoreFailed, signedIn, signedOut } from "@/shared/auth/authSlice";
 import { sendRequest } from "./http";
-import type { ApiError, Session } from "./types";
+import type { ApiError, AuthState, Session } from "./types";
 
 export function getToken(api: BaseQueryApi) {
   const state = api.getState() as { auth: AuthState };
