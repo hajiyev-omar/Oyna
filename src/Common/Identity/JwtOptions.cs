@@ -12,6 +12,9 @@ public sealed class JwtOptions
     public const string SectionName = "Jwt";
     public const int MinKeyBytes = 32;
 
+    /// <summary>The user's session version at sign-in; Api compares it with the current one on every request.</summary>
+    public const string SessionVersionClaim = "ver";
+
     public string SigningKey { get; set; } = string.Empty;
 
     public string Issuer { get; set; } = "oyna";

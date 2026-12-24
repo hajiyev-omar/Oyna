@@ -20,10 +20,24 @@ internal static class ApiDocs
         {
             // Feature files nest their DTOs (VerifyCode.Request, HoldSlot.Request): by bare type name they would all
             // become one schema "Request". Prefix nested types with their feature: "VerifyCodeRequest".
+            // Generic pages take the feature of their item: "PagedListOfListUsersItem".
             options.CreateSchemaReferenceId = type =>
-                OpenApiOptions.CreateDefaultSchemaReferenceId(type) is { } id && type.Type.DeclaringType is { } feature
-                    ? feature.Name + id
-                    : OpenApiOptions.CreateDefaultSchemaReferenceId(type);
+            {
+                if (OpenApiOptions.CreateDefaultSchemaReferenceId(type) is not { } id)
+                {
+                    return null;
+                }
+
+                if (type.Type.DeclaringType is { } feature)
+                {
+                    return feature.Name + id;
+                }
+
+                return type.Type is { IsGenericType: true } generic
+                       && generic.GetGenericArguments() is [{ DeclaringType: { } itemFeature } item]
+                    ? id.Replace(item.Name, itemFeature.Name + item.Name, StringComparison.Ordinal)
+                    : id;
+            };
 
             // The generator maps [RegularExpression] to "pattern" but ignores [AllowedValues]; show those as an enum,
             // so Swagger offers "web" / "mobile" instead of "string". Validation stays in the feature's Validator.

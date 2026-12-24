@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Threading.RateLimiting;
 using Common.Endpoints;
 using Common.Identity;
+using Identity.Contracts;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -27,6 +28,7 @@ internal static class ApiSecurity
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
             .Configure<IOptions<JwtOptions>, TimeProvider>((options, jwt, clock) =>
             {
+                options.Events = new JwtBearerEvents { OnTokenValidated = RequireCurrentSessionAsync };
                 var settings = jwt.Value;
                 options.MapInboundClaims = false;   // keep "sub" and "role" as they are
                 options.TokenValidationParameters = new TokenValidationParameters
@@ -86,6 +88,22 @@ internal static class ApiSecurity
             .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")));
 
         return services;
+    }
+
+    /// <summary>
+    /// A signed, unexpired token is not enough: a block, a phone change or a role change ends it at once. One lookup by
+    /// primary key per authenticated request.
+    /// </summary>
+    private static async Task RequireCurrentSessionAsync(TokenValidatedContext context)
+    {
+        var identity = context.HttpContext.RequestServices.GetRequiredService<IIdentityQueries>();
+        if (!Guid.TryParse(context.Principal?.FindFirst("sub")?.Value, out var userId)
+            || !int.TryParse(context.Principal?.FindFirst(JwtOptions.SessionVersionClaim)?.Value,
+                NumberStyles.None, CultureInfo.InvariantCulture, out var version)
+            || !await identity.IsSessionCurrentAsync(userId, version, context.HttpContext.RequestAborted))
+        {
+            context.Fail("The session has ended.");
+        }
     }
 
     private static string IpOf(HttpContext context) => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";

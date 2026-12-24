@@ -379,7 +379,7 @@ public sealed class AuthApiTests : IAsyncLifetime
 
         var refresh = await _client.PostAsJsonAsync(Refresh, new { refreshToken = token });
         refresh.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await _client.PostAsJsonAsync(Refresh, new { refreshToken = token })).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await CodeOf(refresh)).ShouldBe("Identity.UserBlocked");   // the client shows M-08b, not the sign-in screen
     }
 
     // ---- access token ----

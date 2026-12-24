@@ -86,6 +86,15 @@ internal static class OtpLedger
         IdentityDbContext db, string phone, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var since = now - TimeSpan.FromHours(1);
+        var unlocked = await db.Users.AsNoTracking()
+            .Where(u => u.Phone == phone)
+            .Select(u => u.LoginUnlockedAt)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (unlocked > since)
+        {
+            since = unlocked.Value;
+        }
+
         var codes = await db.OtpCodes
             .AsNoTracking()
             .Where(c => c.Phone == phone && c.CreatedAt > since)
@@ -102,6 +111,21 @@ internal static class OtpLedger
     /// <summary>The hourly window frees up when its oldest code turns one hour old.</summary>
     public static TimeSpan UntilWindowFrees(LastHour window, DateTimeOffset now) =>
         window.Oldest is { } oldest ? oldest + TimeSpan.FromHours(1) - now : TimeSpan.FromHours(1);
+}
+
+/// <summary>
+/// Row lock on a user, taken before the user's tokens are read or written: sign-in and refresh cannot slip a new session
+/// past a block that is being saved. Lock order everywhere: admin lock, number (OtpLedger), user row, tokens.
+/// </summary>
+internal static class UserLock
+{
+    public static async Task<User?> ByIdAsync(IdentityDbContext db, Guid id, CancellationToken cancellationToken) =>
+        (await db.Users.FromSql($"SELECT *, xmin FROM identity.users WHERE id = {id} FOR UPDATE")
+            .ToListAsync(cancellationToken)).SingleOrDefault();
+
+    public static async Task<User?> ByPhoneAsync(IdentityDbContext db, string phone, CancellationToken cancellationToken) =>
+        (await db.Users.FromSql($"SELECT *, xmin FROM identity.users WHERE phone = {phone} FOR UPDATE")
+            .ToListAsync(cancellationToken)).SingleOrDefault();
 }
 
 internal static class UserRoles

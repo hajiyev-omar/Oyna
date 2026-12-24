@@ -6,7 +6,7 @@ Match these conventions so generated code looks hand-written. Keep explanations 
 
 **The core flow (slot → match → entry) is specified in `docs/core-booking.md`:** state machines, sequence
 diagrams, integration events and DDL. Read it before touching Bookings, Matches or Access.
-If code and that document disagree, stop and ask. The auth API contract is `docs/api/auth.yaml`.
+If code and that document disagree, stop and ask. The API contracts are `docs/api/auth.yaml` and `docs/api/admin-users.yaml`.
 
 **No online payment.** The price is information only and is paid at the field. There is no Payments module,
 no ledger, no refunds and no group payment.
@@ -33,7 +33,7 @@ tests/
   {Module}.UnitTests/          Pure domain logic, validators.
 docs/
   core-booking.md              Core flow specification (source of truth for Bookings, Matches, Access).
-  api/                         OpenAPI contracts shared with the frontend (auth.yaml).
+  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml).
 frontend/                      Clients. Has its own CLAUDE.md; backend rules do not apply there.
 ```
 
@@ -141,7 +141,11 @@ as hashes (codes as HMAC with a secret pepper); attempts are limited per code, p
 Access token: JWT (HS256), 15 min. Refresh token: 30 days, rotates on every use; reusing an old one revokes
 the whole family. Web gets the refresh token in an HttpOnly cookie, mobile in the response body.
 Roles (seeded): `Player`, `Owner`, `Staff`, `CompanyHr`, `Admin`. New users get `Player`; phones listed
-in `Identity:AdminPhones` get `Admin`.
+in `Identity:AdminPhones` get `Admin`, unless an admin has taken it away.
+Access tokens carry the user's `session_version` (claim `ver`); Api checks it on every request through
+`IIdentityQueries`. A block, a phone change or a role change raises it and ends access tokens at once.
+A timed block ends by its date: ask `User.IsBlockedAt(now)`, never the stored status.
+Admin actions on users run through `AdminActions.RunAsync` (lock, reason, `identity.admin_actions` log line).
 Endpoints call `.RequireAuthorization()` and, when needed, a policy from `Common.Identity.Policies`.
 Handlers on user-owned data filter by `IUserContext.UserId` (or the owner's field/company id).
 The player profile (Players) is created after the first sign-in. Deleting an account anonymises the

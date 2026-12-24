@@ -23,6 +23,59 @@ namespace Identity.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Identity.Domain.AdminAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("action");
+
+                    b.Property<Guid>("AdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("admin_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<DateTimeOffset?>("BlockedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("blocked_until");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Role")
+                        .HasColumnType("text")
+                        .HasColumnName("role");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_admin_actions");
+
+                    b.HasIndex("AdminId")
+                        .HasDatabaseName("ix_admin_actions_admin_id");
+
+                    b.HasIndex(new[] { "UserId", "At" }, "ix_admin_actions_user_at")
+                        .HasDatabaseName("ix_admin_actions_user_at");
+
+                    b.ToTable("admin_actions", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_action", "action IN ('Blocked', 'Unblocked', 'Warned', 'WarningCleared', 'PhoneChanged', 'LoginLockCleared', 'RoleGranted', 'RoleRevoked')");
+
+                            t.HasCheckConstraint("ck_role", "(action IN ('RoleGranted', 'RoleRevoked')) = (role IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Identity.Domain.OtpCode", b =>
                 {
                     b.Property<Guid>("Id")
@@ -84,6 +137,39 @@ namespace Identity.Data.Migrations
 
                             t.HasCheckConstraint("ck_verified_closed", "verified_at IS NULL OR closed_at = verified_at");
                         });
+                });
+
+            modelBuilder.Entity("Identity.Domain.PhoneChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<string>("NewPhone")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("new_phone");
+
+                    b.Property<string>("OldPhone")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("old_phone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_phone_changes");
+
+                    b.HasIndex(new[] { "UserId", "ChangedAt" }, "ix_phone_changes_user_at")
+                        .HasDatabaseName("ix_phone_changes_user_at");
+
+                    b.ToTable("phone_changes", "identity");
                 });
 
             modelBuilder.Entity("Identity.Domain.RefreshToken", b =>
@@ -182,19 +268,56 @@ namespace Identity.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("BlockReason")
+                        .HasColumnType("text")
+                        .HasColumnName("block_reason");
+
+                    b.Property<DateTimeOffset?>("BlockedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("blocked_at");
+
+                    b.Property<DateTimeOffset?>("BlockedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("blocked_until");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("LoginUnlockedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("login_unlocked_at");
+
+                    b.Property<long>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("number");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Number"));
+                    NpgsqlPropertyBuilderExtensions.HasIdentityOptions(b.Property<long>("Number"), 100001L, null, null, null, null, null);
 
                     b.Property<string>("Phone")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("phone");
 
+                    b.Property<int>("SessionVersion")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("session_version");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("WarnedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("warned_at");
+
+                    b.Property<string>("WarningReason")
+                        .HasColumnType("text")
+                        .HasColumnName("warning_reason");
 
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()
@@ -205,15 +328,23 @@ namespace Identity.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_users");
 
+                    b.HasIndex(new[] { "Number" }, "ux_users_number")
+                        .IsUnique()
+                        .HasDatabaseName("ux_users_number");
+
                     b.HasIndex(new[] { "Phone" }, "ux_users_phone")
                         .IsUnique()
                         .HasDatabaseName("ux_users_phone");
 
                     b.ToTable("users", "identity", t =>
                         {
+                            t.HasCheckConstraint("ck_block_date", "blocked_until IS NULL OR (blocked_at IS NOT NULL AND blocked_until > blocked_at)");
+
                             t.HasCheckConstraint("ck_phone", "phone ~ '^\\+994[0-9]{9}$'");
 
                             t.HasCheckConstraint("ck_status", "status IN ('Active', 'Blocked')");
+
+                            t.HasCheckConstraint("ck_warning", "(warned_at IS NULL) = (warning_reason IS NULL)");
                         });
                 });
 
@@ -234,6 +365,33 @@ namespace Identity.Data.Migrations
                         .HasDatabaseName("ix_user_roles_role");
 
                     b.ToTable("user_roles", "identity");
+                });
+
+            modelBuilder.Entity("Identity.Domain.AdminAction", b =>
+                {
+                    b.HasOne("Identity.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("AdminId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_admin_actions_users_admin_id");
+
+                    b.HasOne("Identity.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_admin_actions_users_user_id");
+                });
+
+            modelBuilder.Entity("Identity.Domain.PhoneChange", b =>
+                {
+                    b.HasOne("Identity.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_phone_changes_users_user_id");
                 });
 
             modelBuilder.Entity("Identity.Domain.RefreshToken", b =>

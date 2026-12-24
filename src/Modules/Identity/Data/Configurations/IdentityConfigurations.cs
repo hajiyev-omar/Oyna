@@ -12,6 +12,8 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.ToTable("users", table =>
         {
             table.HasCheckConstraint("ck_status", "status IN ('Active', 'Blocked')");
+            table.HasCheckConstraint("ck_block_date", "blocked_until IS NULL OR (blocked_at IS NOT NULL AND blocked_until > blocked_at)");
+            table.HasCheckConstraint("ck_warning", "(warned_at IS NULL) = (warning_reason IS NULL)");
             table.HasCheckConstraint("ck_phone", $"phone ~ '{Phone.Pattern}'");
         });
 
@@ -21,6 +23,10 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.Status).HasConversion<string>().IsRequired();
         builder.Property<uint>("xmin").IsRowVersion();
 
+        builder.Property(u => u.Number).UseIdentityAlwaysColumn().HasIdentityOptions(startValue: 100_001);
+        builder.Property(u => u.SessionVersion).HasDefaultValue(1).ValueGeneratedNever();
+
+        builder.HasIndex(u => u.Number, "ux_users_number").HasDatabaseName("ux_users_number").IsUnique();
         builder.HasIndex(u => u.Phone, "ux_users_phone").HasDatabaseName("ux_users_phone").IsUnique();
     }
 }

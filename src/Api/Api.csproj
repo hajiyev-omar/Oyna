@@ -11,6 +11,7 @@
     <ProjectReference Include="..\Modules\Bookings\Bookings.csproj" />
     <ProjectReference Include="..\Modules\Fields.Contracts\Fields.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Identity\Identity.csproj" />
+    <ProjectReference Include="..\Modules\Identity.Contracts\Identity.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

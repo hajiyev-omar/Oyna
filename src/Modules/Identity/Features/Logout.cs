@@ -28,14 +28,17 @@ internal static class Logout
             var hash = Secrets.HashRefreshToken(command.Token);
             var family = await db.RefreshTokens.AsNoTracking()
                 .Where(t => t.TokenHash == hash)
-                .Select(t => (Guid?)t.FamilyId)
+                .Select(t => new { t.FamilyId, t.UserId })
                 .SingleOrDefaultAsync(cancellationToken);
-            if (family is { } familyId)
+            if (family is not null)
             {
+                await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+                await UserLock.ByIdAsync(db, family.UserId, cancellationToken);   // same order as an admin's block
                 var now = clock.GetUtcNow();
                 await db.RefreshTokens
-                    .Where(t => t.FamilyId == familyId && t.RevokedAt == null)
+                    .Where(t => t.FamilyId == family.FamilyId && t.RevokedAt == null)
                     .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
             }
 
             return Result.Success();

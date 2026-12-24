@@ -18,6 +18,9 @@ internal static partial class Phone
     public static string Mask(string phone) =>
         phone.Length > 9 ? string.Concat(phone.AsSpan(0, 6), "***", phone.AsSpan(phone.Length - 4)) : "***";
 
+    /// <summary>For the admin panel: <c>+994 55 ••• •• 07</c>.</summary>
+    public static string MaskForAdmin(string phone) => $"{phone[..4]} {phone[4..6]} ••• •• {phone[^2..]}";
+
     [GeneratedRegex(Pattern, RegexOptions.CultureInvariant)]
     private static partial Regex Regex();
 }

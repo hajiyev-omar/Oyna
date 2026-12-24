@@ -32,42 +32,45 @@ internal static partial class RefreshSession
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var now = clock.GetUtcNow();
 
+            var owner = await db.RefreshTokens.AsNoTracking()
+                .Where(t => t.TokenHash == hash)
+                .Select(t => new { t.UserId, t.FamilyId })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (owner is null)
+            {
+                return IdentityErrors.InvalidRefreshToken;
+            }
+
+            // The user row first: a block or a phone change revokes the tokens under the same lock.
+            var user = (await UserLock.ByIdAsync(db, owner.UserId, cancellationToken))!;
+            if (user.IsBlockedAt(now))
+            {
+                await RevokeFamilyAsync(owner.FamilyId, now, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return IdentityErrors.UserBlocked(user.BlockedUntil, user.BlockReason);
+            }
+
             // The conditional update is the rotation: of two parallel calls with one token, exactly one sees 1 row.
-            // The other waits for the winner's row lock, then sees used_at set and goes down the reuse path below.
+            // The other finds used_at set and goes down the reuse path.
             var claimed = await db.RefreshTokens
                 .Where(t => t.TokenHash == hash && t.UsedAt == null && t.RevokedAt == null && t.ExpiresAt > now)
                 .ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, now), cancellationToken);
-
-            var token = await db.RefreshTokens.AsNoTracking()
-                .Where(t => t.TokenHash == hash)
-                .Select(t => new { t.UserId, t.FamilyId, t.UsedAt, t.RevokedAt })
-                .SingleOrDefaultAsync(cancellationToken);
-
             if (claimed == 0)
             {
-                if (token is { RevokedAt: null, UsedAt: not null })
+                var reused = await db.RefreshTokens.AnyAsync(
+                    t => t.TokenHash == hash && t.RevokedAt == null && t.UsedAt != null, cancellationToken);
+                if (reused)
                 {
-                    await RevokeFamilyAsync(token.FamilyId, now, cancellationToken);
+                    await RevokeFamilyAsync(owner.FamilyId, now, cancellationToken);
                     await transaction.CommitAsync(cancellationToken);
-                    LogReuse(logger, token.UserId, token.FamilyId);
+                    LogReuse(logger, owner.UserId, owner.FamilyId);
                 }
 
                 return IdentityErrors.InvalidRefreshToken;
             }
 
-            var user = await db.Users.AsNoTracking()
-                .Where(u => u.Id == token!.UserId)
-                .Select(u => new { u.Id, u.Phone, u.Status })
-                .SingleAsync(cancellationToken);
-            if (user.Status == UserStatus.Blocked)
-            {
-                await RevokeFamilyAsync(token!.FamilyId, now, cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-                return IdentityErrors.UserBlocked;
-            }
-
             var roles = await UserRoles.OfAsync(db, user.Id, cancellationToken);
-            var session = sessions.Issue(user.Id, user.Phone, roles, token!.FamilyId, now);
+            var session = sessions.Issue(user, roles, owner.FamilyId, now);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 

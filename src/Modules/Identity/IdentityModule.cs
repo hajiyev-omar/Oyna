@@ -2,8 +2,11 @@ using Common.Endpoints;
 using Common.Identity;
 using Common.Messaging;
 using FluentValidation;
+using Identity.Contracts;
 using Identity.Data;
 using Identity.Domain;
+using Identity.Facade;
+using Identity.Features.Admin;
 using Identity.Security;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -44,6 +47,8 @@ public static class IdentityModule
 
         services.AddSingleton<Secrets>();
         services.AddScoped<SessionIssuer>();
+        services.AddScoped<AdminActions>();
+        services.AddScoped<IIdentityQueries, IdentityQueries>();
         services.TryAddSingleton<ISmsSender, LoggingSmsSender>();
 
         services.AddModuleHandlers(typeof(IdentityModule).Assembly);

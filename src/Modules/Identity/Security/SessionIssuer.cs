@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using Common.Identity;
 using Identity.Data;
@@ -26,14 +27,15 @@ internal sealed class SessionIssuer(
     private readonly JwtOptions _jwt = jwtOptions.Value;
     private readonly IdentityOptions _identity = identityOptions.Value;
 
-    public IssuedSession Issue(Guid userId, string phone, IReadOnlyCollection<string> roles, Guid familyId, DateTimeOffset now)
+    public IssuedSession Issue(User user, IReadOnlyCollection<string> roles, Guid familyId, DateTimeOffset now)
     {
         var accessExpires = now + _jwt.AccessTokenLifetime;
         var claims = new List<Claim>
         {
-            new(JwtRegisteredClaimNames.Sub, userId.ToString()),
+            new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-            new("phone", phone),
+            new("phone", user.Phone),
+            new(JwtOptions.SessionVersionClaim, user.SessionVersion.ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer32),
         };
         claims.AddRange(roles.Select(role => new Claim("role", role)));
 
@@ -50,7 +52,7 @@ internal sealed class SessionIssuer(
 
         var refreshToken = Secrets.NewRefreshToken();
         var stored = Domain.RefreshToken.Issue(
-            userId, familyId, Secrets.HashRefreshToken(refreshToken), now, _identity.RefreshTokenLifetime);
+            user.Id, familyId, Secrets.HashRefreshToken(refreshToken), now, _identity.RefreshTokenLifetime);
         db.RefreshTokens.Add(stored);
 
         return new IssuedSession(accessToken, accessExpires, refreshToken, stored.ExpiresAt);

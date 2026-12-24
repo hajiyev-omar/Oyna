@@ -16,22 +16,21 @@ internal static class GetMe
 {
     internal sealed record Query(Guid UserId) : IQuery<UserDto>;
 
-    internal sealed class Handler(IdentityDbContext db) : IQueryHandler<Query, UserDto>
+    internal sealed class Handler(IdentityDbContext db, TimeProvider clock) : IQueryHandler<Query, UserDto>
     {
         public async Task<Result<UserDto>> Handle(Query query, CancellationToken cancellationToken)
         {
             var user = await db.Users.AsNoTracking()
                 .Where(u => u.Id == query.UserId)
-                .Select(u => new { u.Id, u.Phone, u.Status })
                 .SingleOrDefaultAsync(cancellationToken);
             if (user is null)
             {
                 return IdentityErrors.UserNotFound;
             }
 
-            if (user.Status == UserStatus.Blocked)
+            if (user.IsBlockedAt(clock.GetUtcNow()))
             {
-                return IdentityErrors.UserBlocked;
+                return IdentityErrors.UserBlocked(user.BlockedUntil, user.BlockReason);
             }
 
             return new UserDto(user.Id, user.Phone, await UserRoles.OfAsync(db, user.Id, cancellationToken));

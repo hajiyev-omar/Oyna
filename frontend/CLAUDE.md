@@ -34,8 +34,8 @@ Auth and the full platform admin. Nothing else.
   numbers +99450000xxxx always get the code 123456.
 
 ## Data
-All requests go through the api/ layer. Other endpoints have no contract
-yet: use mocks and do not invent final shapes.
+All requests go through the api/ layer. Users in the admin (A-07, A-08):
+../docs/api/admin-users.yaml. Other endpoints have no contract yet: use mocks and do not invent final shapes.
 
 ## Design
 - design/SCREENS.md: list of screens. design/png/: how each looks.

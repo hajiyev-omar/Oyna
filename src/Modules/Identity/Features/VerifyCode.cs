@@ -103,7 +103,7 @@ internal static class VerifyCode
                 .Where(c => c.Id == code.Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.ClosedAt, now).SetProperty(c => c.VerifiedAt, now), cancellationToken);
 
-            var user = await db.Users.SingleOrDefaultAsync(u => u.Phone == command.Phone, cancellationToken);
+            var user = await UserLock.ByPhoneAsync(db, command.Phone, cancellationToken);
             var isNewUser = user is null;
             var roles = new List<string>();
             if (user is null)
@@ -118,21 +118,26 @@ internal static class VerifyCode
                 roles.AddRange(await UserRoles.OfAsync(db, user.Id, cancellationToken));
             }
 
-            if (_settings.AdminPhones.Contains(command.Phone, StringComparer.Ordinal) && !roles.Contains(Roles.Admin))
+            // The configuration makes the first admin. It does not undo a decision: once an admin took the role away,
+            // only an admin gives it back.
+            if (_settings.AdminPhones.Contains(command.Phone, StringComparer.Ordinal) && !roles.Contains(Roles.Admin)
+                && !await db.AdminActions.AnyAsync(
+                    a => a.UserId == user.Id && a.Action == AdminActionType.RoleRevoked && a.Role == Roles.Admin,
+                    cancellationToken))
             {
                 db.UserRoles.Add(new UserRole { UserId = user.Id, Role = Roles.Admin });
                 roles.Add(Roles.Admin);
             }
 
-            if (user.Status == UserStatus.Blocked)
+            if (user.IsBlockedAt(now))
             {
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);   // the code is used up either way
-                return IdentityErrors.UserBlocked;
+                return IdentityErrors.UserBlocked(user.BlockedUntil, user.BlockReason);
             }
 
             roles.Sort(StringComparer.Ordinal);
-            var session = sessions.Issue(user.Id, user.Phone, roles, familyId: Guid.NewGuid(), now);
+            var session = sessions.Issue(user, roles, familyId: Guid.NewGuid(), now);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 

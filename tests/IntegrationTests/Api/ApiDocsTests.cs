@@ -41,6 +41,9 @@ public sealed class ApiDocsTests(PostgresFixture postgres)
     [InlineData("/api/v1/auth/otp/verify", "requestBody", "phone,code,client")]
     [InlineData("/api/v1/auth/refresh", "requestBody", "refreshToken")]
     [InlineData("/api/v1/bookings/holds", "requestBody", "requestId,fieldId,startsAt,endsAt")]
+    [InlineData("/api/v1/admin/users/{id}/block", "requestBody", "reason,days")]
+    [InlineData("/api/v1/admin/users/{id}/phone", "requestBody", "phone,reason")]
+    [InlineData("/api/v1/admin/users/{id}/roles/{role}/grant", "requestBody", "reason")]
     [InlineData("/api/v1/auth/otp", "202", "expiresInSeconds,resendInSeconds")]
     [InlineData("/api/v1/auth/otp/verify", "200", "accessToken,accessTokenExpiresAt,refreshToken,refreshTokenExpiresAt,serverTime,user,isNewUser")]
     [InlineData("/api/v1/auth/refresh", "200", "accessToken,accessTokenExpiresAt,refreshToken,refreshTokenExpiresAt,serverTime,user,isNewUser")]
@@ -67,6 +70,23 @@ public sealed class ApiDocsTests(PostgresFixture postgres)
         {
             actual.Count.ShouldBe(fields.Split(',').Length, $"{path} {part}: {string.Join(", ", actual)}");
         }
+    }
+
+    /// <summary>Two features return PagedList of their own Item: the generic schemas must not collapse into one.</summary>
+    [Theory]
+    [InlineData("/api/v1/admin/users", "id,number,phone,roles,status,blockedUntil,createdAt")]
+    [InlineData("/api/v1/admin/users/{id}/actions", "id,action,reason,admin,at,role,blockedUntil")]
+    public async Task Each_page_should_have_the_items_of_its_own_feature(string path, string fields)
+    {
+        await using var factory = new DevelopmentFactory(postgres);
+        using var document = JsonDocument.Parse(await factory.CreateClient().GetStringAsync("/openapi/v1.json"));
+        var root = document.RootElement;
+
+        var page = Resolve(root, root.GetProperty("paths").GetProperty(path).GetProperty("get").GetProperty("responses")
+            .GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema"));
+        var item = Resolve(root, page.GetProperty("properties").GetProperty("items").GetProperty("items"));
+
+        item.GetProperty("properties").EnumerateObject().Select(p => p.Name).ShouldBe(fields.Split(','));
     }
 
     [Fact]

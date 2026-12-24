@@ -15,6 +15,10 @@ internal sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> opti
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    public DbSet<AdminAction> AdminActions => Set<AdminAction>();
+
+    public DbSet<PhoneChange> PhoneChanges => Set<PhoneChange>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(IdentityModule.Schema);
