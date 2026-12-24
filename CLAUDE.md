@@ -7,7 +7,8 @@ Match these conventions so generated code looks hand-written. Keep explanations 
 **The core flow (slot → match → entry) is specified in `docs/core-booking.md`:** state machines, sequence
 diagrams, integration events and DDL. Read it before touching Bookings, Matches or Access.
 If code and that document disagree, stop and ask. The API contracts are
-`docs/api/auth.yaml`, `docs/api/admin-users.yaml`, `docs/api/fields.yaml` and `docs/api/companies.yaml`.
+`docs/api/auth.yaml`, `docs/api/admin-users.yaml`, `docs/api/fields.yaml`, `docs/api/companies.yaml` and
+`docs/api/settings.yaml`.
 
 **No online payment.** The price is information only and is paid at the field. There is no Payments module,
 no ledger, no refunds and no group payment.
@@ -35,7 +36,7 @@ tests/
   {Module}.UnitTests/          Pure domain logic, validators.
 docs/
   core-booking.md              Core flow specification (source of truth for Bookings, Matches, Access).
-  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml).
+  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml).
 frontend/                      Clients. Has its own CLAUDE.md; backend rules do not apply there.
 ```
 

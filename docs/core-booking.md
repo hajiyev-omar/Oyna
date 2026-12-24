@@ -21,14 +21,19 @@
 
 ### Настройки платформы
 
-Задаёт админ; до админского хранилища — секции конфигурации модулей. Настройки брони копируются в бронь при создании.
+Первые восемь строк задаёт админ на A-16 (модуль Settings, `docs/api/settings.yaml`), остальные — секции конфигурации модулей. Новое значение действует только на новые брони и матчи: созданные хранят свои.
 
 | Настройка | Значение | Где используется |
 | --- | --- | --- |
 | `hold_minutes` | 10 | `bookings.hold_expires_at` |
 | `min_lead_minutes` | 60 | guard `HoldSlot` |
+| `active_match_limit` | 2 | guard `HoldSlot`: `Held` и ещё не закончившиеся `Confirmed` игрока; в Matches — при входе в матч |
+| `free_cancellation_hours` | 24 | `bookings.free_cancel_until`; отмена и выход без штрафа |
+| `entry_opens_minutes` | 30 | начало срока билета в Access |
+| `score_timeout_hours` (`secondCaptainHours`) | 24 | таймер ответа второго капитана в Matches |
+| `no_result_hours` | 72 | таймер матча без счёта в Matches |
+| `auto_block_no_shows` | 3 | неявок за 30 дней до автоматической блокировки |
 | `timer_grace_seconds` | 60 | сдвиг таймера hold |
-| `score_timeout_hours`, `no_result_hours` | 24, 72 | таймеры счёта в Matches |
 | `otp_ttl_minutes`, `otp_max_attempts` | 5, 5 | время жизни и попытки одного SMS-кода |
 | `otp_resend_seconds` | 60 | пауза между кодами на номер |
 | `otp_per_phone_hour` | 5 | кодов на номер в час |
@@ -67,7 +72,7 @@ stateDiagram-v2
 
 | № | Переход | Модуль и триггер | Guard |
 | --- | --- | --- | --- |
-| T1 | — → `Held` | Bookings, команда `HoldSlot` | exclusion constraint по слоту; у игрока нет другой брони в `Held`; до начала не меньше `min_lead_minutes` |
+| T1 | — → `Held` | Bookings, команда `HoldSlot` | exclusion constraint по слоту; у игрока нет другой брони в `Held`; активных броней меньше `active_match_limit`; до начала не меньше `min_lead_minutes` |
 | T2 | `Held` → `Confirmed` | Bookings, событие `MatchCreatedV1` | `status = Held`. Срок hold не проверяется: таймер срабатывает на 60 с позже, этот запас закрывает гонку «создал на последней секунде». Если бронь уже `Expired`, событие игнорируется, а Matches отменяет матч по `BookingExpiredV1` (S4) |
 | T3 | `Held` → `Expired` | Bookings, таймер `HoldExpired` или ленивое гашение в `HoldSlot` | `status = Held AND hold_expires_at <= now` |
 | T8 | `Confirmed` → `Completed` | Bookings, таймер `BookingEnded` | `status = Confirmed` |
