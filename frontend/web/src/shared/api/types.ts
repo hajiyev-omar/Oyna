@@ -51,3 +51,32 @@ export interface Dashboard {
   smsCost: number;
   smsBudget: number;
 }
+
+export interface FieldRequest {
+  id: string;
+  kind: "New" | "Change";
+  status: "Pending" | "Approved" | "Rejected";
+  company: string;
+  complex: string;
+  fieldsCount: number;
+  district: string;
+  sentAt: string;
+  address: string;
+  director: string;
+  taxId: string;
+  taxIdFound: boolean;
+  photosCount: number;
+  documents: FieldDocument[];
+}
+
+export interface FieldDocument {
+  type: "registration" | "directorId" | "lease";
+  fileName: string | null;
+}
+
+export interface FieldRequestDecision {
+  id: string;
+  status: "Approved" | "Rejected";
+  reason?: string;
+  message?: string;
+}

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/shared/lib/utils";
 
 const tones = {
+  neutral: "bg-surface-muted text-text-secondary",
   success: "bg-brand-soft text-brand-pressed",
   warning: "bg-warning-soft text-warning-foreground",
   danger: "bg-danger-bg text-danger-strong",

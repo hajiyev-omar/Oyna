@@ -1,0 +1,93 @@
+import { Check } from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useNavigate, useParams } from "react-router";
+import {
+  useDecideFieldRequestMutation,
+  useGetFieldRequestQuery,
+} from "@/shared/api/fieldRequestsApi";
+import type { FieldRequestDecision } from "@/shared/api/types";
+import { ErrorText } from "@/shared/auth/ErrorText";
+import { formatDateTime } from "@/shared/lib/format";
+import { LoadError } from "@/shared/ui/load-error";
+import { Loading } from "@/shared/ui/loading";
+import { PageHeader } from "@/shared/ui/page-header";
+import { SmallButton } from "@/shared/ui/small-button";
+import { StatusBadge } from "../components/StatusBadge";
+import { Checklist } from "./components/Checklist";
+import { RejectForm } from "./components/RejectForm";
+import { RequestInfo } from "./components/RequestInfo";
+
+const listPath = "/admin/field-requests";
+
+export default function FieldRequestPage() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { id = "" } = useParams();
+  const { data: request, isError, refetch } = useGetFieldRequestQuery(id);
+  const [decide, { isLoading, error }] = useDecideFieldRequestMutation();
+  const [allChecked, setAllChecked] = useState(false);
+  const [showReject, setShowReject] = useState(false);
+
+  if (isError)
+    return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
+  if (!request) return <Loading />;
+
+  const isPending = request.status === "Pending";
+
+  async function send(decision: FieldRequestDecision) {
+    const result = await decide(decision);
+    if (!result.error) navigate(listPath);
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        backTo={listPath}
+        title={request.company}
+        subtitle={`${t("admin.fieldRequests.request")} ${request.id} · ${formatDateTime(request.sentAt)}`}
+      >
+        {isPending ? (
+          <>
+            <SmallButton
+              variant="dangerOutline"
+              onClick={() => setShowReject(!showReject)}
+            >
+              {t("admin.fieldRequests.reject")}
+            </SmallButton>
+            <SmallButton
+              variant="success"
+              disabled={!allChecked || isLoading}
+              onClick={() => send({ id, status: "Approved" })}
+            >
+              <Check className="size-4.5" />
+              {t("admin.fieldRequests.approve")}
+            </SmallButton>
+          </>
+        ) : (
+          <StatusBadge status={request.status} />
+        )}
+      </PageHeader>
+
+      <ErrorText error={error} />
+
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]">
+        <RequestInfo request={request} />
+
+        {isPending && (
+          <div className="flex min-w-0 flex-col gap-4">
+            <Checklist onChange={setAllChecked} />
+            {showReject && (
+              <RejectForm
+                disabled={isLoading}
+                onReject={(reason, message) =>
+                  send({ id, status: "Rejected", reason, message })
+                }
+              />
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
