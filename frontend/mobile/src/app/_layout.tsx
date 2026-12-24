@@ -64,20 +64,20 @@ function Navigation() {
     );
 
   // The one place that decides which screens are open right now.
-  const start = !user ? "login" : isNewUser ? "profile" : "index";
+  const start = !user ? "(auth)/login" : isNewUser ? "(onboarding)/profile" : "(main)/index";
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={start === "login"} redirectTo={start}>
-        <Stack.Screen name="login" />
-        <Stack.Screen name="code" />
+      <Stack.Protected guard={start === "(auth)/login"} redirectTo={start}>
+        <Stack.Screen name="(auth)/login" />
+        <Stack.Screen name="(auth)/code" />
       </Stack.Protected>
-      <Stack.Protected guard={start === "profile"} redirectTo={start}>
-        <Stack.Screen name="profile" />
-        <Stack.Screen name="permissions" />
+      <Stack.Protected guard={start === "(onboarding)/profile"} redirectTo={start}>
+        <Stack.Screen name="(onboarding)/profile" />
+        <Stack.Screen name="(onboarding)/permissions" />
       </Stack.Protected>
-      <Stack.Protected guard={start === "index"} redirectTo={start}>
-        <Stack.Screen name="index" />
+      <Stack.Protected guard={start === "(main)/index"} redirectTo={start}>
+        <Stack.Screen name="(main)/index" />
       </Stack.Protected>
     </Stack>
   );
