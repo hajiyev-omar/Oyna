@@ -17,6 +17,8 @@
     <Project Path="src/Modules/Players/Players.csproj" />
     <Project Path="src/Modules/Settings.Contracts/Settings.Contracts.csproj" />
     <Project Path="src/Modules/Settings/Settings.csproj" />
+    <Project Path="src/Modules/Teams.Contracts/Teams.Contracts.csproj" />
+    <Project Path="src/Modules/Teams/Teams.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ArchitectureTests/ArchitectureTests.csproj" />
@@ -26,5 +28,6 @@
     <Project Path="tests/IntegrationTests/IntegrationTests.csproj" />
     <Project Path="tests/Players.UnitTests/Players.UnitTests.csproj" />
     <Project Path="tests/Settings.UnitTests/Settings.UnitTests.csproj" />
+    <Project Path="tests/Teams.UnitTests/Teams.UnitTests.csproj" />
   </Folder>
 </Solution>

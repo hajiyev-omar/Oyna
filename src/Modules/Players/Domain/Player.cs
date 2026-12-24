@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Common.Text;
 
 namespace Players.Domain;
 
@@ -40,7 +41,7 @@ internal sealed class Player
 
     public string Name { get; private set; } = null!;
 
-    /// <summary><see cref="PlayerName.Fold"/> of the name: for search and for the order by name.</summary>
+    /// <summary><see cref="NameText.Fold"/> of the name: for search and for the order by name.</summary>
     public string NameSearch { get; private set; } = null!;
 
     public Position Position { get; private set; }
@@ -88,8 +89,8 @@ internal sealed class Player
 
     public void Update(string name, Position position, string district)
     {
-        Name = PlayerName.Clean(name);
-        NameSearch = PlayerName.Fold(Name);
+        Name = NameText.Clean(name);
+        NameSearch = NameText.Fold(Name);
         Position = position;
         District = district;
     }

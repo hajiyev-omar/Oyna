@@ -11,6 +11,7 @@ using Fields;
 using Identity;
 using Players;
 using Settings;
+using Teams;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,6 +24,7 @@ builder.Services.AddFileStorage(builder.Configuration);
 builder.Services.AddFields(builder.Configuration);
 builder.Services.AddCompanies(builder.Configuration);
 builder.Services.AddPlayers(builder.Configuration);
+builder.Services.AddTeams(builder.Configuration);
 builder.Services.AddSettings(builder.Configuration);
 builder.Services.AddBookings(builder.Configuration);
 builder.Services.AddHandlerDecorators();   // once, after every module: see HandlerRegistration
@@ -73,6 +75,7 @@ api.MapIdentity();
 api.MapFields();
 api.MapCompanies();
 api.MapPlayers();
+api.MapTeams();
 api.MapSettings();
 api.MapBookings();
 
