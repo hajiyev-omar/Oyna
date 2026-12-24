@@ -1,0 +1,92 @@
+export const az = {
+  common: {
+    slogan: "Meydança tap. Komanda yığ. Oyna.",
+    continue: "Davam et",
+    step: "ADDIM {{step}} / 2",
+    back: "Geri",
+    retry: "Yenidən cəhd et",
+    signOut: "Çıxış",
+  },
+  auth: {
+    title: "Daxil ol",
+    subtitle: "Telefon nömrənizi yazın — SMS ilə 6 rəqəmli kod göndərəcəyik.",
+    phone: "Telefon nömrəsi",
+    phoneHint: "Yalnız Azərbaycan nömrələri",
+    getCode: "Kodu al",
+    haveCode: "Kodum var",
+    terms: "Davam etməklə İstifadə şərtləri və Məxfilik siyasəti ilə razılaşırsınız.",
+    codeTitle: "Kodu daxil edin",
+    codeSent: "{{phone}} nömrəsinə SMS göndərdik",
+    code: "SMS kodu",
+    resend: "Kodu yenidən göndər",
+    submit: "Təsdiqlə",
+    changePhone: "Nömrəni dəyiş",
+    smsHelp: "SMS gəlmir? Nömrəni yoxlayın: {{phone}}",
+  },
+  language: {
+    title: "Dil seçin",
+    hint: "Dili istənilən vaxt tənzimləmələrdə dəyişə bilərsiniz.",
+  },
+  profile: {
+    title: "Profil",
+    photo: "Şəkil",
+    photoHint: "Girişdə işçi bu şəklə baxır.",
+    takePhoto: "Şəkil çək",
+    name: "Ad",
+    namePlaceholder: "Adınız",
+    position: "Mövqe",
+    positions: {
+      goalkeeper: "Qapıçı",
+      defender: "Müdafiəçi",
+      midfielder: "Yarımmüdafiəçi",
+      forward: "Hücumçu",
+    },
+    district: "Rayon",
+    districtPlaceholder: "Rayon seçin",
+    experience: "Futbol təcrübəniz",
+    experienceHint: "İlk oyunlarda sizə uyğun rəqiblər seçmək üçün",
+    experiences: {
+      sometimes: { title: "Arabir oynayıram", text: "Ayda 1–2 dəfə və ya daha az" },
+      weekly: { title: "Hər həftə oynayıram", text: "Həftədə 1 dəfə və ya daha çox" },
+      team: { title: "Komandada oynayıram", text: "Futbol bölməsi və ya həvəskar liqa" },
+    },
+  },
+  permissions: {
+    title: "İki icazə",
+    subtitle: "Tətbiq onlarsız da işləyir, amma onlarla daha rahatdır.",
+    location: "Məkan",
+    locationText: "Yaxın meydançaları və 2–3 km-də oyunçu axtaran matçları göstərmək üçün.",
+    notifications: "Bildirişlər",
+    notificationsText: "Matç vaxtı, dəvətlər, çağırışlar və matçdan əvvəl xatırlatma.",
+    hint: "Məkanı vermirsinizsə, siyahıda rayonu özünüz seçəcəksiniz.",
+    allow: "İcazə ver",
+    skip: "İndi yox",
+  },
+  blocked: {
+    title: "Hesab bloklanıb",
+    text: "Bu müddətdə matç yarada və qoşula bilməzsiniz. Qərarla razı deyilsinizsə, 7 gün ərzində şikayət edin.",
+    signIn: "Başqa nömrə ilə daxil ol",
+  },
+  home: {
+    signedInAs: "Daxil olmusunuz",
+  },
+  errors: {
+    Identity: {
+      InvalidCode: "Kod səhvdir. {{left}} cəhd qalıb.",
+      CodeExpired: "Kodun vaxtı bitib. Yeni kod alın.",
+      TooManyAttempts: "Cəhdlər bitdi. Bir az sonra yeni kod alın.",
+      TooManyRequests: "Çox sayda sorğu. Bir az sonra yenidən cəhd edin.",
+      UserBlocked: "Hesab bloklanıb.",
+    },
+    Validation: {
+      Phone: "Nömrəni yoxlayın: +994 və 9 rəqəm.",
+      Code: "Kod 6 rəqəmdən ibarətdir.",
+    },
+    Client: {
+      Network: "Serverlə əlaqə yoxdur. Yenidən cəhd edin.",
+      Unknown: "Xəta baş verdi. Yenidən cəhd edin.",
+    },
+  },
+};
+
+export type Translation = typeof az;

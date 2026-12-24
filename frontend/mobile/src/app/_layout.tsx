@@ -1,0 +1,84 @@
+import "@/global.css";
+import "@/shared/i18n";
+import { Inter_400Regular, Inter_600SemiBold } from "@expo-google-fonts/inter";
+import { Oswald_600SemiBold } from "@expo-google-fonts/oswald";
+import { useFonts } from "expo-font";
+import { Stack } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Text, View } from "react-native";
+import { Provider } from "react-redux";
+import { useRestoreSessionMutation } from "@/shared/api/authApi";
+import { useAuth } from "@/shared/auth/authSlice";
+import { BlockedScreen } from "@/shared/auth/BlockedScreen";
+import { LanguageScreen } from "@/shared/auth/LanguageScreen";
+import { getSavedLanguage } from "@/shared/lib/language";
+import { Button } from "@/shared/ui/Button";
+import { LoadingScreen } from "@/shared/ui/LoadingScreen";
+import { store } from "@/store/store";
+
+SplashScreen.preventAutoHideAsync();
+
+export default function RootLayout() {
+  const [fontsLoaded, fontsError] = useFonts({
+    Inter_400Regular,
+    Inter_600SemiBold,
+    Oswald_600SemiBold,
+  });
+  const isReady = fontsLoaded || !!fontsError;
+
+  useEffect(() => {
+    if (isReady) SplashScreen.hide();
+  }, [isReady]);
+
+  if (!isReady) return null;
+
+  return (
+    <Provider store={store}>
+      <StatusBar style="dark" />
+      <Navigation />
+    </Provider>
+  );
+}
+
+function Navigation() {
+  const { t } = useTranslation();
+  const { status, user, isNewUser } = useAuth();
+  const [restoreSession] = useRestoreSessionMutation();
+
+  const [hasLanguage, setHasLanguage] = useState(() => !!getSavedLanguage());
+
+  if (!hasLanguage) return <LanguageScreen onDone={() => setHasLanguage(true)} />;
+  if (status === "loading") return <LoadingScreen />;
+  if (status === "blocked") return <BlockedScreen />;
+  if (status === "error")
+    return (
+      <View className="flex-1 justify-center gap-4 bg-background px-5">
+        <Text className="text-center font-body text-base text-ink">
+          {t("errors.Client.Network")}
+        </Text>
+        <Button title={t("common.retry")} onPress={() => restoreSession()} />
+      </View>
+    );
+
+  // The one place that decides which screens are open right now.
+  const start = !user ? "login" : isNewUser ? "profile" : "index";
+
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Protected guard={start === "login"} redirectTo={start}>
+        <Stack.Screen name="login" />
+        <Stack.Screen name="code" />
+      </Stack.Protected>
+      <Stack.Protected guard={start === "profile"} redirectTo={start}>
+        <Stack.Screen name="profile" />
+        <Stack.Screen name="permissions" />
+      </Stack.Protected>
+      <Stack.Protected guard={start === "index"} redirectTo={start}>
+        <Stack.Screen name="index" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
