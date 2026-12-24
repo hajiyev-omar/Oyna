@@ -1,0 +1,453 @@
+openapi: 3.1.0
+info:
+  title: Oyna — admin, users
+  version: 1.0.0
+  description: |
+    Platform admin: the users list and the user card (screens A-07, A-08).
+
+    **Access**: every route needs `Authorization: Bearer <token>` of a user with the role `Admin`.
+    No or ended token → 401 (no body), another role → 403 (no body).
+
+    **Actions** need a `reason` and answer 204; read the card again to show the new state. Each one is written to an
+    append-only log in the same transaction. An action that changes nothing (a role the user already has, a warning
+    that is not there, the same phone) also answers 204 and is not logged.
+
+    **Phones** are always masked, `+994 55 ••• •• 07`. Search works on the full number or its last digits.
+
+    **Not available yet.** These parts of the screens have no data, and the API does not send placeholders. Hide them
+    or show "—":
+    - name and search by name, rating (module Players);
+    - matches, no-shows, complaints and the event history of A-08 (modules Matches and Access);
+    - "captain" and "manager" next to the role (modules Matches and Fields);
+    - "remove from the match / keep in the match" when blocking (module Matches);
+    - a push or SMS about a warning or a block (module Notifications).
+
+    **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
+servers:
+  - url: http://localhost:5010
+    description: Local development
+tags:
+  - name: admin-users
+    description: Users, blocks, warnings, roles and phones.
+security:
+  - bearer: []
+paths:
+  /api/v1/admin/users:
+    get:
+      tags: [admin-users]
+      operationId: listUsers
+      summary: Users, newest first
+      parameters:
+        - name: search
+          in: query
+          description: 'Full phone (`+994501234567`, `0501234567`) or its last 2 to 9 digits. Spaces are ignored.'
+          schema: { type: string }
+        - name: role
+          in: query
+          schema: { $ref: '#/components/schemas/Role' }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/UserStatus' }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/admin/users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [admin-users]
+      operationId: getUser
+      summary: The user card
+      responses:
+        '200':
+          description: The user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserCard' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/admin/users/{id}/actions:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [admin-users]
+      operationId: listUserActions
+      summary: What admins did with this user, newest first
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActionPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/admin/users/{id}/block:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      tags: [admin-users]
+      operationId: blockUser
+      summary: Block for some days or for good
+      description: |
+        Ends every session of the user at once. The user sees the reason and the date (M-08b). A timed block ends by
+        itself. Blocking a blocked user replaces the date and the reason.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BlockRequest' }
+            example: { reason: Missed 2 matches in 30 days., days: 7 }
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`Identity.CannotBlockSelf` — an admin cannot block their own account.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/admin/users/{id}/unblock:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      tags: [admin-users]
+      operationId: unblockUser
+      summary: End the block now
+      requestBody: { $ref: '#/components/requestBodies/Reason' }
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/admin/users/{id}/warn:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      tags: [admin-users]
+      operationId: warnUser
+      summary: Put a warning on the user
+      description: Nothing is limited and the user is not notified yet. A second warning replaces the first.
+      requestBody: { $ref: '#/components/requestBodies/Reason' }
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/admin/users/{id}/clear-warning:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      tags: [admin-users]
+      operationId: clearWarning
+      summary: Take the warning off
+      requestBody: { $ref: '#/components/requestBodies/Reason' }
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/admin/users/{id}/phone:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      tags: [admin-users]
+      operationId: changePhone
+      summary: Change the phone by hand
+      description: Ends every session of the user at once. The next sign-in is with the new number.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangePhoneRequest' }
+            example: { phone: '+994501234567', reason: 'The user called, identity checked.' }
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`Identity.PhoneTaken` — another account uses this number.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/admin/users/{id}/clear-login-lock:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      tags: [admin-users]
+      operationId: clearLoginLock
+      summary: Let the user request a code again
+      description: |
+        Resets the hourly limits of the number (wrong codes and requested codes) and closes its open code. This is not
+        `unblock`: the lock comes from too many codes, the block from an admin. Always logged.
+      requestBody: { $ref: '#/components/requestBodies/Reason' }
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/admin/users/{id}/roles/{role}/grant:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/RoleName'
+    post:
+      tags: [admin-users]
+      operationId: grantRole
+      summary: Give a role
+      description: The user keeps the session; the client gets one 401, refreshes and has the new roles.
+      requestBody: { $ref: '#/components/requestBodies/Reason' }
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/admin/users/{id}/roles/{role}/revoke:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/RoleName'
+    post:
+      tags: [admin-users]
+      operationId: revokeRole
+      summary: Take a role away
+      description: The user keeps the session; the client gets one 401, refreshes and has the new roles.
+      requestBody: { $ref: '#/components/requestBodies/Reason' }
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `Identity.LastAdmin` — this is the last admin who is not blocked.
+            `Identity.PlayerRoleRequired` — every user keeps the role `Player`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from `auth.yaml`.
+  parameters:
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RoleName:
+      name: role
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Role' }
+  requestBodies:
+    Reason:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ReasonRequest' }
+          example: { reason: 'The user called, identity checked.' }
+  responses:
+    Done:
+      description: Done, or nothing to change.
+    ValidationError:
+      description: '`Validation.{Property}` — e.g. `Validation.Reason`, `Validation.Days`, `Validation.Phone`, `Validation.Role`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { status: 400, title: Validation.Reason, code: Validation.Reason, detail: The reason must be 3 to 500 characters. }
+    Unauthorized:
+      description: No, expired or ended access token (no body). Refresh once and retry.
+    Forbidden:
+      description: The caller is not an admin (no body, or `Identity.NotAdmin` if the role was lost during the call).
+    NotFound:
+      description: '`Identity.AccountNotFound` — no such user.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Role:
+      type: string
+      enum: [Player, Owner, Staff, CompanyHr, Admin]
+    UserStatus:
+      type: string
+      enum: [Active, Warned, Blocked]
+      description: A user with a warning who is blocked is `Blocked`. An ended block does not count.
+    MaskedPhone:
+      type: string
+      examples: ['+994 55 ••• •• 07']
+    Reason:
+      type: string
+      minLength: 3
+      maxLength: 500
+    ReasonRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { $ref: '#/components/schemas/Reason' }
+    BlockRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { $ref: '#/components/schemas/Reason' }
+        days:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 3650
+          description: Null or absent — permanent.
+    ChangePhoneRequest:
+      type: object
+      required: [phone, reason]
+      properties:
+        phone: { type: string, pattern: '^\+994[0-9]{9}$' }
+        reason: { $ref: '#/components/schemas/Reason' }
+    UserListItem:
+      type: object
+      required: [id, number, phone, roles, status, blockedUntil, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer, description: 'Short id for people, "ID 104882" on the screens. Use `id` in URLs.' }
+        phone: { $ref: '#/components/schemas/MaskedPhone' }
+        roles:
+          type: array
+          items: { $ref: '#/components/schemas/Role' }
+        status: { $ref: '#/components/schemas/UserStatus' }
+        blockedUntil: { type: [string, 'null'], format: date-time, description: 'With `Blocked`: null means permanent.' }
+        createdAt: { type: string, format: date-time }
+    UserPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/UserListItem' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer, description: Users that match the filters. }
+    UserCard:
+      type: object
+      required: [id, number, phone, roles, status, createdAt, block, warning, loginLockedUntil, phoneHistory, serverTime]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer }
+        phone: { $ref: '#/components/schemas/MaskedPhone' }
+        roles:
+          type: array
+          items: { $ref: '#/components/schemas/Role' }
+        status: { $ref: '#/components/schemas/UserStatus' }
+        createdAt: { type: string, format: date-time }
+        block:
+          description: Null when not blocked now.
+          oneOf:
+            - $ref: '#/components/schemas/Block'
+            - type: 'null'
+        warning:
+          oneOf:
+            - $ref: '#/components/schemas/Warning'
+            - type: 'null'
+        loginLockedUntil:
+          type: [string, 'null']
+          format: date-time
+          description: Set while sign-in is locked by too many wrong codes. Remove with `/clear-login-lock`.
+        phoneHistory:
+          type: array
+          description: Newest first; the first item is the current number.
+          items: { $ref: '#/components/schemas/PhoneRecord' }
+        serverTime: { type: string, format: date-time, description: Count down from it. }
+    Block:
+      type: object
+      required: [reason, since, until]
+      properties:
+        reason: { type: [string, 'null'] }
+        since: { type: [string, 'null'], format: date-time }
+        until: { type: [string, 'null'], format: date-time, description: Null — permanent. }
+    Warning:
+      type: object
+      required: [reason, since]
+      properties:
+        reason: { type: string }
+        since: { type: string, format: date-time }
+    PhoneRecord:
+      type: object
+      required: [phone, since, until]
+      properties:
+        phone: { $ref: '#/components/schemas/MaskedPhone' }
+        since: { type: string, format: date-time }
+        until: { type: [string, 'null'], format: date-time, description: Null — the current number. Changes are made only by admins for now. }
+    Action:
+      type: object
+      required: [id, action, reason, admin, at, role, blockedUntil]
+      properties:
+        id: { type: string, format: uuid }
+        action:
+          type: string
+          enum: [Blocked, Unblocked, Warned, WarningCleared, PhoneChanged, LoginLockCleared, RoleGranted, RoleRevoked]
+        reason: { type: string }
+        admin:
+          type: object
+          required: [id, number, phone]
+          properties:
+            id: { type: string, format: uuid }
+            number: { type: integer }
+            phone: { $ref: '#/components/schemas/MaskedPhone' }
+        at: { type: string, format: date-time }
+        role:
+          description: Only for `RoleGranted` and `RoleRevoked`, otherwise null.
+          oneOf:
+            - $ref: '#/components/schemas/Role'
+            - type: 'null'
+        blockedUntil: { type: [string, 'null'], format: date-time, description: 'Only for `Blocked`; null there means permanent.' }
+    ActionPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Action' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    Problem:
+      type: object
+      required: [status, title, code]
+      properties:
+        status: { type: integer }
+        title: { type: string, description: Same as code. }
+        code:
+          type: string
+          description: |
+            Identity.AccountNotFound, Identity.CannotBlockSelf, Identity.LastAdmin, Identity.PlayerRoleRequired,
+            Identity.PhoneTaken, Identity.NotAdmin, Validation.{Property}.
+        detail: { type: string, description: 'English text for logs. Do not show it; localise by code.' }

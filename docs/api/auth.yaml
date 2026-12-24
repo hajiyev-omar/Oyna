@@ -182,7 +182,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/User' }
         '401':
-          description: No or expired access token (no body). Refresh once and retry.
+          description: |
+            No, expired or ended access token (no body). Refresh once and retry. An admin ends access tokens at once
+            when the user is blocked, or gets a new phone or roles: after a role change `/refresh` works and brings
+            the new roles, after a block it answers 403, after a phone change 401.
         '403': { $ref: '#/components/responses/UserBlocked' }
 components:
   securitySchemes:
@@ -220,11 +223,13 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
           example: { status: 429, title: Identity.TooManyRequests, code: Identity.TooManyRequests, detail: Too many requests. Try again later. }
     UserBlocked:
-      description: '`Identity.UserBlocked` — the account is blocked by an admin (screen M-08b).'
+      description: |
+        `Identity.UserBlocked` — the account is blocked by an admin (screen M-08b).
+        `blockedUntil` is null for a permanent block; `blockReason` is the admin's text for the user.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
-          example: { status: 403, title: Identity.UserBlocked, code: Identity.UserBlocked, detail: The account is blocked. }
+          example: { status: 403, title: Identity.UserBlocked, code: Identity.UserBlocked, detail: The account is blocked., blockedUntil: '2026-12-31T10:00:00Z', blockReason: Missed 3 matches. }
   schemas:
     Phone:
       type: string
@@ -313,3 +318,5 @@ components:
             Validation.{Property}.
         detail: { type: string, description: 'English text for logs. Do not show it; localise by code.' }
         attemptsLeft: { type: integer, description: Only with Identity.InvalidCode. }
+        blockedUntil: { type: [string, 'null'], format: date-time, description: Only with Identity.UserBlocked. Null — permanent. }
+        blockReason: { type: [string, 'null'], description: Only with Identity.UserBlocked. Shown to the user as is. }
