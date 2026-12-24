@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Common.Endpoints;
 using Common.Identity;
 using Common.Messaging;
+using Common.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -70,7 +71,7 @@ internal static class NameSearch
 {
     /// <summary>The folded text to look for, or null when it is too short or too long.</summary>
     public static string? Parse(string? search) =>
-        PlayerName.Fold(search ?? string.Empty) is { Length: >= PlayerName.MinLength and <= PlayerName.MaxLength } folded
+        NameText.Fold(search ?? string.Empty) is { Length: >= PlayerName.MinLength and <= PlayerName.MaxLength } folded
         && !folded.Contains('\0')
             ? folded
             : null;

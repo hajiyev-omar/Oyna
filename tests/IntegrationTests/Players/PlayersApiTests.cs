@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Common.Identity;
+using Common.Text;
 using IntegrationTests.Api;
 using IntegrationTests.Bookings;
 using IntegrationTests.Fields;
@@ -214,7 +215,7 @@ public sealed class PlayersApiTests : IClassFixture<FilesFixture>, IAsyncLifetim
     public async Task The_month_should_count_only_its_own_changes()
     {
         var player = await NewPlayerAsync("Monthly", rating: 1500);
-        var month = global::Players.Features.BakuTime.MonthStart(_clock.GetUtcNow());
+        var month = BakuTime.MonthStart(_clock.GetUtcNow());
         foreach (var (at, delta) in new[] { (month.AddSeconds(-1), 40), (month, 7), (month.AddSeconds(1), -3) })
         {
             await using var command = _postgres.DataSource.CreateCommand("""

@@ -1,3 +1,5 @@
+using Common.Data;
+using Common.Text;
 using Players.Domain;
 using Players.Features;
 using Shouldly;
@@ -24,7 +26,7 @@ public sealed class PlayersTests
     [InlineData("Çingiz Ğ", "cingiz g")]
     [InlineData("Фёдор", "федор")]
     public void Folding_should_make_names_easy_to_find(string name, string expected) =>
-        PlayerName.Fold(name).ShouldBe(expected);
+        NameText.Fold(name).ShouldBe(expected);
 
     [Theory]
     [InlineData("Əli", true)]

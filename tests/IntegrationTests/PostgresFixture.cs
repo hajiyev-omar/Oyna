@@ -10,6 +10,7 @@ using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Players;
 using Settings;
+using Teams;
 using Testcontainers.PostgreSql;
 using Wolverine;
 using Wolverine.Persistence.Durability;
@@ -56,6 +57,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             .AddFields(builder.Configuration)
             .AddCompanies(builder.Configuration)
             .AddPlayers(builder.Configuration)
+            .AddTeams(builder.Configuration)
             .AddSettings(builder.Configuration)
             .AddBookings(builder.Configuration);
         builder.UseWolverine(options => Messaging.Configure(options, connectionString));

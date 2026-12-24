@@ -16,6 +16,7 @@
     <ProjectReference Include="..\Modules\Identity\Identity.csproj" />
     <ProjectReference Include="..\Modules\Identity.Contracts\Identity.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Players\Players.csproj" />
+    <ProjectReference Include="..\Modules\Teams\Teams.csproj" />
     <ProjectReference Include="..\Modules\Settings\Settings.csproj" />
   </ItemGroup>
 

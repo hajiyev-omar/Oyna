@@ -1,8 +1,6 @@
-using System.Globalization;
-using System.Text;
+using Common.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Players.Data;
 using Players.Domain;
@@ -100,48 +98,6 @@ internal static class PlayerLock
     public static async Task<Player?> ByIdAsync(PlayersDbContext db, Guid id, CancellationToken cancellationToken) =>
         (await db.Players.FromSql($"SELECT *, xmin FROM players.players WHERE id = {id} FOR UPDATE")
             .ToListAsync(cancellationToken)).SingleOrDefault();
-}
-
-/// <summary>An opaque position in a list: the sort values of the last row.</summary>
-internal static class Cursor
-{
-    private const char Separator = '\n';
-
-    public static string Encode(IFormattable first, Guid id) => Encode(first.ToString(null, CultureInfo.InvariantCulture), id);
-
-    public static string Encode(string first, Guid id) =>
-        WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes($"{first}{Separator}{id}"));
-
-    public static bool TryDecode(string cursor, out string first, out Guid id)
-    {
-        (first, id) = (string.Empty, Guid.Empty);
-        try
-        {
-            var parts = new UTF8Encoding(false, throwOnInvalidBytes: true)
-                .GetString(WebEncoders.Base64UrlDecode(cursor)).Split(Separator);
-            first = parts[0];
-            // PostgreSQL refuses a zero character in a text.
-            return parts.Length == 2 && !first.Contains('\0') && Guid.TryParse(parts[1], out id);
-        }
-        catch (Exception ex) when (ex is FormatException or ArgumentException)
-        {
-            return false;
-        }
-    }
-}
-
-internal static class BakuTime
-{
-    private static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Baku");
-
-    public static DateTimeOffset Local(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, Zone);
-
-    public static DateTimeOffset MonthStart(DateTimeOffset now)
-    {
-        var local = Local(now);
-        var start = new DateTime(local.Year, local.Month, 1, 0, 0, 0, DateTimeKind.Unspecified);
-        return new DateTimeOffset(start, Zone.GetUtcOffset(start)).ToUniversalTime();
-    }
 }
 
 internal static class PlayerRoutes

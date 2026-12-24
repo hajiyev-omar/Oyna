@@ -8,7 +8,7 @@ Match these conventions so generated code looks hand-written. Keep explanations 
 diagrams, integration events and DDL. Read it before touching Bookings, Matches or Access.
 If code and that document disagree, stop and ask. The API contracts are
 `docs/api/auth.yaml`, `docs/api/admin-users.yaml`, `docs/api/fields.yaml`, `docs/api/companies.yaml`,
-`docs/api/settings.yaml` and `docs/api/players.yaml`.
+`docs/api/settings.yaml`, `docs/api/players.yaml` and `docs/api/teams.yaml`.
 
 **No online payment.** The price is information only and is paid at the field. There is no Payments module,
 no ledger, no refunds and no group payment.
@@ -36,7 +36,7 @@ tests/
   {Module}.UnitTests/          Pure domain logic, validators.
 docs/
   core-booking.md              Core flow specification (source of truth for Bookings, Matches, Access).
-  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml).
+  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml).
 frontend/                      Clients. Has its own CLAUDE.md; backend rules do not apply there.
 ```
 
@@ -53,7 +53,7 @@ frontend/                      Clients. Has its own CLAUDE.md; backend rules do 
 | Companies | Legal entities, HR users, corporate teams and leagues. No money | `companies` | thin |
 | Settings | Platform settings of A-16, typed, append-only versions. Others read `ISettingsQueries` once per command and store what they need | `settings` | thin |
 | Notifications | Push, SMS, SignalR; delivery records are the source of truth, unique `(event_id, channel, recipient)`; clients re-read state after reconnect | `notifications` | thin |
-| Teams | Teams, rosters, team rating, challenges | `teams` | thin |
+| Teams | Teams, rosters (at most 16), team rating log, challenges (later). Every change of a team runs in `RosterStore.ChangeAsync`, under the lock of its row | `teams` | thin |
 | Championships | Championships, applications, groups, brackets | `championships` | light |
 | Community | Forum | `community` | light |
 
@@ -207,7 +207,7 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
   (a separate step, never on app start in production).
 - Test data: `dotnet run --project src/Api -- --seed` (Development only, safe to repeat): 3 complexes, 6 fields,
   owner `+994500000100`; a company application to review, applicant `+994500000200`;
-  20 players with ratings and friends, `+994500000300` to `…0319`. Needs the file storage running.
+  20 players with ratings and friends, `+994500000300` to `…0319`; 6 teams of these players. Needs the file storage running.
 - Local secrets: `dotnet user-secrets set ... --project src/Api` (see `docs/devlog.md` for the list).
 
 ## Skills

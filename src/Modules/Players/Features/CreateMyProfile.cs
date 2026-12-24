@@ -4,6 +4,7 @@ using Common.Data;
 using Common.Endpoints;
 using Common.Identity;
 using Common.Messaging;
+using Common.Validation;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

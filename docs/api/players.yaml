@@ -22,8 +22,8 @@ info:
     **Not available yet**, the API does not send placeholders. Hide it or show "—":
     - matches, no-shows, last matches, "my games", and the rating change after a match (modules Matches and Access);
     - the photo check and the closed retake before a match (modules Matches and Access);
-    - reviews and the message button of M-09; the tab "Komandalar" and the filter "Korporativ" of M-35 (modules Teams,
-      Companies); "Şirkətim" and "Çempionatlar" of M-36;
+    - reviews and the message button of M-09; the filter "Korporativ" of M-35 (module Companies; the tab "Komandalar" is in
+      `teams.yaml`); "Şirkətim" and "Çempionatlar" of M-36;
     - a push about a friend request (module Notifications); taking back a request you sent;
     - changing the phone yourself (M-36c, M-36d). The phone of M-36 is in `GET /auth/me`.
 

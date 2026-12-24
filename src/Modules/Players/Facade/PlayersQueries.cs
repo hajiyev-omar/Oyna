@@ -1,3 +1,4 @@
+using Common.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Players.Contracts;
@@ -28,7 +29,7 @@ internal sealed class PlayersQueries(PlayersDbContext db, IOptions<PlayersOption
 
     public async Task<IReadOnlyList<Guid>> FindIdsByNameAsync(string text, int limit, CancellationToken cancellationToken)
     {
-        var folded = PlayerName.Fold(text);
+        var folded = NameText.Fold(text);
         return await db.Players.AsNoTracking()
             .Where(p => p.NameSearch.Contains(folded))
             .Select(p => p.Id)
