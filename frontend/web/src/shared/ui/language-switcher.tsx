@@ -1,28 +1,29 @@
 import { useTranslation } from "react-i18next";
-import { Button } from "@/shared/ui/button";
-
-const LANGUAGES = ["az", "ru", "en"];
+import { LANGUAGES, setLanguage } from "@/shared/i18n";
+import { cn } from "@/shared/lib/utils";
 
 export function LanguageSwitcher() {
-  const { i18n } = useTranslation();
-
-  function changeLanguage(code: string) {
-    i18n.changeLanguage(code);
-    localStorage.setItem("language", code);
-  }
+  const { t, i18n } = useTranslation();
 
   return (
-    <div className="flex gap-1">
+    <div
+      role="group"
+      aria-label={t("common.language")}
+      className="flex shrink-0 gap-0.5 rounded-[10px] bg-surface-muted p-0.75"
+    >
       {LANGUAGES.map((code) => (
-        <Button
+        <button
           key={code}
           type="button"
-          size="sm"
-          variant={i18n.language === code ? "secondary" : "ghost"}
-          onClick={() => changeLanguage(code)}
+          aria-pressed={i18n.language === code}
+          onClick={() => setLanguage(code)}
+          className={cn(
+            "h-7.5 rounded-lg px-2.5 pointer-coarse:h-11 pointer-coarse:px-3.5 text-[13px] font-semibold text-text-secondary",
+            i18n.language === code && "bg-surface text-ink",
+          )}
         >
           {code.toUpperCase()}
-        </Button>
+        </button>
       ))}
     </div>
   );

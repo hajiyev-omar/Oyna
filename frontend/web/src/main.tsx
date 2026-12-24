@@ -1,11 +1,11 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import "@/shared/i18n"
-import './index.css'
-import AppProviders from '@/app/providers/index.tsx'
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import "@/shared/i18n";
+import "./index.css";
+import AppProviders from "@/app/providers";
 
-createRoot(document.getElementById('root')!).render(
+createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AppProviders />
   </StrictMode>,
-)
+);

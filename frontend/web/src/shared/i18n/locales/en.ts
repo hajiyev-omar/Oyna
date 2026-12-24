@@ -1,23 +1,72 @@
-export const en = {
-    common: {
-        continue: "Continue",
-        hello: "Hello, {{name}}!",
-    },
-    owner: {
-        heroTitle: "Bring your pitch to Oyna",
-        heroText: "Bookings, matches and QR entry in one panel.",
-        title: "Owner panel",
-        subtitle: "We will send an SMS code to your phone.",
-        phone: "Phone number",
-        code: "SMS code",
-        getCode: "Get code",
-        submit: "Log in",
-        notPartner: "Your pitch isn't on Oyna yet?",
-        becomePartner: "Become a partner",
-    },
-    login: {
-        title: "Log in",
-    }
-}
+import type { Translation } from "./az";
 
-export type Translation = typeof en;
+export const en: Translation = {
+  common: {
+    loading: "Loading…",
+    retry: "Try again",
+    signOut: "Sign out",
+    language: "Language",
+    close: "Close",
+  },
+  auth: {
+    subtitle: "We will send an SMS code to your phone.",
+    phone: "Phone number",
+    code: "SMS code",
+    codePlaceholder: "6 digits",
+    codeSent: "Code sent to {{phone}}",
+    resend: "Send again",
+    getCode: "Get code",
+    submit: "Log in",
+    otherAccount: "Use another account",
+    noAccess: "The account {{phone}} has no access to this panel.",
+  },
+  admin: {
+    loginTitle: "Administration panel",
+    loginText: "For the Oyna team only.",
+    role: "SUPER ADMIN",
+    platform: "Platform",
+    menu: "Menu",
+    moderator: "Moderator",
+    nav: {
+      overview: "Overview",
+      fieldRequests: "Field requests",
+      fields: "All fields",
+      companyRequests: "Company requests",
+      users: "Users",
+      disputes: "Disputes",
+      championships: "Championships",
+      forumReports: "Forum reports",
+      settings: "Settings",
+    },
+    dashboard: {
+      subtitle: "Whole platform",
+      bookingsToday: "Bookings (today)",
+      turnover: "Expected turnover (month)",
+      activeFields: "Active fields",
+      dailyBookings: "Bookings per day",
+      today: "Today",
+      pending: "Waiting for a decision",
+      smsToday: "SMS today",
+      smsSent: "Sent",
+      smsConfirmed: "Confirmed",
+      smsCost: "Cost / budget",
+    },
+  },
+  errors: {
+    Identity: {
+      InvalidCode: "Wrong code. Tries left: {{count}}.",
+      CodeExpired: "The code has expired. Request a new one.",
+      TooManyAttempts: "No tries left. Request a new code a little later.",
+      TooManyRequests: "Too many requests. Try again a little later. If you already have a code, enter it.",
+      UserBlocked: "The account is blocked.",
+    },
+    Validation: {
+      Phone: "Check the number: +994 and 9 digits.",
+      Code: "The code has 6 digits.",
+    },
+    Client: {
+      Network: "Cannot reach the server. Try again.",
+      Unknown: "Something went wrong. Try again.",
+    },
+  },
+};

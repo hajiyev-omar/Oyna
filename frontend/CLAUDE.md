@@ -30,10 +30,12 @@ Auth and the full platform admin. Nothing else.
   mobile keeps it in expo-secure-store. Never use localStorage for tokens.
 - On 401: refresh once, retry, otherwise go to login. Only one refresh
   may run at a time, because the refresh token rotates.
-- Contract: ../docs/api/auth.yaml. Until it exists, mock it (any 6 digits).
+- Contract: ../docs/api/auth.yaml is the source of truth. No auth mocks: run the
+  backend on http://localhost:5010 (the SMS code is printed in the API log).
 
 ## Data
-All requests go through the api/ layer. Other endpoints have no contract
+All requests go through the api/ layer; web uses RTK Query
+(shared/api/baseApi.ts, endpoints via injectEndpoints). Other endpoints have no contract
 yet: use mocks and do not invent final shapes.
 
 ## Design
