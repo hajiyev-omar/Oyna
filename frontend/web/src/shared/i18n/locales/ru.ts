@@ -1,21 +1,72 @@
-export const ru = {
-    common: {
-        continue: "Продолжить",
-        hello: "Привет, {{name}}!",
+import type { Translation } from "./az";
+
+export const ru: Translation = {
+  common: {
+    loading: "Загрузка…",
+    retry: "Повторить",
+    signOut: "Выйти",
+    language: "Язык",
+    close: "Закрыть",
+  },
+  auth: {
+    subtitle: "Мы отправим SMS-код на ваш номер.",
+    phone: "Номер телефона",
+    code: "SMS-код",
+    codePlaceholder: "6 цифр",
+    codeSent: "Код отправлен на номер {{phone}}",
+    resend: "Отправить снова",
+    getCode: "Получить код",
+    submit: "Войти",
+    otherAccount: "Войти с другим аккаунтом",
+    noAccess: "У аккаунта {{phone}} нет доступа к этой панели.",
+  },
+  admin: {
+    loginTitle: "Панель управления",
+    loginText: "Только для команды Oyna.",
+    role: "СУПЕРАДМИН",
+    platform: "Платформа",
+    menu: "Меню",
+    moderator: "Модератор",
+    nav: {
+      overview: "Обзор",
+      fieldRequests: "Заявки полей",
+      fields: "Все поля",
+      companyRequests: "Заявки компаний",
+      users: "Пользователи",
+      disputes: "Споры",
+      championships: "Чемпионаты",
+      forumReports: "Жалобы с форума",
+      settings: "Настройки",
     },
-    owner: {
-        heroTitle: "Подключите своё поле к Oyna",
-        heroText: "Брони, матчи и вход по QR в одной панели.",
-        title: "Панель владельца",
-        subtitle: "Мы отправим SMS-код на ваш номер.",
-        phone: "Номер телефона",
-        code: "SMS-код",
-        getCode: "Получить код",
-        submit: "Войти",
-        notPartner: "Вашего поля ещё нет в Oyna?",
-        becomePartner: "Стать партнёром",
+    dashboard: {
+      subtitle: "Вся платформа",
+      bookingsToday: "Брони (сегодня)",
+      turnover: "Ожидаемый оборот (месяц)",
+      activeFields: "Активные поля",
+      dailyBookings: "Брони по дням",
+      today: "Сегодня",
+      pending: "Ждёт решения",
+      smsToday: "SMS сегодня",
+      smsSent: "Отправлено",
+      smsConfirmed: "Подтверждено",
+      smsCost: "Расход / бюджет",
     },
-    login: {
-        title: "Вход",
-    }
-}
+  },
+  errors: {
+    Identity: {
+      InvalidCode: "Неверный код. Осталось попыток: {{count}}.",
+      CodeExpired: "Код больше не действует. Запросите новый.",
+      TooManyAttempts: "Попытки закончились. Чуть позже запросите новый код.",
+      TooManyRequests: "Слишком много запросов. Попробуйте чуть позже. Если код уже есть, введите его.",
+      UserBlocked: "Аккаунт заблокирован.",
+    },
+    Validation: {
+      Phone: "Проверьте номер: +994 и 9 цифр.",
+      Code: "Код состоит из 6 цифр.",
+    },
+    Client: {
+      Network: "Нет связи с сервером. Повторите попытку.",
+      Unknown: "Что-то пошло не так. Повторите попытку.",
+    },
+  },
+};

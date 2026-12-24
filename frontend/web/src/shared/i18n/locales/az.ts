@@ -1,21 +1,72 @@
 export const az = {
-    common: {
-        continue: "Davam et",
-        hello: "Salam, {{name}}!",
+  common: {
+    loading: "Yüklənir…",
+    retry: "Yenidən cəhd et",
+    signOut: "Çıxış",
+    language: "Dil",
+    close: "Bağla",
+  },
+  auth: {
+    subtitle: "Telefon nömrənizə SMS kodu göndərəcəyik.",
+    phone: "Telefon nömrəsi",
+    code: "SMS kodu",
+    codePlaceholder: "6 rəqəm",
+    codeSent: "Kod {{phone}} nömrəsinə göndərildi",
+    resend: "Yenidən göndər",
+    getCode: "Kodu al",
+    submit: "Daxil ol",
+    otherAccount: "Başqa hesabla daxil ol",
+    noAccess: "{{phone}} nömrəli hesabın bu panelə girişi yoxdur.",
+  },
+  admin: {
+    loginTitle: "İdarəetmə paneli",
+    loginText: "Yalnız Oyna komandası üçün.",
+    role: "SUPER-ADMIN",
+    platform: "Platforma",
+    menu: "Menyu",
+    moderator: "Moderator",
+    nav: {
+      overview: "İcmal",
+      fieldRequests: "Meydança sorğuları",
+      fields: "Bütün meydançalar",
+      companyRequests: "Şirkət sorğuları",
+      users: "İstifadəçilər",
+      disputes: "Mübahisələr",
+      championships: "Çempionatlar",
+      forumReports: "Forum şikayətləri",
+      settings: "Tənzimləmələr",
     },
-    owner: {
-        heroTitle: "Meydançanızı Oyna-ya qoşun",
-        heroText: "Bron, matçlar və QR ilə giriş bir paneldə.",
-        title: "Sahib paneli",
-        subtitle: "Telefon nömrənizə SMS kodu göndərəcəyik.",
-        phone: "Telefon nömrəsi",
-        code: "SMS kodu",
-        getCode: "Kodu al",
-        submit: "Daxil ol",
-        notPartner: "Meydançanız hələ Oyna-da deyil?",
-        becomePartner: "Partnyor ol",
+    dashboard: {
+      subtitle: "Bütün platforma",
+      bookingsToday: "Bron (bu gün)",
+      turnover: "Gözlənilən dövriyyə (ay)",
+      activeFields: "Aktiv meydança",
+      dailyBookings: "Gündəlik bronlar",
+      today: "Bu gün",
+      pending: "Qərar gözləyir",
+      smsToday: "SMS bu gün",
+      smsSent: "Göndərilib",
+      smsConfirmed: "Təsdiqlənib",
+      smsCost: "Xərc / büdcə",
     },
-    login: {
-        title: "Daxil ol",
-    }
-}
+  },
+  errors: {
+    Identity: {
+      InvalidCode: "Kod səhvdir. Qalan cəhd: {{count}}.",
+      CodeExpired: "Kodun vaxtı bitib. Yeni kod alın.",
+      TooManyAttempts: "Cəhdlər bitdi. Bir az sonra yeni kod alın.",
+      TooManyRequests: "Çox sayda sorğu. Bir az sonra yenidən cəhd edin. Kodunuz varsa, onu daxil edin.",
+      UserBlocked: "Hesab bloklanıb.",
+    },
+    Validation: {
+      Phone: "Nömrəni yoxlayın: +994 və 9 rəqəm.",
+      Code: "Kod 6 rəqəmdən ibarətdir.",
+    },
+    Client: {
+      Network: "Serverlə əlaqə yoxdur. Yenidən cəhd edin.",
+      Unknown: "Xəta baş verdi. Yenidən cəhd edin.",
+    },
+  },
+};
+
+export type Translation = typeof az;
