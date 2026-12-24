@@ -1,0 +1,394 @@
+openapi: 3.1.0
+info:
+  title: Oyna — companies
+  version: 1.0.0
+  description: |
+    Company applications (H-01, H-02) and their review (A-06).
+
+    **Sign in first.** The applicant is a user with a +994 number (`auth.yaml`); `contactPhone` is a separate value and
+    may be another number.
+
+    **Application**: `Draft` → `Submitted` → `Approved` or `Rejected`. A rejected one can be edited and submitted again
+    under the same number. While it is `Submitted` or `Approved` nothing in it changes. One application and one company
+    per user. The button of H-01 is three calls: `PUT /mine`, the document, `/submit`.
+
+    **Approval** creates the company and gives the applicant the role `CompanyHr`. The role arrives a moment later: the
+    client gets one 401, refreshes and has it (see `auth.yaml`).
+
+    **VÖEN and email domain** belong to one company. Several applications may wait with the same ones; the first
+    approval takes them.
+
+    **The document** is a PDF up to 10 MB. The type is read from the content, not from the name. It is for the applicant
+    and the admin only and needs the `Authorization` header: load it with `fetch` and show a blob URL.
+
+    **Not available yet**, the API does not send placeholders:
+    - the tax-office check of the VÖEN and the DNS TXT check of the domain (the admin checks both by hand);
+    - the expected number of employees and the number of users who already have an address in the domain (A-06);
+    - a push or SMS about the decision;
+    - invitations, employees, teams and leagues (H-03 to H-07).
+
+    **Errors** are `application/problem+json` with a stable `code`.
+servers:
+  - url: http://localhost:5010
+    description: Local development
+tags:
+  - name: company-applications
+    description: The applicant's side.
+  - name: admin-companies
+    description: Review, role `Admin`.
+security:
+  - bearer: []
+paths:
+  /api/v1/company-applications/mine:
+    get:
+      tags: [company-applications]
+      operationId: getMyCompanyApplication
+      summary: My application
+      responses:
+        '200': { $ref: '#/components/responses/Application' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+    put:
+      tags: [company-applications]
+      operationId: saveMyCompanyApplication
+      summary: Save the draft
+      description: |
+        Creates the draft on the first call. Send the whole form each time: a missing or null value is saved as empty.
+        Empty values are allowed until `/submit`; a value that is present must be valid. The document is not touched.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApplicationForm' }
+      responses:
+        '200': { $ref: '#/components/responses/Application' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/ApplicationLocked' }
+  /api/v1/company-applications/mine/submit:
+    post:
+      tags: [company-applications]
+      operationId: submitMyCompanyApplication
+      summary: Send to review
+      description: No body. A second call while in review answers 409.
+      responses:
+        '200': { $ref: '#/components/responses/Application' }
+        '400':
+          description: |
+            `Companies.ApplicationIncomplete` — `missing` lists what is empty: names of `ApplicationForm`, `Registration`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example: { status: 400, title: Companies.ApplicationIncomplete, code: Companies.ApplicationIncomplete, detail: The application is not complete., missing: [voen, Registration] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+        '409':
+          description: |
+            `Companies.ApplicationLocked` — it is in review or approved.
+            `Companies.VoenTaken`, `Companies.DomainTaken` — a company with it exists; the message under the VÖEN of H-01.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/company-applications/mine/documents/{kind}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/DocumentKind' }
+    put:
+      tags: [company-applications]
+      operationId: uploadCompanyDocument
+      summary: Upload or replace the document
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, contentMediaType: application/octet-stream }
+      responses:
+        '200':
+          description: Stored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/File' }
+        '400':
+          description: '`Companies.FileTooLarge` — over 10 MB. `Companies.FileTypeNotAllowed` — empty or not a PDF. `Validation.Kind`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+        '409': { $ref: '#/components/responses/ApplicationLocked' }
+        '413':
+          description: The request is over 20 MB (no `code`). Check the size before sending.
+        '429':
+          description: Over 30 uploads per minute (no body). Wait `Retry-After` seconds.
+    delete:
+      tags: [company-applications]
+      operationId: deleteCompanyDocument
+      summary: Remove the document
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+        '409': { $ref: '#/components/responses/ApplicationLocked' }
+  /api/v1/company-applications/{id}/files/{fileId}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - name: fileId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [company-applications]
+      operationId: getCompanyApplicationFile
+      summary: The document of an application
+      description: For the applicant, and for an admin once the application was submitted. Anyone else gets 404.
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/pdf: {}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`Companies.FileNotFound` — no such file, or it is not for the caller.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/admin/company-applications:
+    get:
+      tags: [admin-companies]
+      operationId: listCompanyApplications
+      summary: All applications except drafts
+      description: Waiting ones first, oldest first; then the decided ones, newest first.
+      parameters:
+        - name: status
+          in: query
+          description: Absent — all.
+          schema: { type: string, enum: [Submitted, Approved, Rejected] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/admin/company-applications/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [admin-companies]
+      operationId: getCompanyApplication
+      summary: The application to review
+      description: Drafts are not shown (404).
+      responses:
+        '200': { $ref: '#/components/responses/Application' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+  /api/v1/admin/company-applications/{id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-companies]
+      operationId: approveCompanyApplication
+      summary: Approve
+      description: No body. Creates the company with the applicant as its HR.
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+        '409':
+          description: |
+            `Companies.ApplicationNotSubmitted` — already decided, perhaps by another admin. Read it again.
+            `Companies.VoenTaken`, `Companies.DomainTaken` — another company got it meanwhile. The application still
+            waits: reject it.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/admin/company-applications/{id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-companies]
+      operationId: rejectCompanyApplication
+      summary: Reject with a reason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, message]
+              properties:
+                reason: { $ref: '#/components/schemas/RejectReason' }
+                message: { type: string, minLength: 3, maxLength: 500, description: Shown to the applicant as is. }
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+        '409':
+          description: '`Companies.ApplicationNotSubmitted` — already decided, perhaps by another admin. Read it again.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from `auth.yaml`.
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Done:
+      description: Done, or nothing to change.
+    Application:
+      description: The application.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Application' }
+    Unauthorized:
+      description: No, expired or ended access token (no body). Refresh once and retry.
+    Forbidden:
+      description: The caller is not an admin (no body).
+    ValidationError:
+      description: |
+        `Validation.{Property}` — e.g. `Validation.Voen`, `Validation.EmailDomain`, `Validation.Message`.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ApplicationNotFound:
+      description: '`Companies.ApplicationNotFound`. For uploads: save the draft first.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ApplicationLocked:
+      description: '`Companies.ApplicationLocked` — it is in review or approved.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    ApplicationStatus:
+      type: string
+      enum: [Draft, Submitted, Approved, Rejected]
+    DocumentKind:
+      type: string
+      enum: [Registration]
+      description: State registration certificate.
+    RejectReason:
+      type: string
+      enum: [Company, Documents, Domain, Contact, Other]
+    ApplicationForm:
+      type: object
+      properties:
+        companyName: { type: [string, 'null'], maxLength: 200 }
+        voen: { type: [string, 'null'], pattern: '^[0-9]{10}$' }
+        emailDomain:
+          type: [string, 'null']
+          maxLength: 253
+          description: Without `@`; saved in lower case. Public mail services (`gmail.com`, `mail.ru`) are refused.
+          examples: [aztech.example]
+        contactName: { type: [string, 'null'], maxLength: 200 }
+        contactPhone: { type: [string, 'null'], pattern: '^\+994[0-9]{9}$' }
+        contactEmail: { type: [string, 'null'], maxLength: 254, description: Any address; the admin compares it with the domain. }
+    File:
+      type: object
+      required: [id, kind, name, contentType, sizeBytes, uploadedAt]
+      properties:
+        id: { type: string, format: uuid, description: 'Bytes: `/company-applications/{id}/files/{fileId}`.' }
+        kind: { $ref: '#/components/schemas/DocumentKind' }
+        name: { type: string }
+        contentType: { type: string, enum: [application/pdf] }
+        sizeBytes: { type: integer }
+        uploadedAt: { type: string, format: date-time }
+    Application:
+      type: object
+      required: [id, number, status, applicantId, form, documents, createdAt, savedAt, submittedAt, decision, companyId]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer, description: 'Shown as `C-30001`.' }
+        status: { $ref: '#/components/schemas/ApplicationStatus' }
+        applicantId: { type: string, format: uuid, description: 'For the admin: the user card of `admin-users.yaml`.' }
+        form: { $ref: '#/components/schemas/ApplicationForm' }
+        documents:
+          type: array
+          items: { $ref: '#/components/schemas/File' }
+        createdAt: { type: string, format: date-time }
+        savedAt: { type: string, format: date-time }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        decision:
+          description: The last decision; it stays while a rejected application is corrected and sent again.
+          oneOf:
+            - $ref: '#/components/schemas/Decision'
+            - type: 'null'
+        companyId: { type: [string, 'null'], format: uuid, description: After the approval. }
+    Decision:
+      type: object
+      required: [approved, at, reason, message]
+      properties:
+        approved: { type: boolean }
+        at: { type: string, format: date-time }
+        reason:
+          oneOf:
+            - $ref: '#/components/schemas/RejectReason'
+            - type: 'null'
+        message: { type: [string, 'null'] }
+    ApplicationPage:
+      type: object
+      required: [items, page, pageSize, total, waitingTotal]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, number, status, companyName, emailDomain, submittedAt, decidedAt]
+            properties:
+              id: { type: string, format: uuid }
+              number: { type: integer }
+              status: { $ref: '#/components/schemas/ApplicationStatus' }
+              companyName: { type: string, description: Can be empty while a rejected application is being corrected. }
+              emailDomain: { type: string, description: Can be empty like the name. }
+              submittedAt: { type: string, format: date-time }
+              decidedAt: { type: [string, 'null'], format: date-time, description: The last decision; also set when it was sent again. }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer, description: Applications that match. }
+        waitingTotal: { type: integer, description: The badge in the menu. Does not depend on the filter. }
+    Problem:
+      type: object
+      required: [status, title, code]
+      properties:
+        status: { type: integer }
+        title: { type: string, description: Same as code. }
+        code:
+          type: string
+          description: |
+            Companies.ApplicationNotFound, Companies.ApplicationLocked, Companies.ApplicationIncomplete,
+            Companies.ApplicationNotSubmitted, Companies.VoenTaken, Companies.DomainTaken, Companies.FileTooLarge,
+            Companies.FileTypeNotAllowed, Companies.FileNotFound, Validation.{Property}.
+        detail: { type: string, description: 'English text for logs. Do not show it; localise by code.' }
+        missing:
+          type: array
+          description: Only with Companies.ApplicationIncomplete.
+          items: { type: string }
