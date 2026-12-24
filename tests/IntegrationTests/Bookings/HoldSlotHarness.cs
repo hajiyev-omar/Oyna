@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
+using Settings.Contracts;
 using SharedKernel;
 using Wolverine;
 
@@ -67,9 +68,17 @@ internal sealed class FakeFieldsQueries : IFieldsQueries
     }
 }
 
+/// <summary>Stands in for the Settings module: the defaults until a test changes them.</summary>
+internal sealed class FakeSettingsQueries : ISettingsQueries
+{
+    public PlatformSettings Current { get; set; } = new(24, 2, 10, 60, 30, 24, 72, 3);
+
+    public Task<PlatformSettings> GetCurrentAsync(CancellationToken cancellationToken) => Task.FromResult(Current);
+}
+
 /// <summary>
 /// The real handler pipeline (validation and logging decorators included) over real PostgreSQL, with a fake clock and a
-/// fake Fields, inside a started Wolverine host configured exactly like Api. The test assembly's
+/// fake Fields and Settings, inside a started Wolverine host configured exactly like Api. The test assembly's
 /// <see cref="BookingEventsHandler"/> subscribes to the events, so they are stored and delivered as they will be once
 /// Matches and Payments exist.
 /// </summary>
@@ -90,6 +99,7 @@ internal sealed class HoldSlotHarness : IAsyncDisposable
         builder.Services
             .AddSingleton<TimeProvider>(Clock)
             .AddSingleton<IFieldsQueries>(Fields)
+            .AddSingleton<ISettingsQueries>(Settings)
             .AddBookings(builder.Configuration)
             .AddHandlerDecorators();
         builder.UseWolverine(options =>
@@ -106,6 +116,8 @@ internal sealed class HoldSlotHarness : IAsyncDisposable
     public FakeTimeProvider Clock { get; }
 
     public FakeFieldsQueries Fields { get; } = new();
+
+    public FakeSettingsQueries Settings { get; } = new();
 
     public IServiceProvider Services => _host.Services;
 

@@ -3,3 +3,4 @@ Bookings.Contracts.SlotHeldV1(Guid EventId, DateTimeOffset OccurredAt, Int64 Ver
 Companies.Contracts.CompanyApplicationApprovedV1(Guid EventId, DateTimeOffset OccurredAt, Int32 Version, Guid ApplicationId, Int64 Number, Guid ApplicantId, Guid CompanyId, Guid ApprovedBy)
 Fields.Contracts.FieldApplicationApprovedV1(Guid EventId, DateTimeOffset OccurredAt, Int32 Version, Guid ApplicationId, Int64 Number, Guid ApplicantId, Guid ComplexId, Guid ApprovedBy)
 Fields.Contracts.FieldSlotQuote(SlotQuoteStatus Status, Guid OwnerId, Int64 PriceMinor)
+Settings.Contracts.PlatformSettings(Int32 FreeCancellationHours, Int32 ActiveMatchLimit, Int32 HoldMinutes, Int32 MinLeadMinutes, Int32 EntryOpensMinutes, Int32 SecondCaptainHours, Int32 NoResultHours, Int32 AutoBlockNoShows)

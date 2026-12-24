@@ -23,7 +23,7 @@ internal static class BookingErrors
         "Bookings.HoldAlreadyActive", "You already hold a slot that is waiting for payment.");
 
     public static readonly Error TooManyActiveBookings = Error.Conflict(
-        "Bookings.TooManyActiveBookings", "You have too many bookings that are waiting for payment or collecting.");
+        "Bookings.TooManyActiveBookings", "You have too many active bookings.");
 
     public static readonly Error RequestPayloadMismatch = Error.Conflict(
         "Bookings.RequestPayloadMismatch", "This request id was already used with a different request.");

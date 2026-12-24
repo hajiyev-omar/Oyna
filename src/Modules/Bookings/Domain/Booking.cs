@@ -1,4 +1,5 @@
 using NpgsqlTypes;
+using Settings.Contracts;
 using SharedKernel;
 
 namespace Bookings.Domain;
@@ -53,10 +54,10 @@ internal sealed class Booking
 
     /// <summary>
     /// The lead-time guard on its own, so that HoldSlot can apply it before any lock or insert.
-    /// A slot must start at least <see cref="BookingsOptions.MinLeadMinutes"/> from now (inclusive).
+    /// A slot must start at least <see cref="PlatformSettings.MinLeadMinutes"/> from now (inclusive).
     /// </summary>
-    public static Error? CheckLeadTime(DateTimeOffset startsAt, DateTimeOffset now, BookingsOptions options) =>
-        startsAt < now.AddMinutes(options.MinLeadMinutes) ? BookingErrors.TooCloseToStart : null;
+    public static Error? CheckLeadTime(DateTimeOffset startsAt, DateTimeOffset now, PlatformSettings settings) =>
+        startsAt < now.AddMinutes(settings.MinLeadMinutes) ? BookingErrors.TooCloseToStart : null;
 
     /// <summary>T1: a new booking in <see cref="BookingStatus.Held"/>. Timing values are copied from the settings.</summary>
     public static Result<Booking> Hold(
@@ -68,6 +69,7 @@ internal sealed class Booking
         DateTimeOffset endsAt,
         long priceMinor,
         DateTimeOffset now,
+        PlatformSettings settings,
         BookingsOptions options)
     {
         // Everything stored is UTC: Npgsql refuses a timestamptz with a non-zero offset, and values derived
@@ -81,13 +83,13 @@ internal sealed class Booking
             return BookingErrors.InvalidPeriod;
         }
 
-        if (CheckLeadTime(startsAt, now, options) is { } tooLate)
+        if (CheckLeadTime(startsAt, now, settings) is { } tooLate)
         {
             return tooLate;
         }
 
         // F1: collection_deadline = max(start - lead, created + late window). Always before start because
-        // the minimum lead is validated to be longer than the late window.
+        // the lowest minimum lead is longer than the late window.
         var deadline = Max(startsAt.AddHours(-options.CollectionLeadHours), now.AddMinutes(options.LateCollectionMinutes));
 
         return new Booking
@@ -101,9 +103,9 @@ internal sealed class Booking
             Status = BookingStatus.Held,
             PriceMinor = priceMinor,
             CommissionBps = options.CommissionBps,
-            HoldExpiresAt = now.AddMinutes(options.HoldMinutes),
+            HoldExpiresAt = now.AddMinutes(settings.HoldMinutes),
             CollectionDeadline = deadline,
-            FreeCancelUntil = startsAt.AddHours(-options.FreeCancellationHours),
+            FreeCancelUntil = startsAt.AddHours(-settings.FreeCancellationHours),
             Version = 1,
             CreatedAt = now,
             UpdatedAt = now,

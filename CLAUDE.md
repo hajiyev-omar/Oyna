@@ -51,6 +51,7 @@ frontend/                      Clients. Has its own CLAUDE.md; backend rules do 
 | Players | Profile, Elo rating log, reputation | `players` | thin |
 | Access | Signed QR tickets, check-ins (scan → staff confirm), manual entry | `access` | thin |
 | Companies | Legal entities, HR users, corporate teams and leagues. No money | `companies` | thin |
+| Settings | Platform settings of A-16, typed, append-only versions. Others read `ISettingsQueries` once per command and store what they need | `settings` | thin |
 | Notifications | Push, SMS, SignalR; delivery records are the source of truth, unique `(event_id, channel, recipient)`; clients re-read state after reconnect | `notifications` | thin |
 | Teams | Teams, rosters, team rating, challenges | `teams` | thin |
 | Championships | Championships, applications, groups, brackets | `championships` | light |

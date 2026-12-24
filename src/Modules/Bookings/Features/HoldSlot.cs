@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Settings.Contracts;
 using SharedKernel;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
@@ -61,14 +62,13 @@ internal static class HoldSlot
         IDbContextOutbox<BookingsDbContext> outbox,
         HoldExpiry expiry,
         IFieldsQueries fields,
+        ISettingsQueries settings,
         TimeProvider clock,
         IOptions<BookingsOptions> options) : ICommandHandler<Command, Response>
     {
         private const string OverlapConstraint = "ex_bookings_no_overlap";
         private const string OneHoldConstraint = "ux_bookings_one_hold_per_player";
         private const string RequestKeyConstraint = "pk_requests";
-
-        private readonly BookingsOptions _settings = options.Value;
 
         public async Task<Result<Response>> Handle(Command command, CancellationToken cancellationToken)
         {
@@ -81,8 +81,11 @@ internal static class HoldSlot
                 return stored;
             }
 
-            // 2. Lead time: before any lock or insert, so ck_deadline_before_start never reaches a user.
-            if (Booking.CheckLeadTime(command.StartsAt, clock.GetUtcNow(), _settings) is { } tooLate)
+            // 2. Platform settings: read once, before the transaction. The booking keeps what it needs from them.
+            var platform = await settings.GetCurrentAsync(cancellationToken);
+
+            // Lead time: before any lock or insert, so ck_deadline_before_start never reaches a user.
+            if (Booking.CheckLeadTime(command.StartsAt, clock.GetUtcNow(), platform) is { } tooLate)
             {
                 return tooLate;
             }
@@ -100,11 +103,11 @@ internal static class HoldSlot
             }
 
             // 4-9. The transaction.
-            return await HoldInTransactionAsync(command, hash, quote, cancellationToken);
+            return await HoldInTransactionAsync(command, hash, quote, platform, cancellationToken);
         }
 
         private async Task<Result<Response>> HoldInTransactionAsync(
-            Command command, byte[] hash, FieldSlotQuote quote, CancellationToken cancellationToken)
+            Command command, byte[] hash, FieldSlotQuote quote, PlatformSettings platform, CancellationToken cancellationToken)
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
@@ -139,17 +142,22 @@ internal static class HoldSlot
                 return BookingErrors.HoldAlreadyActive;
             }
 
+            // A confirmed booking counts until its period ends, even if the BookingEnded timer is late.
+            var utcNow = now.UtcDateTime;
             var active = await db.Bookings.CountAsync(
-                b => b.HeldBy == command.UserId && (b.Status == BookingStatus.Held || b.Status == BookingStatus.Collecting),
+                b => b.HeldBy == command.UserId
+                     && (b.Status == BookingStatus.Held
+                         || b.Status == BookingStatus.Collecting
+                         || (b.Status == BookingStatus.Confirmed && b.Period.UpperBound > utcNow)),
                 cancellationToken);
-            if (active >= _settings.MaxCollectingPerCaptain)
+            if (active >= platform.ActiveMatchLimit)
             {
                 return BookingErrors.TooManyActiveBookings;
             }
 
             // 8. Domain rules and the insert.
             var created = Booking.Hold(Guid.NewGuid(), command.FieldId, quote.OwnerId, command.UserId,
-                command.StartsAt, command.EndsAt, quote.PriceMinor, now, _settings);
+                command.StartsAt, command.EndsAt, quote.PriceMinor, now, platform, options.Value);
             if (created.IsFailure)
             {
                 return created.Error;
