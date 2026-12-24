@@ -98,7 +98,8 @@ public sealed class AdminUsersApiTests : IAsyncLifetime
         (await CodeOf(await ActAsync(user.Id, "roles/King/grant"))).ShouldBe("Validation.Role");
         (await CodeOf(await GetAsync($"{Users}?role=King"))).ShouldBe("Validation.Role");
         (await CodeOf(await GetAsync($"{Users}?status=Gone"))).ShouldBe("Validation.Status");
-        (await CodeOf(await GetAsync($"{Users}?search=Tural"))).ShouldBe("Validation.Search");
+        (await CodeOf(await GetAsync($"{Users}?search=T"))).ShouldBe("Validation.Search");
+        (await CodeOf(await GetAsync($"{Users}?search=---"))).ShouldBe("Validation.Search");
         (await CodeOf(await GetAsync($"{Users}?pageSize=101"))).ShouldBe("Validation.PageSize");
         (await CodeOf(await GetAsync($"{Users}?page=0"))).ShouldBe("Validation.Page");
 
@@ -110,6 +111,61 @@ public sealed class AdminUsersApiTests : IAsyncLifetime
     }
 
     // ---- list and card ----
+
+    [Fact]
+    public async Task The_list_and_the_card_should_show_the_profile_and_find_it_by_name()
+    {
+        var tag = string.Concat(Guid.NewGuid().ToString("N").Select(c => (char)('a' + Convert.ToInt32(c.ToString(), 16))));
+        var phone = TestSecrets.NewPhone();
+        var rated = await SignInAsync(phone);
+        var fresh = await SignInAsync(TestSecrets.NewPhone());
+        foreach (var (user, name) in new[] { (rated, $"Tural {tag}"), (fresh, $"Əli {tag}") })
+        {
+            (await SendAsync("POST", "/api/v1/players/me", user.Access,
+                new { name, position = "Forward", district = "Xətai", experience = "Rare" })).StatusCode.ShouldBe(HttpStatusCode.Created);
+        }
+
+        await using (var command = _postgres.DataSource.CreateCommand(
+            $"UPDATE players.players SET rating = 1390, rated_matches = 18 WHERE id = '{rated.Id}'"))
+        {
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var list = await JsonOf(await GetAsync($"{Users}?search={tag.ToUpperInvariant()}"));
+        list.GetProperty("total").GetInt32().ShouldBe(2);
+        var newest = list.GetProperty("items")[0].GetProperty("player");
+        newest.GetProperty("name").GetString().ShouldBe($"Əli {tag}");
+        newest.GetProperty("isNew").GetBoolean().ShouldBeTrue();
+        newest.GetProperty("rating").ValueKind.ShouldBe(JsonValueKind.Null);
+        list.GetProperty("items")[1].GetProperty("player").GetProperty("rating").GetInt32().ShouldBe(1390);
+        (await TotalAsync($"search=eli%20{tag}")).ShouldBe(1);
+        (await TotalAsync($"search={tag}&role=Owner")).ShouldBe(0);
+        (await TotalAsync($"search={tag}&pageSize=1&page=2")).ShouldBe(2);
+
+        var card = (await JsonOf(await GetAsync($"{Users}/{rated.Id}"))).GetProperty("player");
+        card.GetProperty("name").GetString().ShouldBe($"Tural {tag}");
+        card.GetProperty("hasPhoto").GetBoolean().ShouldBeFalse();
+        (await JsonOf(await GetAsync($"{Users}/{_admin.Id}"))).GetProperty("player").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task A_name_that_over_1000_players_have_should_be_refused()
+    {
+        var tag = string.Concat(Guid.NewGuid().ToString("N").Select(c => (char)('a' + Convert.ToInt32(c.ToString(), 16))));
+        async Task AddAsync(int count)
+        {
+            await using var command = _postgres.DataSource.CreateCommand($"""
+                INSERT INTO players.players (id, name, name_search, position, district, experience, rating, rated_matches, selfie_status, created_at)
+                SELECT gen_random_uuid(), '{tag}', '{tag}', 'Forward', 'Xəzər', 'Rare', 1100, 0, 'None', now() FROM generate_series(1, {count})
+                """);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        await AddAsync(1000);
+        (await TotalAsync($"search={tag}")).ShouldBe(0, "profiles without users");
+        await AddAsync(1);
+        (await CodeOf(await GetAsync($"{Users}?search={tag}"))).ShouldBe("Identity.SearchTooBroad");
+    }
 
     [Fact]
     public async Task The_list_should_find_by_phone_filter_page_and_mask_the_number()

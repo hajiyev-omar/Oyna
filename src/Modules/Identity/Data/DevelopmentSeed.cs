@@ -5,18 +5,29 @@ using Microsoft.EntityFrameworkCore;
 namespace Identity.Data;
 
 /// <summary>
-/// The owner of the seeded complexes and the applicant of the seeded company: test numbers, so the code is
+/// The owner of the seeded complexes, the applicant of the seeded company and the seeded players: test numbers, so the code is
 /// <c>Identity:TestCode</c>.
 /// </summary>
 internal static class DevelopmentSeed
 {
     private const string OwnerPhone = "+994500000100";
     private const string CompanyApplicantPhone = "+994500000200";
+    private const string PlayerPhonePrefix = "+9945000003";   // 00 to 19
+    private const int PlayerCount = 20;
 
-    public static async Task<(Guid OwnerId, Guid CompanyApplicantId)> RunAsync(
-        IdentityDbContext db, DateTimeOffset now, CancellationToken cancellationToken) =>
-        (await UserAsync(db, OwnerPhone, [Roles.Player, Roles.Owner], now, cancellationToken),
-            await UserAsync(db, CompanyApplicantPhone, [Roles.Player], now, cancellationToken));
+    public static async Task<(Guid OwnerId, Guid CompanyApplicantId, IReadOnlyList<Guid> PlayerIds)> RunAsync(
+        IdentityDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var ownerId = await UserAsync(db, OwnerPhone, [Roles.Player, Roles.Owner], now, cancellationToken);
+        var applicantId = await UserAsync(db, CompanyApplicantPhone, [Roles.Player], now, cancellationToken);
+        var playerIds = new List<Guid>();
+        for (var i = 0; i < PlayerCount; i++)
+        {
+            playerIds.Add(await UserAsync(db, $"{PlayerPhonePrefix}{i:D2}", [Roles.Player], now, cancellationToken));
+        }
+
+        return (ownerId, applicantId, playerIds);
+    }
 
     private static async Task<Guid> UserAsync(
         IdentityDbContext db, string phone, string[] needed, DateTimeOffset now, CancellationToken cancellationToken)

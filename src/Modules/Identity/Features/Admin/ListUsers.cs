@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Players.Contracts;
 using SharedKernel;
 
 namespace Identity.Features.Admin;
@@ -23,11 +24,12 @@ internal static class ListUsers
         IReadOnlyList<string> Roles,
         string Status,
         DateTimeOffset? BlockedUntil,
-        DateTimeOffset CreatedAt);
+        DateTimeOffset CreatedAt,
+        AdminPlayer? Player);
 
     internal sealed record Query(string? Search, string? Role, string? Status, int Page, int PageSize) : IQuery<PagedList<Item>>;
 
-    internal sealed class Handler(IdentityDbContext db, TimeProvider clock) : IQueryHandler<Query, PagedList<Item>>
+    internal sealed class Handler(IdentityDbContext db, IPlayersQueries players, TimeProvider clock) : IQueryHandler<Query, PagedList<Item>>
     {
         public async Task<Result<PagedList<Item>>> Handle(Query query, CancellationToken cancellationToken)
         {
@@ -67,7 +69,24 @@ internal static class ListUsers
             }
 
             var search = string.Concat((query.Search ?? string.Empty).Where(c => !char.IsWhiteSpace(c))).TrimStart('+');
-            if (search.Length > 0)
+            if (search.Any(char.IsLetter))
+            {
+                var name = query.Search!.Trim();
+                if (name.Length is < 2 or > MaxNameLength || name.Contains('\0'))
+                {
+                    return InvalidSearch;
+                }
+
+                // Names live in Players: take the matching ids, then filter, count and page here.
+                var ids = await players.FindIdsByNameAsync(name, MaxNameMatches + 1, cancellationToken);
+                if (ids.Count > MaxNameMatches)
+                {
+                    return IdentityErrors.SearchTooBroad;
+                }
+
+                users = users.Where(u => ids.Contains(u.Id));
+            }
+            else if (search.Length > 0)
             {
                 if (!search.All(char.IsAsciiDigit))
                 {
@@ -102,6 +121,7 @@ internal static class ListUsers
                 })
                 .ToListAsync(cancellationToken);
 
+            var profiles = await players.GetSummariesAsync(rows.Select(r => r.User.Id).ToList(), cancellationToken);
             var items = rows.Select(r => new Item(
                 r.User.Id,
                 r.User.Number,
@@ -109,19 +129,23 @@ internal static class ListUsers
                 r.Roles,
                 AdminStatus.Of(r.User, now),
                 r.User.IsBlockedAt(now) ? r.User.BlockedUntil : null,
-                r.User.CreatedAt)).ToList();
+                r.User.CreatedAt,
+                AdminPlayer.Of(profiles.GetValueOrDefault(r.User.Id)))).ToList();
             return new PagedList<Item>(items, query.Page, query.PageSize, total);
         }
 
         private static readonly Error InvalidSearch = Error.Validation(
-            "Validation.Search", "Search by a full phone or its last 2 to 9 digits.");
+            "Validation.Search", "Search by a name, 2 to 40 characters, a full phone or its last 2 to 9 digits.");
+
+        private const int MaxNameLength = 40;
+        private const int MaxNameMatches = 1000;
     }
 
     internal sealed class Endpoint : IEndpoint
     {
         public void MapEndpoint(IEndpointRouteBuilder app) =>
             app.MapGet(AdminRoutes.Users, async (
-                    [Description("Full phone or its last 2 to 9 digits")] string? search,
+                    [Description("Part of the name, a full phone or its last 2 to 9 digits")] string? search,
                     [Description("Player, Owner, Staff, CompanyHr or Admin")] string? role,
                     [Description("Active, Warned or Blocked")] string? status,
                     IQueryHandler<Query, PagedList<Item>> handler,
@@ -135,6 +159,15 @@ internal static class ListUsers
                 .ForAdmins()
                 .Produces<PagedList<Item>>();
     }
+}
+
+/// <summary>What the admin sees of the profile, from Players. Null while the user has none.</summary>
+internal sealed record AdminPlayer(string Name, string Position, string District, int? Rating, bool IsNew, bool HasPhoto)
+{
+    public static AdminPlayer? Of(PlayerSummary? player) =>
+        player is null
+            ? null
+            : new AdminPlayer(player.Name, player.Position, player.District, player.Rating, player.IsNew, player.HasPhoto);
 }
 
 /// <summary>The status admins see: computed from the stored one, the date of the block and the warning.</summary>

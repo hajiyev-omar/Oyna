@@ -31,6 +31,9 @@ internal static class IdentityErrors
 
     // docs/api/admin-users.yaml
 
+    public static readonly Error SearchTooBroad = Error.Problem(
+        "Identity.SearchTooBroad", "Too many names match. Search by more letters.");
+
     public static readonly Error AccountNotFound = Error.NotFound("Identity.AccountNotFound", "No such user.");
 
     public static readonly Error NotAdmin = Error.Forbidden("Identity.NotAdmin", "Only an admin can do this.");

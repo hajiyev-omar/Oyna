@@ -47,6 +47,8 @@ public sealed class ApiDocsTests(PostgresFixture postgres)
     [InlineData("/api/v1/company-applications/mine/submit", "200", "form,documents,decision,companyId")]
     [InlineData("/api/v1/field-applications/mine/submit", "200", "form,documents,photos,decision,complexId")]
     [InlineData("/api/v1/admin/users/{id}/roles/{role}/grant", "requestBody", "reason")]
+    [InlineData("/api/v1/players/me", "requestBody", "name,position,district,experience")]
+    [InlineData("/api/v1/friends/{id}/request", "200", "friendship")]
     [InlineData("/api/v1/auth/otp", "202", "expiresInSeconds,resendInSeconds")]
     [InlineData("/api/v1/auth/otp/verify", "200", "accessToken,accessTokenExpiresAt,refreshToken,refreshTokenExpiresAt,serverTime,user,isNewUser")]
     [InlineData("/api/v1/auth/refresh", "200", "accessToken,accessTokenExpiresAt,refreshToken,refreshTokenExpiresAt,serverTime,user,isNewUser")]
@@ -77,7 +79,7 @@ public sealed class ApiDocsTests(PostgresFixture postgres)
 
     /// <summary>Two features return PagedList of their own Item: the generic schemas must not collapse into one.</summary>
     [Theory]
-    [InlineData("/api/v1/admin/users", "id,number,phone,roles,status,blockedUntil,createdAt")]
+    [InlineData("/api/v1/admin/users", "id,number,phone,roles,status,blockedUntil,createdAt,player")]
     [InlineData("/api/v1/admin/users/{id}/actions", "id,action,reason,admin,at,role,blockedUntil")]
     public async Task Each_page_should_have_the_items_of_its_own_feature(string path, string fields)
     {

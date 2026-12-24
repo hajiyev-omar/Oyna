@@ -7,8 +7,8 @@ Match these conventions so generated code looks hand-written. Keep explanations 
 **The core flow (slot → match → entry) is specified in `docs/core-booking.md`:** state machines, sequence
 diagrams, integration events and DDL. Read it before touching Bookings, Matches or Access.
 If code and that document disagree, stop and ask. The API contracts are
-`docs/api/auth.yaml`, `docs/api/admin-users.yaml`, `docs/api/fields.yaml`, `docs/api/companies.yaml` and
-`docs/api/settings.yaml`.
+`docs/api/auth.yaml`, `docs/api/admin-users.yaml`, `docs/api/fields.yaml`, `docs/api/companies.yaml`,
+`docs/api/settings.yaml` and `docs/api/players.yaml`.
 
 **No online payment.** The price is information only and is paid at the field. There is no Payments module,
 no ledger, no refunds and no group payment.
@@ -36,7 +36,7 @@ tests/
   {Module}.UnitTests/          Pure domain logic, validators.
 docs/
   core-booking.md              Core flow specification (source of truth for Bookings, Matches, Access).
-  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml).
+  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml).
 frontend/                      Clients. Has its own CLAUDE.md; backend rules do not apply there.
 ```
 
@@ -48,7 +48,7 @@ frontend/                      Clients. Has its own CLAUDE.md; backend rules do 
 | Fields | Complexes, fields, opening hours, price grid (information only), geo location (PostGIS) | `fields` | core |
 | Bookings | Slots and **the booking process and its timers**: hold, booking end, owner blocks | `bookings` | core |
 | Matches | Matches, seats, captains, join requests, team split, score | `matches` | core |
-| Players | Profile, Elo rating log, reputation | `players` | thin |
+| Players | Profile, Elo rating log, friends, reputation. Others read names and ratings through `IPlayersQueries` | `players` | thin |
 | Access | Signed QR tickets, check-ins (scan → staff confirm), manual entry | `access` | thin |
 | Companies | Legal entities, HR users, corporate teams and leagues. No money | `companies` | thin |
 | Settings | Platform settings of A-16, typed, append-only versions. Others read `ISettingsQueries` once per command and store what they need | `settings` | thin |
@@ -152,7 +152,8 @@ A timed block ends by its date: ask `User.IsBlockedAt(now)`, never the stored st
 Admin actions on users run through `AdminActions.RunAsync` (lock, reason, `identity.admin_actions` log line).
 Endpoints call `.RequireAuthorization()` and, when needed, a policy from `Common.Identity.Policies`.
 Handlers on user-owned data filter by `IUserContext.UserId` (or the owner's field/company id).
-The player profile (Players) is created after the first sign-in. Deleting an account anonymises the
+The player profile (Players) is created after the first sign-in. `experience` never leaves the module, and the rating is
+`null` (`isNew`) for everyone, admins included, until 10 rated matches: use `Player.VisibleRating`. Deleting an account anonymises the
 profile; history stays by id.
 
 ## Files
@@ -205,7 +206,8 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
   come from a bootstrap migration in Api. Apply with `dotnet run --project src/Api -- --migrate`
   (a separate step, never on app start in production).
 - Test data: `dotnet run --project src/Api -- --seed` (Development only, safe to repeat): 3 complexes, 6 fields,
-  owner `+994500000100`; a company application to review, applicant `+994500000200`. Needs the file storage running.
+  owner `+994500000100`; a company application to review, applicant `+994500000200`;
+  20 players with ratings and friends, `+994500000300` to `…0319`. Needs the file storage running.
 - Local secrets: `dotnet user-secrets set ... --project src/Api` (see `docs/devlog.md` for the list).
 
 ## Skills

@@ -9,6 +9,9 @@ public static class RateLimitPolicies
     /// <summary>Per user: file uploads.</summary>
     public const string Uploads = "uploads";
 
+    /// <summary>Per user: friend requests.</summary>
+    public const string FriendRequests = "friend-requests";
+
     /// <summary>Per IP: requests for an SMS code. Per-number limits live in Identity.</summary>
     public const string AuthCodes = "auth-codes";
 

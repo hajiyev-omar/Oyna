@@ -73,6 +73,11 @@ internal static class ApiSecurity
                 context.User.FindFirst("sub")?.Value ?? IpOf(context),
                 _ => PerMinute(uploadsPerMinute)));
 
+            var friendRequestsPerMinute = configuration.GetValue("RateLimiting:FriendRequestsPerMinute", 20);
+            options.AddPolicy(RateLimitPolicies.FriendRequests, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirst("sub")?.Value ?? IpOf(context),
+                _ => PerMinute(friendRequestsPerMinute)));
+
             // Before sign-in there is no user: per IP. Generous, because of shared networks; the exact limits
             // are per number, in Identity.
             var codesPerMinute = configuration.GetValue("RateLimiting:AuthCodesPerIpPerMinute", 20);
