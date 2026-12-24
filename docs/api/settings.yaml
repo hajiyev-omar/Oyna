@@ -1,0 +1,181 @@
+openapi: 3.1.0
+info:
+  title: Oyna — platform settings
+  version: 1.0.0
+  description: |
+    Platform settings and their change history (A-16). Every route is for the role `Admin`.
+
+    **Versions.** Every save creates a new version. Send back the `version` you read: if another admin saved meanwhile,
+    the answer is 409 `Settings.VersionConflict`. Read the settings again and show the new values before retrying.
+
+    **Only new bookings and matches** use a new value. Existing ones keep the values they were created with.
+
+    **Confirmation.** The panel "Təsdiq lazımdır" is built by the client from the old and new values; the API has one
+    call to save.
+
+    **In use now:** `holdMinutes`, `minLeadMinutes`, `freeCancellationHours`, `activeMatchLimit` (new bookings). The
+    others are saved and shown, and start to work with the modules Matches and Access.
+
+    **Not available yet**, the API does not send placeholders: the name of the admin in the history (module Players).
+
+    **Errors** are `application/problem+json` with a stable `code`.
+servers:
+  - url: http://localhost:5010
+    description: Local development
+tags:
+  - name: admin-settings
+    description: Platform settings, role `Admin`.
+security:
+  - bearer: []
+paths:
+  /api/v1/admin/settings:
+    get:
+      tags: [admin-settings]
+      operationId: getSettings
+      summary: Current settings
+      responses:
+        '200': { $ref: '#/components/responses/Settings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      tags: [admin-settings]
+      operationId: saveSettings
+      summary: Save all settings
+      description: |
+        Send all eight values each time. If nothing differs from the current version, the answer is 200 with that version
+        and nothing is added to the history.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [version]
+                  properties:
+                    version: { type: integer, description: The version these changes are based on. }
+                - $ref: '#/components/schemas/Values'
+      responses:
+        '200': { $ref: '#/components/responses/Settings' }
+        '400':
+          description: |
+            `Validation.{Property}` — missing or out of range, e.g. `Validation.HoldMinutes`, `Validation.Version`.
+            The ranges are in the schema `Values`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: '`Settings.VersionConflict` — another admin saved first. Nothing was changed.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/admin/settings/history:
+    get:
+      tags: [admin-settings]
+      operationId: getSettingsHistory
+      summary: Change history
+      description: Newest first. The first version (the defaults) is not a change and is not listed.
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HistoryPage' }
+        '400':
+          description: '`Validation.Page`, `Validation.PageSize`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from `auth.yaml`.
+  responses:
+    Settings:
+      description: The current settings.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Settings' }
+    Unauthorized:
+      description: No, expired or ended access token (no body). Refresh once and retry.
+    Forbidden:
+      description: The caller is not an admin (no body).
+  schemas:
+    Values:
+      type: object
+      required:
+        - freeCancellationHours
+        - activeMatchLimit
+        - holdMinutes
+        - minLeadMinutes
+        - entryOpensMinutes
+        - secondCaptainHours
+        - noResultHours
+        - autoBlockNoShows
+      properties:
+        freeCancellationHours: { type: integer, minimum: 0, maximum: 168, description: 'Cəriməsiz ləğv: hours before the match. Default 24.' }
+        activeMatchLimit: { type: integer, minimum: 1, maximum: 10, description: 'Aktiv matç limiti: per player at one time. Default 2.' }
+        holdMinutes: { type: integer, minimum: 5, maximum: 30, description: 'Slotun saxlanması: while the match is being created. Default 10.' }
+        minLeadMinutes: { type: integer, minimum: 45, maximum: 1440, description: 'Matçı ən gec yaratmaq: minutes before the start. Default 60.' }
+        entryOpensMinutes: { type: integer, minimum: 10, maximum: 120, description: 'Giriş açılır: minutes before the match. Default 30.' }
+        secondCaptainHours: { type: integer, minimum: 1, maximum: 72, description: 'İkinci kapitanın cavabı: then the first score stands. Default 24.' }
+        noResultHours: { type: integer, minimum: 24, maximum: 168, description: 'Nəticə yoxdursa: hours after the match. Default 72.' }
+        autoBlockNoShows: { type: integer, minimum: 1, maximum: 20, description: 'Avtomatik blok: no-shows in 30 days (the 30 days are fixed). Default 3.' }
+    Settings:
+      allOf:
+        - type: object
+          required: [version, changedAt, changedBy]
+          properties:
+            version: { type: integer }
+            changedAt: { type: string, format: date-time }
+            changedBy: { type: [string, 'null'], format: uuid, description: 'The admin, see the user card of `admin-users.yaml`. Null — the defaults.' }
+        - $ref: '#/components/schemas/Values'
+    HistoryPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/HistoryItem' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    HistoryItem:
+      type: object
+      required: [version, changedAt, changedBy, changes]
+      properties:
+        version: { type: integer }
+        changedAt: { type: string, format: date-time }
+        changedBy: { type: string, format: uuid, description: The admin. }
+        changes:
+          type: array
+          description: Only the settings that changed, in the order of `Values`.
+          items:
+            type: object
+            required: [setting, oldValue, newValue]
+            properties:
+              setting: { type: string, description: A property name of `Values`., examples: [autoBlockNoShows] }
+              oldValue: { type: integer }
+              newValue: { type: integer }
+    Problem:
+      type: object
+      required: [status, title, code]
+      properties:
+        status: { type: integer }
+        title: { type: string, description: Same as code. }
+        code: { type: string, description: 'Settings.VersionConflict, Validation.{Property}.' }
+        detail: { type: string, description: 'English text for logs. Do not show it; localise by code.' }
