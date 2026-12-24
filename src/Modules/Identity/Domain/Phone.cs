@@ -7,7 +7,12 @@ internal static partial class Phone
 {
     public const string Pattern = @"^\+994[0-9]{9}$";
 
+    private const string TestPrefix = "+99450000";
+
     public static bool IsValid(string? phone) => phone is not null && Regex().IsMatch(phone);
+
+    /// <summary>The project's fake numbers, <c>+99450000xxxx</c>.</summary>
+    public static bool IsTest(string phone) => IsValid(phone) && phone.StartsWith(TestPrefix, StringComparison.Ordinal);
 
     /// <summary>For logs: <c>+99450***4567</c>.</summary>
     public static string Mask(string phone) =>

@@ -33,6 +33,9 @@ public static class IdentityModule
             .Validate<IHostEnvironment>(
                 (_, environment) => environment.IsDevelopment() || environment.IsEnvironment("Testing"),
                 "The SMS sender is a logging stub, allowed only in Development and Testing. Add a real provider first.")
+            .Validate<IHostEnvironment>(
+                (options, environment) => options.TestCode is null || environment.IsDevelopment(),
+                "Identity:TestCode is a fixed sign-in code, allowed only in Development. Remove it from the configuration.")
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<IdentityOptions>, IdentityOptionsValidator>());
         services.AddOptions<JwtOptions>().Bind(configuration.GetSection(JwtOptions.SectionName)).ValidateOnStart();

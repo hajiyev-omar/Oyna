@@ -16,6 +16,12 @@ internal sealed class IdentityOptions
 
     public string[] AdminPhones { get; set; } = [];
 
+    /// <summary>
+    /// Fixed code for test numbers (<see cref="Phone.IsTest"/>), so clients can sign in without reading the log.
+    /// Development only: the app refuses to start with it anywhere else.
+    /// </summary>
+    public string? TestCode { get; set; }
+
     public TimeSpan CodeLifetime { get; set; } = TimeSpan.FromMinutes(5);
 
     public int MaxAttemptsPerCode { get; set; } = 5;
@@ -43,6 +49,11 @@ internal sealed class IdentityOptionsValidator : IValidateOptions<IdentityOption
         failures.AddRange(options.AdminPhones
             .Where(p => !Phone.IsValid(p))
             .Select(p => $"Identity:AdminPhones contains '{Phone.Mask(p)}', which is not +994 followed by 9 digits."));
+
+        if (options.TestCode is { } testCode && (testCode.Length != 6 || !testCode.All(char.IsAsciiDigit)))
+        {
+            failures.Add("Identity:TestCode must be 6 digits.");
+        }
 
         if (options.CodeLifetime <= TimeSpan.Zero || options.ResendInterval < TimeSpan.Zero
             || options.RefreshTokenLifetime <= TimeSpan.Zero)

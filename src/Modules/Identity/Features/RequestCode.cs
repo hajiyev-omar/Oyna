@@ -43,7 +43,9 @@ internal static class RequestCode
 
         public async Task<Result<Response>> Handle(Command command, CancellationToken cancellationToken)
         {
-            var code = Secrets.NewCode();
+            var code = _settings.TestCode is { } testCode && Phone.IsTest(command.Phone)
+                ? testCode
+                : Secrets.NewCode();
 
             await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
             {

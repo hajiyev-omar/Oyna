@@ -21,7 +21,9 @@ info:
     **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
     Field validation errors use `Validation.{Property}`, e.g. `Validation.Phone`.
 
-    **Development**: the SMS is not sent; the API logs the code. Base URL `http://localhost:5010`.
+    **Development**: the SMS is not sent; the API logs the code. Test numbers `+99450000xxxx` always get
+    the code `123456`; expiry and limits still apply (one code per 60 s and 5 per hour per number, so switch
+    numbers when you hit 429). Base URL `http://localhost:5010`.
     Web dev origin `http://localhost:5173` is allowed by CORS with credentials.
 servers:
   - url: http://localhost:5010

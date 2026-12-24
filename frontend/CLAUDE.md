@@ -30,7 +30,8 @@ Auth and the full platform admin. Nothing else.
   mobile keeps it in expo-secure-store. Never use localStorage for tokens.
 - On 401: refresh once, retry, otherwise go to login. Only one refresh
   may run at a time, because the refresh token rotates.
-- Contract: ../docs/api/auth.yaml. Until it exists, mock it (any 6 digits).
+- Contract: ../docs/api/auth.yaml. In Development the test
+  numbers +99450000xxxx always get the code 123456.
 
 ## Data
 All requests go through the api/ layer. Other endpoints have no contract
