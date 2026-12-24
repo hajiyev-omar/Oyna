@@ -13,6 +13,8 @@
     <Project Path="src/Modules/Fields/Fields.csproj" />
     <Project Path="src/Modules/Identity.Contracts/Identity.Contracts.csproj" />
     <Project Path="src/Modules/Identity/Identity.csproj" />
+    <Project Path="src/Modules/Settings.Contracts/Settings.Contracts.csproj" />
+    <Project Path="src/Modules/Settings/Settings.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ArchitectureTests/ArchitectureTests.csproj" />
@@ -20,5 +22,6 @@
     <Project Path="tests/Companies.UnitTests/Companies.UnitTests.csproj" />
     <Project Path="tests/Fields.UnitTests/Fields.UnitTests.csproj" />
     <Project Path="tests/IntegrationTests/IntegrationTests.csproj" />
+    <Project Path="tests/Settings.UnitTests/Settings.UnitTests.csproj" />
   </Folder>
 </Solution>

@@ -3,24 +3,19 @@ using Microsoft.Extensions.Options;
 namespace Bookings.Domain;
 
 /// <summary>
-/// Platform settings (core document, "Настройки платформы"). Until the admin store exists they come from the
-/// <c>Bookings</c> configuration section. Every value is copied into the booking at hold time.
+/// Collection and commission values from the time of online payment; they go away together with Matches.
+/// Platform settings come from <see cref="Settings.Contracts.ISettingsQueries"/>.
 /// </summary>
 internal sealed class BookingsOptions
 {
     public const string SectionName = "Bookings";
 
-    public int HoldMinutes { get; init; } = 10;
-
-    public int MinLeadMinutes { get; init; } = 60;
+    /// <summary>The lowest <c>MinLeadMinutes</c> an admin can save.</summary>
+    public const int LowestMinLeadMinutes = 45;
 
     public int CollectionLeadHours { get; init; } = 3;
 
     public int LateCollectionMinutes { get; init; } = 30;
-
-    public int FreeCancellationHours { get; init; } = 24;
-
-    public int MaxCollectingPerCaptain { get; init; } = 2;
 
     public int CommissionBps { get; init; } = 1000;
 }
@@ -31,11 +26,6 @@ internal sealed class BookingsOptionsValidator : IValidateOptions<BookingsOption
     {
         var errors = new List<string>();
 
-        if (options.HoldMinutes <= 0)
-        {
-            errors.Add("Bookings:HoldMinutes must be positive.");
-        }
-
         if (options.LateCollectionMinutes <= 0)
         {
             errors.Add("Bookings:LateCollectionMinutes must be positive.");
@@ -43,19 +33,14 @@ internal sealed class BookingsOptionsValidator : IValidateOptions<BookingsOption
 
         // collection_deadline = max(start - lead, now + late) must stay before start (ck_deadline_before_start);
         // that holds for every accepted start only when the minimum lead is strictly longer than the late window.
-        if (options.MinLeadMinutes <= options.LateCollectionMinutes)
+        if (options.LateCollectionMinutes >= BookingsOptions.LowestMinLeadMinutes)
         {
-            errors.Add("Bookings:MinLeadMinutes must be greater than Bookings:LateCollectionMinutes.");
+            errors.Add($"Bookings:LateCollectionMinutes must be less than {BookingsOptions.LowestMinLeadMinutes}.");
         }
 
-        if (options.CollectionLeadHours < 0 || options.FreeCancellationHours < 0)
+        if (options.CollectionLeadHours < 0)
         {
-            errors.Add("Bookings:CollectionLeadHours and FreeCancellationHours cannot be negative.");
-        }
-
-        if (options.MaxCollectingPerCaptain < 1)
-        {
-            errors.Add("Bookings:MaxCollectingPerCaptain must be at least 1.");
+            errors.Add("Bookings:CollectionLeadHours cannot be negative.");
         }
 
         if (options.CommissionBps is < 0 or > 10_000)

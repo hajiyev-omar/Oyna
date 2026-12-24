@@ -4,6 +4,7 @@ using Companies;
 using Fields;
 using Identity;
 using Microsoft.EntityFrameworkCore;
+using Settings;
 
 namespace Api.Database;
 
@@ -36,6 +37,7 @@ internal static class DatabaseBootstrap
         await services.MigrateIdentityAsync(cancellationToken);
         await services.MigrateFieldsAsync(cancellationToken);
         await services.MigrateCompaniesAsync(cancellationToken);
+        await services.MigrateSettingsAsync(cancellationToken);
         await services.MigrateBookingsAsync(cancellationToken);
         await services.MigrateMessagingAsync();
     }

@@ -9,6 +9,7 @@ using Common.Messaging;
 using Companies;
 using Fields;
 using Identity;
+using Settings;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -20,6 +21,7 @@ builder.Services.AddIdentity(builder.Configuration);
 builder.Services.AddFileStorage(builder.Configuration);
 builder.Services.AddFields(builder.Configuration);
 builder.Services.AddCompanies(builder.Configuration);
+builder.Services.AddSettings(builder.Configuration);
 builder.Services.AddBookings(builder.Configuration);
 builder.Services.AddHandlerDecorators();   // once, after every module: see HandlerRegistration
 builder.Host.UseOynaMessaging(builder.Configuration);
@@ -68,6 +70,7 @@ var api = app.MapGroup("/api/v1");
 api.MapIdentity();
 api.MapFields();
 api.MapCompanies();
+api.MapSettings();
 api.MapBookings();
 
 app.Run();

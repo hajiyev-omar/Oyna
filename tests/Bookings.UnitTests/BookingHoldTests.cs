@@ -1,4 +1,5 @@
 using Bookings.Domain;
+using Settings.Contracts;
 using Shouldly;
 
 namespace Bookings.UnitTests;
@@ -7,9 +8,10 @@ public sealed class BookingHoldTests
 {
     private static readonly DateTimeOffset Now = new(2030, 6, 1, 12, 0, 0, TimeSpan.Zero);
     private static readonly BookingsOptions Options = new();
+    private static readonly PlatformSettings Platform = new(24, 2, 10, 60, 30, 24, 72, 3);
 
     private static Booking HoldAt(DateTimeOffset start, int hours = 1) =>
-        Booking.Hold(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), start, start.AddHours(hours), 6000, Now, Options).Value;
+        Booking.Hold(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), start, start.AddHours(hours), 6000, Now, Platform, Options).Value;
 
     [Fact]
     public void Hold_should_create_a_held_match_booking_with_copied_values()
@@ -129,7 +131,7 @@ public sealed class BookingHoldTests
     public void Hold_should_accept_a_start_exactly_min_lead_minutes_away()
     {
         Booking.Hold(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            Now.AddMinutes(60), Now.AddMinutes(120), 6000, Now, Options).IsSuccess.ShouldBeTrue();
+            Now.AddMinutes(60), Now.AddMinutes(120), 6000, Now, Platform, Options).IsSuccess.ShouldBeTrue();
     }
 
     [Fact]
@@ -138,7 +140,7 @@ public sealed class BookingHoldTests
         var start = Now.AddMinutes(60).AddSeconds(-1);
 
         var result = Booking.Hold(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            start, start.AddHours(1), 6000, Now, Options);
+            start, start.AddHours(1), 6000, Now, Platform, Options);
 
         result.Error.ShouldBe(BookingErrors.TooCloseToStart);
     }
@@ -146,10 +148,10 @@ public sealed class BookingHoldTests
     [Fact]
     public void CheckLeadTime_should_use_the_configured_min_lead()
     {
-        var options = new BookingsOptions { MinLeadMinutes = 120 };
+        var settings = Platform with { MinLeadMinutes = 120 };
 
-        Booking.CheckLeadTime(Now.AddMinutes(119), Now, options).ShouldBe(BookingErrors.TooCloseToStart);
-        Booking.CheckLeadTime(Now.AddMinutes(120), Now, options).ShouldBeNull();
+        Booking.CheckLeadTime(Now.AddMinutes(119), Now, settings).ShouldBe(BookingErrors.TooCloseToStart);
+        Booking.CheckLeadTime(Now.AddMinutes(120), Now, settings).ShouldBeNull();
     }
 
     [Fact]
@@ -158,7 +160,7 @@ public sealed class BookingHoldTests
         var start = Now.AddHours(-1);
 
         Booking.Hold(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            start, start.AddHours(1), 6000, Now, Options).Error.ShouldBe(BookingErrors.TooCloseToStart);
+            start, start.AddHours(1), 6000, Now, Platform, Options).Error.ShouldBe(BookingErrors.TooCloseToStart);
     }
 
     [Theory]
@@ -169,6 +171,6 @@ public sealed class BookingHoldTests
         var start = Now.AddDays(2);
 
         Booking.Hold(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            start, start.AddHours(hours), 6000, Now, Options).Error.ShouldBe(BookingErrors.InvalidPeriod);
+            start, start.AddHours(hours), 6000, Now, Platform, Options).Error.ShouldBe(BookingErrors.InvalidPeriod);
     }
 }

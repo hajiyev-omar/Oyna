@@ -105,7 +105,7 @@ namespace Bookings.Data.Migrations
 
                     b.HasIndex(new[] { "HeldBy" }, "ix_bookings_held_by_active")
                         .HasDatabaseName("ix_bookings_held_by_active")
-                        .HasFilter("status IN ('Held', 'Collecting')");
+                        .HasFilter("status IN ('Held', 'Collecting', 'Confirmed')");
 
                     b.HasIndex(new[] { "HoldExpiresAt" }, "ix_bookings_hold_expiry")
                         .HasDatabaseName("ix_bookings_hold_expiry")

@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
+using Settings;
 using Testcontainers.PostgreSql;
 using Wolverine;
 using Wolverine.Persistence.Durability;
@@ -53,6 +54,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             .AddIdentity(builder.Configuration)
             .AddFields(builder.Configuration)
             .AddCompanies(builder.Configuration)
+            .AddSettings(builder.Configuration)
             .AddBookings(builder.Configuration);
         builder.UseWolverine(options => Messaging.Configure(options, connectionString));
         _host = builder.Build();

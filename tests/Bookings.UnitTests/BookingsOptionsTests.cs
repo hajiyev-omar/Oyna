@@ -11,19 +11,18 @@ public sealed class BookingsOptionsTests
     public void Defaults_should_be_valid() => IsValid(new BookingsOptions()).ShouldBeTrue();
 
     [Fact]
-    public void Min_lead_must_be_strictly_greater_than_the_late_collection_window()
+    public void The_late_collection_window_must_be_shorter_than_the_lowest_min_lead()
     {
-        IsValid(new BookingsOptions { MinLeadMinutes = 30, LateCollectionMinutes = 30 }).ShouldBeFalse();
-        IsValid(new BookingsOptions { MinLeadMinutes = 20, LateCollectionMinutes = 30 }).ShouldBeFalse();
-        IsValid(new BookingsOptions { MinLeadMinutes = 31, LateCollectionMinutes = 30 }).ShouldBeTrue();
+        IsValid(new BookingsOptions { LateCollectionMinutes = 45 }).ShouldBeFalse();
+        IsValid(new BookingsOptions { LateCollectionMinutes = 44 }).ShouldBeTrue();
     }
 
     [Fact]
     public void The_failure_message_names_the_setting()
     {
-        var result = new BookingsOptionsValidator().Validate(null, new BookingsOptions { MinLeadMinutes = 10 });
+        var result = new BookingsOptionsValidator().Validate(null, new BookingsOptions { LateCollectionMinutes = 50 });
 
-        result.FailureMessage!.ShouldContain("MinLeadMinutes");
+        result.FailureMessage!.ShouldContain("LateCollectionMinutes");
     }
 
     [Theory]
@@ -33,11 +32,4 @@ public sealed class BookingsOptionsTests
     [InlineData(10_001, false)]
     public void Commission_must_be_within_0_and_10000_bps(int bps, bool valid) =>
         IsValid(new BookingsOptions { CommissionBps = bps }).ShouldBe(valid);
-
-    [Fact]
-    public void Hold_minutes_and_collecting_limit_must_be_positive()
-    {
-        IsValid(new BookingsOptions { HoldMinutes = 0 }).ShouldBeFalse();
-        IsValid(new BookingsOptions { MaxCollectingPerCaptain = 0 }).ShouldBeFalse();
-    }
 }

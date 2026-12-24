@@ -314,6 +314,53 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
         third.Error.ShouldBe(BookingErrors.TooManyActiveBookings);
     }
 
+    [Fact]
+    public async Task Confirmed_bookings_should_count_towards_the_limit_until_they_end()
+    {
+        var user = NewId();
+        for (var i = 0; i < 2; i++)
+        {
+            var booking = (await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(i * 5))).Value;
+            await BookingSql.SetStatusAsync(Db, booking.BookingId, "Confirmed");
+        }
+
+        var blocked = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(10));
+
+        _harness.Clock.SetUtcNow(_harness.Start.AddHours(1));   // the first one has just ended, its timer has not run
+        var allowed = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start);
+
+        blocked.Error.ShouldBe(BookingErrors.TooManyActiveBookings);
+        allowed.IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task The_active_limit_should_come_from_the_settings()
+    {
+        var user = NewId();
+        _harness.Settings.Current = _harness.Settings.Current with { ActiveMatchLimit = 1 };
+        var first = (await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start)).Value;
+        await BookingSql.SetStatusAsync(Db, first.BookingId, "Confirmed");
+
+        var blocked = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(5));
+        _harness.Settings.Current = _harness.Settings.Current with { ActiveMatchLimit = 3 };
+        var allowed = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(5));
+
+        blocked.Error.ShouldBe(BookingErrors.TooManyActiveBookings);
+        allowed.IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Lead_time_and_free_cancellation_should_come_from_the_settings()
+    {
+        _harness.Settings.Current = _harness.Settings.Current with { MinLeadMinutes = 120, FreeCancellationHours = 6 };
+
+        var tooClose = await _harness.HoldAsync(NewId(), NewId(), NewId(), _harness.Now.AddMinutes(119));
+        var held = await _harness.HoldAsync(NewId(), NewId(), NewId(), _harness.Start);
+
+        tooClose.Error.ShouldBe(BookingErrors.TooCloseToStart);
+        held.Value.FreeCancelUntil.ShouldBe(_harness.Start.AddHours(-6));
+    }
+
     // ---- lazy expiry ----
 
     [Fact]
