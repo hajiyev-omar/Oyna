@@ -56,6 +56,23 @@ internal static class ApiDocs
                 return Task.CompletedTask;
             });
 
+            // An optional body (refresh and logout: web sends none) comes out as "oneOf: null | object", and Swagger UI
+            // builds its example from the first branch, i.e. null. Show the object; "required: false" keeps it optional.
+            options.AddOperationTransformer((operation, _, _) =>
+            {
+                foreach (var media in operation.RequestBody?.Content?.Values ?? [])
+                {
+                    if (media.Schema?.OneOf is { Count: 2 } branches
+                        && branches.SingleOrDefault(b => b is OpenApiSchemaReference) is { } reference
+                        && branches.Any(b => b.Type == JsonSchemaType.Null))
+                    {
+                        media.Schema = reference;
+                    }
+                }
+
+                return Task.CompletedTask;
+            });
+
             // Lock only the endpoints that need a token, so the auth endpoints stay callable without one.
             options.AddOperationTransformer((operation, context, _) =>
             {

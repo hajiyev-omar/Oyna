@@ -84,6 +84,22 @@ public sealed class ApiDocsTests(PostgresFixture postgres)
             .GetProperty("pattern").GetString().ShouldBe(@"^\+994[0-9]{9}$");
     }
 
+    [Theory]
+    [InlineData("/api/v1/auth/refresh")]
+    [InlineData("/api/v1/auth/logout")]
+    public async Task An_optional_token_body_should_be_shown_as_the_object_not_as_null(string path)
+    {
+        await using var factory = new DevelopmentFactory(postgres);
+        using var document = JsonDocument.Parse(await factory.CreateClient().GetStringAsync("/openapi/v1.json"));
+        var body = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty("post").GetProperty("requestBody");
+
+        // Swagger UI builds its example from the first oneOf branch: "null | object" showed null.
+        var schema = body.GetProperty("content").GetProperty("application/json").GetProperty("schema");
+        schema.TryGetProperty("oneOf", out _).ShouldBeFalse();
+        schema.GetProperty("$ref").GetString().ShouldEndWith("TokenRequest");
+        (body.TryGetProperty("required", out var required) && required.GetBoolean()).ShouldBeFalse();
+    }
+
     /// <summary>Follows $ref, and the non-null branch of an optional body (oneOf null | ref).</summary>
     private static JsonElement Resolve(JsonElement root, JsonElement schema)
     {
