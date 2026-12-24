@@ -36,7 +36,8 @@ Auth and the full platform admin. Nothing else.
 ## Data
 All requests go through the api/ layer. Users in the admin (A-07, A-08):
 ../docs/api/admin-users.yaml. Field applications and complexes
-(A-03 to A-05, O-02, O-03) and fields for players: ../docs/api/fields.yaml. Other endpoints have no contract yet: use mocks and do not invent final shapes.
+(A-03 to A-05, O-02, O-03) and fields for players: ../docs/api/fields.yaml. Company applications (A-06, H-01, H-02):
+../docs/api/companies.yaml. Other endpoints have no contract yet: use mocks and do not invent final shapes.
 
 ## Design
 - design/SCREENS.md: list of screens. design/png/: how each looks.

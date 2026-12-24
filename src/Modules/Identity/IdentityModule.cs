@@ -1,6 +1,7 @@
 using Common.Endpoints;
 using Common.Identity;
 using Common.Messaging;
+using Companies.Contracts;
 using Fields.Contracts;
 using FluentValidation;
 using Identity.Consumers;
@@ -50,7 +51,7 @@ public static class IdentityModule
         services.AddSingleton<Secrets>();
         services.AddScoped<SessionIssuer>();
         services.AddScoped<AdminActions>();
-        services.AddScoped<OwnerRole>();
+        services.AddScoped<RoleGrant>();
         services.AddScoped<IIdentityQueries, IdentityQueries>();
         services.TryAddSingleton<ISmsSender, LoggingSmsSender>();
 
@@ -68,14 +69,23 @@ public static class IdentityModule
         IServiceScopeFactory scopes, FieldApplicationApprovedV1 message, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<OwnerRole>().GrantAsync(message, cancellationToken);
+        await scope.ServiceProvider.GetRequiredService<RoleGrant>().HandleAsync(message, cancellationToken);
     }
 
-    /// <summary>Part of the --seed step, Development only (checked in Api). Returns the id of the test owner.</summary>
-    public static async Task<Guid> SeedIdentityAsync(this IServiceProvider services, CancellationToken cancellationToken)
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleCompanyApplicationApprovedAsync(
+        IServiceScopeFactory scopes, CompanyApplicationApprovedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<RoleGrant>().HandleAsync(message, cancellationToken);
+    }
+
+    /// <summary>Part of the --seed step, Development only (checked in Api). Returns the ids of the test users.</summary>
+    public static async Task<(Guid OwnerId, Guid CompanyApplicantId)> SeedIdentityAsync(
+        this IServiceProvider services, CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
-        return await DevelopmentSeed.OwnerAsync(
+        return await DevelopmentSeed.RunAsync(
             scope.ServiceProvider.GetRequiredService<IdentityDbContext>(),
             scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
             cancellationToken);

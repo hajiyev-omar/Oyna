@@ -1,5 +1,6 @@
 using Api.Messaging;
 using Bookings;
+using Companies;
 using Fields;
 using Identity;
 using Microsoft.EntityFrameworkCore;
@@ -34,14 +35,16 @@ internal static class DatabaseBootstrap
 
         await services.MigrateIdentityAsync(cancellationToken);
         await services.MigrateFieldsAsync(cancellationToken);
+        await services.MigrateCompaniesAsync(cancellationToken);
         await services.MigrateBookingsAsync(cancellationToken);
         await services.MigrateMessagingAsync();
     }
 
-    /// <summary>The --seed step: a test owner and their approved complexes.</summary>
+    /// <summary>The --seed step: a test owner with approved complexes and a company application to review.</summary>
     public static async Task SeedAllAsync(this IServiceProvider services, CancellationToken cancellationToken)
     {
-        var ownerId = await services.SeedIdentityAsync(cancellationToken);
+        var (ownerId, companyApplicantId) = await services.SeedIdentityAsync(cancellationToken);
         await services.SeedFieldsAsync(ownerId, cancellationToken);
+        await services.SeedCompaniesAsync(companyApplicantId, cancellationToken);
     }
 }

@@ -1,6 +1,7 @@
 using Api.Database;
 using Api.Messaging;
 using Bookings;
+using Companies;
 using Fields;
 using Identity;
 using Microsoft.Extensions.Configuration;
@@ -51,6 +52,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             .AddDatabaseBootstrap(builder.Configuration)
             .AddIdentity(builder.Configuration)
             .AddFields(builder.Configuration)
+            .AddCompanies(builder.Configuration)
             .AddBookings(builder.Configuration);
         builder.UseWolverine(options => Messaging.Configure(options, connectionString));
         _host = builder.Build();
