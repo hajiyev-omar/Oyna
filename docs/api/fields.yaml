@@ -1,0 +1,708 @@
+openapi: 3.1.0
+info:
+  title: Oyna — fields
+  version: 1.0.0
+  description: |
+    Field applications (O-02, O-03), their review (A-03, A-04), all complexes (A-05) and the fields players can book.
+
+    **Application**: `Draft` → `Submitted` → `Approved` or `Rejected`. A rejected one can be edited and submitted again
+    under the same number. While it is `Submitted` or `Approved` nothing in it changes. One open application per user;
+    after an approval the next `PUT /mine` starts a new one, for another complex.
+
+    **Approval** creates the complex and its fields and gives the applicant the role `Owner`. The role arrives a moment
+    later: the client gets one 401, refreshes and has it (see `auth.yaml`).
+
+    **Files**: PDF, JPG or PNG up to 10 MB for documents, JPG or PNG for photos. The type is read from the content, not
+    from the name. Documents are for the applicant and the admin only; they need the `Authorization` header, so load
+    them with `fetch` and show a blob URL. Photos of a visible complex are public: `/fields/photos/{photoId}`.
+
+    **Money** is in qəpik (`6000` = 60 AZN) and is information only. **Hours** are local time of the field (`timeZone`).
+
+    **Not available yet**, the API does not send placeholders:
+    - the tax-office check of the VÖEN, a push or SMS about the decision;
+    - rating and complaints of a complex;
+    - changes of an approved complex (the tab "Dəyişikliklər" of A-03, screens O-07 to O-10);
+    - search by distance and free hours (M-11 to M-14).
+
+    **Errors** are `application/problem+json` with a stable `code`.
+servers:
+  - url: http://localhost:5010
+    description: Local development
+tags:
+  - name: field-applications
+    description: The applicant's side.
+  - name: admin-fields
+    description: Review and visibility, role `Admin`.
+  - name: fields
+    description: Fields for players. No token needed.
+security:
+  - bearer: []
+paths:
+  /api/v1/field-applications/mine:
+    get:
+      tags: [field-applications]
+      operationId: getMyApplication
+      summary: My latest application
+      responses:
+        '200': { $ref: '#/components/responses/Application' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+    put:
+      tags: [field-applications]
+      operationId: saveMyApplication
+      summary: Save the draft
+      description: |
+        Creates the draft on the first call. Send the whole form each time: a missing or null value is saved as empty.
+        Empty values are allowed until `/submit`; a value that is present must be valid. Files are not touched.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApplicationForm' }
+      responses:
+        '200': { $ref: '#/components/responses/Application' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/ApplicationLocked' }
+  /api/v1/field-applications/mine/submit:
+    post:
+      tags: [field-applications]
+      operationId: submitMyApplication
+      summary: Accept the contract and send to review
+      description: The time of the acceptance is stored. A second call while in review answers 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contractAccepted]
+              properties:
+                contractAccepted: { type: boolean, const: true }
+      responses:
+        '200': { $ref: '#/components/responses/Application' }
+        '400':
+          description: |
+            `Fields.ApplicationIncomplete` — `missing` lists what is empty: names of `ApplicationForm`,
+            `Registration`, `DirectorId`, `Lease` (documents), `photos`.
+            `Validation.ContractAccepted` — the box is not ticked.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example: { status: 400, title: Fields.ApplicationIncomplete, code: Fields.ApplicationIncomplete, detail: The application is not complete., missing: [voen, Lease, photos] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+        '409': { $ref: '#/components/responses/ApplicationLocked' }
+  /api/v1/field-applications/mine/documents/{kind}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/DocumentKind' }
+    put:
+      tags: [field-applications]
+      operationId: uploadDocument
+      summary: Upload or replace a document
+      requestBody: { $ref: '#/components/requestBodies/File' }
+      responses:
+        '200': { $ref: '#/components/responses/File' }
+        '400': { $ref: '#/components/responses/FileRefused' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+        '409': { $ref: '#/components/responses/ApplicationLocked' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [field-applications]
+      operationId: deleteDocument
+      summary: Remove a document
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+        '409': { $ref: '#/components/responses/ApplicationLocked' }
+  /api/v1/field-applications/mine/photos:
+    post:
+      tags: [field-applications]
+      operationId: uploadPhoto
+      summary: Add a photo, at most 10
+      requestBody: { $ref: '#/components/requestBodies/File' }
+      responses:
+        '201': { $ref: '#/components/responses/File' }
+        '400': { $ref: '#/components/responses/FileRefused' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+        '409':
+          description: '`Fields.ApplicationLocked` or `Fields.TooManyPhotos`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/field-applications/mine/photos/{fileId}:
+    parameters:
+      - $ref: '#/components/parameters/FileId'
+    delete:
+      tags: [field-applications]
+      operationId: deletePhoto
+      summary: Remove a photo
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+        '409': { $ref: '#/components/responses/ApplicationLocked' }
+  /api/v1/field-applications/{id}/files/{fileId}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/FileId'
+    get:
+      tags: [field-applications]
+      operationId: getApplicationFile
+      summary: A document or a photo of an application
+      description: For the applicant, and for an admin once the application was submitted. Anyone else gets 404.
+      responses:
+        '200': { $ref: '#/components/responses/Bytes' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/FileNotFound' }
+  /api/v1/admin/field-applications:
+    get:
+      tags: [admin-fields]
+      operationId: listApplications
+      summary: Applications to review, or the archive
+      parameters:
+        - name: tab
+          in: query
+          description: '`New` — submitted, oldest first. `Archive` — approved and rejected, newest first.'
+          schema: { type: string, enum: [New, Archive], default: New }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/admin/field-applications/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [admin-fields]
+      operationId: getApplication
+      summary: The application to review
+      description: Drafts are not shown (404).
+      responses:
+        '200': { $ref: '#/components/responses/Application' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+  /api/v1/admin/field-applications/{id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-fields]
+      operationId: approveApplication
+      summary: Approve
+      description: No body. Creates the complex and the fields; players see them at once.
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+        '409': { $ref: '#/components/responses/NotSubmitted' }
+  /api/v1/admin/field-applications/{id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-fields]
+      operationId: rejectApplication
+      summary: Reject with a reason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, message]
+              properties:
+                reason: { $ref: '#/components/schemas/RejectReason' }
+                message: { type: string, minLength: 3, maxLength: 500, description: Shown to the applicant as is. }
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+        '409': { $ref: '#/components/responses/NotSubmitted' }
+  /api/v1/admin/complexes:
+    get:
+      tags: [admin-fields]
+      operationId: listComplexes
+      summary: All complexes, by name
+      parameters:
+        - name: search
+          in: query
+          description: Part of the name of the complex or the company.
+          schema: { type: string, maxLength: 100 }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/ComplexStatus' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ComplexPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/admin/complexes/{id}/hide:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-fields]
+      operationId: hideComplex
+      summary: Hide a complex with all its fields
+      description: |
+        Players do not see it and cannot book it. Bookings that exist stay. A timed hiding ends by itself.
+        Hiding a hidden complex replaces the date and the reason.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { $ref: '#/components/schemas/Reason' }
+                days: { type: [integer, 'null'], minimum: 1, maximum: 3650, description: Null or absent — until shown again. }
+            example: { reason: 7 complaints in a week., days: 7 }
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ComplexNotFound' }
+  /api/v1/admin/complexes/{id}/show:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-fields]
+      operationId: showComplex
+      summary: Show a hidden complex again
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { $ref: '#/components/schemas/Reason' }
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ComplexNotFound' }
+  /api/v1/fields:
+    get:
+      tags: [fields]
+      operationId: listFields
+      summary: Fields of visible complexes, by complex name
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FieldPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/fields/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [fields]
+      operationId: getField
+      summary: One field with its hours and prices
+      security: []
+      responses:
+        '200':
+          description: The field.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FieldCard' }
+        '404':
+          description: '`Fields.FieldNotFound` — no such field, or it is hidden.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/fields/photos/{photoId}:
+    get:
+      tags: [fields]
+      operationId: getFieldPhoto
+      summary: A photo, usable in an image tag
+      security: []
+      parameters:
+        - name: photoId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { $ref: '#/components/responses/Bytes' }
+        '404': { $ref: '#/components/responses/FileNotFound' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from `auth.yaml`.
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    FileId:
+      name: fileId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+  requestBodies:
+    File:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            required: [file]
+            properties:
+              file: { type: string, contentMediaType: application/octet-stream }
+  responses:
+    Done:
+      description: Done, or nothing to change.
+    Application:
+      description: The application.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Application' }
+    File:
+      description: Stored.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/File' }
+    Bytes:
+      description: The file.
+      content:
+        application/pdf: {}
+        image/jpeg: {}
+        image/png: {}
+    Unauthorized:
+      description: No, expired or ended access token (no body). Refresh once and retry.
+    Forbidden:
+      description: The caller is not an admin (no body).
+    TooLarge:
+      description: The request is over 20 MB (no `code`). Check the size before sending.
+    TooManyRequests:
+      description: Over 30 uploads per minute (no body). Wait `Retry-After` seconds.
+    ValidationError:
+      description: |
+        `Validation.{Property}` — e.g. `Validation.Voen`, `Validation.ClosesAt`, `Validation.Fields[0].Name`.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    FileRefused:
+      description: '`Fields.FileTooLarge` — over 10 MB. `Fields.FileTypeNotAllowed` — empty or another type. `Validation.Kind`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ApplicationNotFound:
+      description: '`Fields.ApplicationNotFound`. For uploads: save the draft first.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ApplicationLocked:
+      description: '`Fields.ApplicationLocked` — it is in review or approved.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotSubmitted:
+      description: '`Fields.ApplicationNotSubmitted` — already decided, perhaps by another admin. Read it again.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ComplexNotFound:
+      description: '`Fields.ComplexNotFound`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    FileNotFound:
+      description: '`Fields.FileNotFound` — no such file, or it is not for the caller.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    ApplicationStatus:
+      type: string
+      enum: [Draft, Submitted, Approved, Rejected]
+    DocumentKind:
+      type: string
+      enum: [Registration, DirectorId, Lease]
+      description: State registration, the director's identity card (both sides in one file), ownership or lease contract.
+    RejectReason:
+      type: string
+      enum: [Company, Documents, Address, Photos, Other]
+    ComplexStatus:
+      type: string
+      enum: [Active, Hidden]
+    Format:
+      type: string
+      enum: [5x5, 6x6, 7x7, 8x8, 11x11]
+    Surface:
+      type: string
+      enum: [ArtificialGrass, NaturalGrass, Parquet, Rubber]
+    Amenity:
+      type: string
+      enum: [Shower, Parking, Lighting, ChangingRoom, Cafe, Stands]
+    Reason:
+      type: string
+      minLength: 3
+      maxLength: 500
+    Time:
+      type: string
+      pattern: '^(([01][0-9]|2[0-3]):(00|30)|24:00)$'
+      description: 'Local time in steps of 30 minutes, `08:00`.'
+    FieldForm:
+      type: object
+      required: [name, format, surface, indoor, pricePerHourMinor]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60, examples: ['Meydança №1'] }
+        format: { $ref: '#/components/schemas/Format' }
+        surface: { $ref: '#/components/schemas/Surface' }
+        indoor: { type: boolean }
+        lengthMeters: { type: [integer, 'null'], minimum: 10, maximum: 150 }
+        widthMeters: { type: [integer, 'null'], minimum: 10, maximum: 150 }
+        pricePerHourMinor: { type: integer, minimum: 100, maximum: 100000, multipleOf: 100, description: Whole AZN in qəpik. One price for every hour; the grid of O-10 comes later. }
+    ApplicationForm:
+      type: object
+      properties:
+        companyName: { type: [string, 'null'], maxLength: 200 }
+        voen: { type: [string, 'null'], pattern: '^[0-9]{10}$' }
+        directorName: { type: [string, 'null'], maxLength: 200 }
+        complexName: { type: [string, 'null'], maxLength: 100 }
+        address: { type: [string, 'null'], maxLength: 300 }
+        district: { type: [string, 'null'], maxLength: 60 }
+        latitude: { type: [number, 'null'], minimum: 38, maximum: 42, description: Together with longitude. }
+        longitude: { type: [number, 'null'], minimum: 44, maximum: 51.5 }
+        amenities:
+          type: [array, 'null']
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Amenity' }
+        opensAt:
+          description: Together with `closesAt`; the same every day.
+          oneOf:
+            - $ref: '#/components/schemas/Time'
+            - type: 'null'
+        closesAt:
+          description: '`24:00` is midnight. A time up to `06:00` is the next day.'
+          oneOf:
+            - $ref: '#/components/schemas/Time'
+            - type: 'null'
+        fields:
+          type: [array, 'null']
+          maxItems: 20
+          items: { $ref: '#/components/schemas/FieldForm' }
+    File:
+      type: object
+      required: [id, kind, name, contentType, sizeBytes, uploadedAt]
+      properties:
+        id: { type: string, format: uuid, description: 'Bytes: `/field-applications/{id}/files/{fileId}`.' }
+        kind: { type: string, enum: [Registration, DirectorId, Lease, Photo] }
+        name: { type: string }
+        contentType: { type: string, enum: [application/pdf, image/jpeg, image/png] }
+        sizeBytes: { type: integer }
+        uploadedAt: { type: string, format: date-time }
+    Application:
+      type: object
+      required: [id, number, status, applicantId, form, documents, photos, createdAt, savedAt, submittedAt, contractAcceptedAt, decision, complexId]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer, description: 'Shown as `P-20481`.' }
+        status: { $ref: '#/components/schemas/ApplicationStatus' }
+        applicantId: { type: string, format: uuid, description: 'For the admin: the user card of `admin-users.yaml`.' }
+        form: { $ref: '#/components/schemas/ApplicationForm' }
+        documents:
+          type: array
+          items: { $ref: '#/components/schemas/File' }
+        photos:
+          type: array
+          items: { $ref: '#/components/schemas/File' }
+        createdAt: { type: string, format: date-time }
+        savedAt: { type: string, format: date-time }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        contractAcceptedAt: { type: [string, 'null'], format: date-time }
+        decision:
+          description: The last decision; it stays while a rejected application is corrected and sent again.
+          oneOf:
+            - $ref: '#/components/schemas/Decision'
+            - type: 'null'
+        complexId: { type: [string, 'null'], format: uuid, description: After the approval. }
+    Decision:
+      type: object
+      required: [approved, at, reason, message]
+      properties:
+        approved: { type: boolean }
+        at: { type: string, format: date-time }
+        reason:
+          oneOf:
+            - $ref: '#/components/schemas/RejectReason'
+            - type: 'null'
+        message: { type: [string, 'null'] }
+    ApplicationPage:
+      type: object
+      required: [items, page, pageSize, total, averageReviewHours]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, number, status, companyName, complexName, district, fieldCount, documentCount, submittedAt, decidedAt]
+            properties:
+              id: { type: string, format: uuid }
+              number: { type: integer }
+              status: { $ref: '#/components/schemas/ApplicationStatus' }
+              companyName: { type: string }
+              complexName: { type: string }
+              district: { type: string }
+              fieldCount: { type: integer }
+              documentCount: { type: integer, description: Always 3; all three are required. }
+              submittedAt: { type: string, format: date-time }
+              decidedAt: { type: [string, 'null'], format: date-time }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        averageReviewHours: { type: [number, 'null'], description: From submission to decision over the last 30 days. Null without decisions. }
+    ComplexPage:
+      type: object
+      required: [items, page, pageSize, total, fieldTotal]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, name, companyName, ownerId, address, fieldCount, status, hiddenUntil, hideReason]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              companyName: { type: string }
+              ownerId: { type: string, format: uuid }
+              address: { type: string }
+              fieldCount: { type: integer }
+              status: { $ref: '#/components/schemas/ComplexStatus' }
+              hiddenUntil: { type: [string, 'null'], format: date-time, description: 'With `Hidden`: null means until shown again.' }
+              hideReason: { type: [string, 'null'] }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer, description: Complexes that match. }
+        fieldTotal: { type: integer, description: Fields in those complexes. }
+    FieldItem:
+      type: object
+      required: [id, name, complex, format, surface, indoor, priceFromMinor, priceToMinor, photoIds]
+      properties:
+        id: { type: string, format: uuid, description: 'The `fieldId` of `POST /bookings/holds`.' }
+        name: { type: string }
+        complex: { $ref: '#/components/schemas/ComplexInfo' }
+        format: { $ref: '#/components/schemas/Format' }
+        surface: { $ref: '#/components/schemas/Surface' }
+        indoor: { type: boolean }
+        lengthMeters: { type: [integer, 'null'] }
+        widthMeters: { type: [integer, 'null'] }
+        priceFromMinor: { type: integer, description: Lowest price per hour. }
+        priceToMinor: { type: integer }
+        photoIds:
+          type: array
+          items: { type: string, format: uuid }
+    ComplexInfo:
+      type: object
+      required: [id, name, address, district, latitude, longitude, amenities]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+        district: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+        amenities:
+          type: array
+          items: { $ref: '#/components/schemas/Amenity' }
+    FieldPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/FieldItem' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    FieldCard:
+      type: object
+      required: [field, timeZone, slotStepMinutes, minBookingMinutes, week]
+      properties:
+        field: { $ref: '#/components/schemas/FieldItem' }
+        timeZone: { type: string, examples: [Asia/Baku] }
+        slotStepMinutes: { type: integer, description: Start and length of a booking are multiples of it. }
+        minBookingMinutes: { type: integer }
+        week:
+          type: array
+          description: Monday first. A closed day is absent.
+          items:
+            type: object
+            required: [day, opensAt, closesAt, prices]
+            properties:
+              day: { type: string, enum: [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday] }
+              opensAt: { $ref: '#/components/schemas/Time' }
+              closesAt: { $ref: '#/components/schemas/Time' }
+              prices:
+                type: array
+                items:
+                  type: object
+                  required: [from, to, pricePerHourMinor]
+                  properties:
+                    from: { $ref: '#/components/schemas/Time' }
+                    to: { $ref: '#/components/schemas/Time' }
+                    pricePerHourMinor: { type: integer }
+    Problem:
+      type: object
+      required: [status, title, code]
+      properties:
+        status: { type: integer }
+        title: { type: string, description: Same as code. }
+        code:
+          type: string
+          description: |
+            Fields.ApplicationNotFound, Fields.ApplicationLocked, Fields.ApplicationIncomplete,
+            Fields.ApplicationNotSubmitted, Fields.FileTooLarge, Fields.FileTypeNotAllowed, Fields.TooManyPhotos,
+            Fields.FileNotFound, Fields.ComplexNotFound, Fields.FieldNotFound, Validation.{Property}.
+        detail: { type: string, description: 'English text for logs. Do not show it; localise by code.' }
+        missing:
+          type: array
+          description: Only with Fields.ApplicationIncomplete.
+          items: { type: string }
