@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using Common.Endpoints;
 using Common.Identity;
 using Common.Messaging;
@@ -20,7 +22,11 @@ internal static class VerifyCode
     internal const string Web = "web";
     internal const string Mobile = "mobile";
 
-    internal sealed record Request(string Phone, string Code, string Client);
+    /// <summary>Annotations only describe the fields in the OpenAPI document; the Validator below enforces them.</summary>
+    internal sealed record Request(
+        [property: RegularExpression(Domain.Phone.Pattern), Description("+994 and 9 digits")] string Phone,
+        [property: RegularExpression("^[0-9]{6}$"), Description("The 6-digit code from the SMS")] string Code,
+        [property: AllowedValues(Mobile, Web), Description("web: refresh token in a cookie; mobile: in the body")] string Client);
 
     internal sealed record Command(string Phone, string Code, string Client) : ICommand<SignedIn>;
 

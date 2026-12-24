@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
@@ -22,6 +24,22 @@ internal static class ApiDocs
                 OpenApiOptions.CreateDefaultSchemaReferenceId(type) is { } id && type.Type.DeclaringType is { } feature
                     ? feature.Name + id
                     : OpenApiOptions.CreateDefaultSchemaReferenceId(type);
+
+            // The generator maps [RegularExpression] to "pattern" but ignores [AllowedValues]; show those as an enum,
+            // so Swagger offers "web" / "mobile" instead of "string". Validation stays in the feature's Validator.
+            options.AddSchemaTransformer((schema, context, _) =>
+            {
+                var allowed = context.JsonPropertyInfo?.AttributeProvider?
+                    .GetCustomAttributes(typeof(AllowedValuesAttribute), inherit: true)
+                    .OfType<AllowedValuesAttribute>()
+                    .FirstOrDefault();
+                if (allowed is not null)
+                {
+                    schema.Enum = allowed.Values.Select(v => (JsonNode)JsonValue.Create(v?.ToString() ?? string.Empty)).ToList();
+                }
+
+                return Task.CompletedTask;
+            });
 
             // The scheme behind Swagger UI's "Authorize" button: paste the accessToken from /api/v1/auth/otp/verify.
             options.AddDocumentTransformer((document, _, _) =>

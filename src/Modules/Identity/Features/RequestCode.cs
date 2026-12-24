@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using Common.Endpoints;
 using Common.Messaging;
 using FluentValidation;
@@ -16,7 +18,9 @@ namespace Identity.Features;
 /// <summary>POST /auth/otp: sends a 6-digit code. Same answer for new, existing and blocked numbers.</summary>
 internal static class RequestCode
 {
-    internal sealed record Request(string Phone);
+    /// <summary>The annotation only describes the field in the OpenAPI document; the Validator enforces it.</summary>
+    internal sealed record Request(
+        [property: RegularExpression(Domain.Phone.Pattern), Description("+994 and 9 digits")] string Phone);
 
     internal sealed record Response(int ExpiresInSeconds, int ResendInSeconds);
 

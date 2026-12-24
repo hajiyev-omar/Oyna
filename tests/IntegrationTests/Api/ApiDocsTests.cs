@@ -69,6 +69,21 @@ public sealed class ApiDocsTests(PostgresFixture postgres)
         }
     }
 
+    [Fact]
+    public async Task Auth_fields_should_carry_their_allowed_values_and_formats()
+    {
+        await using var factory = new DevelopmentFactory(postgres);
+        using var document = JsonDocument.Parse(await factory.CreateClient().GetStringAsync("/openapi/v1.json"));
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+
+        var verify = schemas.GetProperty("VerifyCodeRequest").GetProperty("properties");
+        verify.GetProperty("client").GetProperty("enum").EnumerateArray().Select(v => v.GetString()).ShouldBe(["mobile", "web"]);
+        verify.GetProperty("code").GetProperty("pattern").GetString().ShouldBe("^[0-9]{6}$");
+        verify.GetProperty("phone").GetProperty("pattern").GetString().ShouldBe(@"^\+994[0-9]{9}$");
+        schemas.GetProperty("RequestCodeRequest").GetProperty("properties").GetProperty("phone")
+            .GetProperty("pattern").GetString().ShouldBe(@"^\+994[0-9]{9}$");
+    }
+
     /// <summary>Follows $ref, and the non-null branch of an optional body (oneOf null | ref).</summary>
     private static JsonElement Resolve(JsonElement root, JsonElement schema)
     {
