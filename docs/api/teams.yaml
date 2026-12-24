@@ -1,0 +1,686 @@
+openapi: 3.1.0
+info:
+  title: Oyna — teams
+  version: 1.0.0
+  description: |
+    Teams, their rosters and the team rating (M-29 to M-32, the tab "Komandalar" of M-35).
+
+    **Who can do what.** The captain changes the team, the logo and the roles, hands the team over and removes anyone
+    else. Deputies invite, answer requests and remove ordinary players. Everyone else gets 403 `Teams.NotAllowed`.
+
+    **Joining** depends on `joinPolicy`: `Everyone` joins at once, `ByRequest` sends a request, `ByInvitation` is
+    409 `Teams.InvitationOnly`. An invited player can always join. When a player has asked and the team invites them, or the
+    other way round, they join at once. A team has at most 16 players: 409 `Teams.TeamFull`.
+
+    **The caller needs a profile** (`players.yaml`) to create or join a team: 404 `Teams.ProfileNotFound`.
+
+    **Rating.** Every team starts at 1200. It changes by Elo against the rating of the other team: K = 48 for the first
+    5 rated matches, then 24. Until 5 rated matches `rating` is null and `isNew` is true: show "Yeni". New teams are not in
+    the rating list. Changes in the roster do not change the rating.
+
+    **Player ratings** follow the same rule as in `players.yaml`: null and `isNew` for new players.
+
+    **Not available yet**, the API does not send placeholders. Hide it or show "—":
+    - challenges (M-33, M-34, M-34b), "Son matç" of M-31 with its score, and real changes of the rating (module Matches);
+    - corporate teams (H-05, M-47), the badge and the filter "Korporativ" (employees of companies);
+    - a push about a request or an invitation (module Notifications);
+    - searching teams: open a team from the rating list or from a shared link;
+    - taking back a request or an invitation; deleting a team.
+
+    **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
+servers:
+  - url: http://localhost:5010
+    description: Local development
+tags:
+  - name: teams
+    description: Teams and the rating list.
+  - name: roster
+    description: Joining, leaving and managing the roster.
+security:
+  - bearer: []
+paths:
+  /api/v1/teams:
+    post:
+      tags: [teams]
+      operationId: createTeam
+      summary: Create a team (M-30)
+      description: |
+        The caller becomes the captain. Send the logo after it. Make a new `requestId` for every form; a repeat with the
+        same data answers 200 with the team, with other data 409. The name is unique: `ə` and `e`, `ı` and `i`, capital and
+        small letters are the same.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/TeamForm'
+                - type: object
+                  required: [requestId]
+                  properties:
+                    requestId: { type: string, format: uuid }
+            example:
+              requestId: 0b0f6c1e-6a53-4a55-9f0c-0d2f3f0f6a11
+              name: Yasamal Veterans
+              district: Yasamal
+              format: 5x5
+              joinPolicy: ByRequest
+      responses:
+        '200': { $ref: '#/components/responses/Team' }
+        '201': { $ref: '#/components/responses/Team' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ProfileNotFound' }
+        '409':
+          description: '`Teams.NameTaken`, `Teams.RequestIdReused`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/teams/mine:
+    get:
+      tags: [teams]
+      operationId: getMyTeams
+      summary: My teams and invitations (M-29)
+      responses:
+        '200':
+          description: Both lists are empty for a caller without a profile.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyTeams' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/teams/rating:
+    get:
+      tags: [teams]
+      operationId: getTeamRatingList
+      summary: Rating list of teams (M-35)
+      description: Highest rating first. Every team has its own place, also with equal ratings.
+      parameters:
+        - name: district
+          in: query
+          description: Without it, all of Baku. Places are counted inside the filter.
+          schema: { $ref: '#/components/schemas/District' }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page and the best team of the caller.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRatingPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/teams/{id}:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    get:
+      tags: [teams]
+      operationId: getTeam
+      summary: The page of a team (M-31, M-32)
+      description: For every signed-in user.
+      responses:
+        '200': { $ref: '#/components/responses/Team' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/TeamNotFound' }
+    put:
+      tags: [teams]
+      operationId: updateTeam
+      summary: Change the team (captain)
+      description: Requests that are already open stay open with another `joinPolicy`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TeamForm' }
+      responses:
+        '200': { $ref: '#/components/responses/Team' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/TeamNotFound' }
+        '409':
+          description: '`Teams.NameTaken`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/teams/{id}/logo:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    put:
+      tags: [teams]
+      operationId: uploadTeamLogo
+      summary: Add or replace the logo (captain)
+      description: A square JPEG or PNG, at least 256×256, up to 10 MB. Crop it in the client. The type is read from the content.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200': { $ref: '#/components/responses/Team' }
+        '400':
+          description: '`Teams.LogoTooLarge`, `Teams.LogoTypeNotAllowed`, `Teams.LogoNotSquare`, `Teams.LogoTooSmall`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/TeamNotFound' }
+        '413': { description: The request is over 20 MB (no body). }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    get:
+      tags: [teams]
+      operationId: getTeamLogo
+      summary: The logo, for every signed-in user
+      description: Keep it in the client and load it again when `logoUpdatedAt` changes. Without a logo show the letters of the name.
+      responses:
+        '200':
+          description: The picture.
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`Teams.LogoNotFound` — no logo, or no such team.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/teams/{id}/join:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    post:
+      tags: [roster]
+      operationId: joinTeam
+      summary: Join the team or ask to
+      description: Safe to repeat. The answer is the state now.
+      responses:
+        '200': { $ref: '#/components/responses/Membership' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/TeamOrProfileNotFound' }
+        '409':
+          description: '`Teams.InvitationOnly`, `Teams.TeamFull`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/teams/{id}/leave:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    post:
+      tags: [roster]
+      operationId: leaveTeam
+      summary: Leave the team
+      description: Not being in the team is also 204.
+      responses:
+        '204': { description: Not in the team any more. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/TeamNotFound' }
+        '409':
+          description: '`Teams.CaptainCannotLeave` — hand over the captaincy first.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/teams/{id}/invitation/accept:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    post:
+      tags: [roster]
+      operationId: acceptTeamInvitation
+      summary: Accept the invitation to me (M-29)
+      responses:
+        '204': { description: 'In the team, also if you already were.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`Teams.InvitationNotFound`, `Teams.TeamNotFound`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409': { $ref: '#/components/responses/TeamFull' }
+  /api/v1/teams/{id}/invitation/decline:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    post:
+      tags: [roster]
+      operationId: declineTeamInvitation
+      summary: Decline the invitation to me
+      description: The invitation is deleted. The team can invite again.
+      responses:
+        '204': { description: No invitation any more. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/TeamNotFound' }
+        '409': { $ref: '#/components/responses/AlreadyMember' }
+  /api/v1/teams/{id}/requests:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    get:
+      tags: [roster]
+      operationId: listTeamRequests
+      summary: Requests to join, oldest first (captain, deputy; M-32)
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRequestPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/TeamNotFound' }
+  /api/v1/teams/{id}/requests/{playerId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+      - $ref: '#/components/parameters/PlayerId'
+    post:
+      tags: [roster]
+      operationId: acceptTeamRequest
+      summary: Accept a request (captain, deputy)
+      responses:
+        '204': { description: 'The player is in the team, also if they already were.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404':
+          description: '`Teams.RequestNotFound`, `Teams.TeamNotFound`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409': { $ref: '#/components/responses/TeamFull' }
+  /api/v1/teams/{id}/requests/{playerId}/decline:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+      - $ref: '#/components/parameters/PlayerId'
+    post:
+      tags: [roster]
+      operationId: declineTeamRequest
+      summary: Decline a request (captain, deputy)
+      description: The request is deleted and the player is not told. They can ask again.
+      responses:
+        '204': { description: No request from this player any more. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/TeamNotFound' }
+        '409': { $ref: '#/components/responses/AlreadyMember' }
+  /api/v1/teams/{id}/invitations/{playerId}:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+      - $ref: '#/components/parameters/PlayerId'
+    post:
+      tags: [roster]
+      operationId: invitePlayer
+      summary: Invite a player (captain, deputy; M-32)
+      description: |
+        Safe to repeat. Find players with `GET /players?search=` and `GET /friends`. The answer is the state of the
+        invited player: `Invited`, or `Member` when they had already asked.
+      responses:
+        '200': { $ref: '#/components/responses/Membership' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404':
+          description: '`Teams.PlayerNotFound`, `Teams.TeamNotFound`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409': { $ref: '#/components/responses/TeamFull' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/teams/{id}/members/{playerId}:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+      - $ref: '#/components/parameters/PlayerId'
+    delete:
+      tags: [roster]
+      operationId: removeTeamMember
+      summary: Remove a player (M-32)
+      description: The captain removes anyone else, a deputy only ordinary players. A player who is not in the team is also 204.
+      responses:
+        '204': { description: Not in the team any more. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/TeamNotFound' }
+        '409': { $ref: '#/components/responses/IsCaptain' }
+  /api/v1/teams/{id}/members/{playerId}/role:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+      - $ref: '#/components/parameters/PlayerId'
+    put:
+      tags: [roster]
+      operationId: setTeamMemberRole
+      summary: Make a deputy or an ordinary player (captain; M-32)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { type: string, enum: [Deputy, Player] }
+      responses:
+        '204': { description: Done. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/MemberNotFound' }
+        '409': { $ref: '#/components/responses/IsCaptain' }
+  /api/v1/teams/{id}/captain:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    put:
+      tags: [roster]
+      operationId: handOverCaptaincy
+      summary: Hand the captaincy over (captain)
+      description: The old captain becomes an ordinary player. A repeat by them is also 204 while the new captain is the same.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [playerId]
+              properties:
+                playerId: { type: string, format: uuid, description: A player of the team. }
+      responses:
+        '204': { description: Done. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/MemberNotFound' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from `auth.yaml`.
+  parameters:
+    TeamId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PlayerId:
+      name: playerId
+      in: path
+      required: true
+      description: The player's id, the same as the user id.
+      schema: { type: string, format: uuid }
+    Cursor:
+      name: cursor
+      in: query
+      description: '`nextCursor` of the page before, unchanged. Keep the same filters.'
+      schema: { type: string }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+  responses:
+    Team:
+      description: The team.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Team' }
+    Membership:
+      description: The state now.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [membership]
+            properties:
+              membership: { $ref: '#/components/schemas/Membership' }
+    ValidationError:
+      description: '`Validation.{Property}` — e.g. `Validation.Name`, `Validation.District`, `Validation.Format`, `Validation.JoinPolicy`, `Validation.RequestId`, `Validation.Role`, `Validation.Cursor`, `Validation.PageSize`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: No, expired or ended access token (no body). Refresh once and retry.
+    NotAllowed:
+      description: '`Teams.NotAllowed` — the role of the caller in this team is not enough.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ProfileNotFound:
+      description: '`Teams.ProfileNotFound` — the caller has no player profile yet.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TeamNotFound:
+      description: '`Teams.TeamNotFound`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TeamOrProfileNotFound:
+      description: '`Teams.TeamNotFound`, `Teams.ProfileNotFound`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    MemberNotFound:
+      description: '`Teams.MemberNotFound` — this player is not in the team; or `Teams.TeamNotFound`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TeamFull:
+      description: '`Teams.TeamFull` — 16 players. The request or invitation stays.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    AlreadyMember:
+      description: '`Teams.AlreadyMember` — accepted before, e.g. on another device.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    IsCaptain:
+      description: '`Teams.IsCaptain` — the captain cannot be removed or get another role. Hand the captaincy over first.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooManyRequests:
+      description: Too many requests in a minute. Wait and retry.
+  schemas:
+    Name:
+      type: string
+      minLength: 2
+      maxLength: 40
+      description: Letters, digits, spaces, `-`, `'`, `.` and `&`, starting with a letter or a digit. Extra spaces are removed.
+      examples: [Yasamal FC]
+    District:
+      type: string
+      enum: [Binəqədi, Nərimanov, Nəsimi, Nizami, Pirallahı, Qaradağ, Sabunçu, Səbail, Suraxanı, Xətai, Xəzər, Yasamal]
+      description: Spelled as in `players.yaml`. Translate it in the client.
+    Format:
+      type: string
+      enum: [5x5, 6x6, 7x7]
+    JoinPolicy:
+      type: string
+      enum: [ByInvitation, ByRequest, Everyone]
+      description: '"Dəvətlə", "Sorğu ilə", "Hamı".'
+    Role:
+      type: string
+      enum: [Captain, Deputy, Player]
+    Membership:
+      type: string
+      enum: [None, RequestSent, Invited, Member]
+    Rating:
+      type: [integer, 'null']
+      description: Null while new.
+    Place:
+      type: [integer, 'null']
+      description: 'The place among all teams of Baku: "#4 Bakıda". Null while new.'
+    LogoUpdatedAt:
+      type: [string, 'null']
+      format: date-time
+      description: Null — no logo.
+    MatchResult:
+      type: string
+      enum: [Win, Draw, Loss]
+      description: '"Q", "H", "M".'
+    TeamForm:
+      type: object
+      required: [name, district, format, joinPolicy]
+      properties:
+        name: { $ref: '#/components/schemas/Name' }
+        district: { $ref: '#/components/schemas/District' }
+        format: { $ref: '#/components/schemas/Format' }
+        joinPolicy: { $ref: '#/components/schemas/JoinPolicy' }
+    Team:
+      type: object
+      required: [id, name, district, format, joinPolicy, logoUpdatedAt, rating, isNew, place, record, memberCount, maxMembers, members, me, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { $ref: '#/components/schemas/Name' }
+        district: { $ref: '#/components/schemas/District' }
+        format: { $ref: '#/components/schemas/Format' }
+        joinPolicy: { $ref: '#/components/schemas/JoinPolicy' }
+        logoUpdatedAt: { $ref: '#/components/schemas/LogoUpdatedAt' }
+        rating: { $ref: '#/components/schemas/Rating' }
+        isNew: { type: boolean }
+        place: { $ref: '#/components/schemas/Place' }
+        record:
+          type: object
+          description: Rated matches only.
+          required: [matches, wins, draws, losses, last]
+          properties:
+            matches: { type: integer }
+            wins: { type: integer }
+            draws: { type: integer }
+            losses: { type: integer }
+            last:
+              type: array
+              maxItems: 5
+              description: '"Son 5 matç", newest first.'
+              items: { $ref: '#/components/schemas/MatchResult' }
+        memberCount: { type: integer }
+        maxMembers: { type: integer, examples: [16] }
+        members:
+          type: array
+          maxItems: 16
+          description: The captain, then deputies, then players; inside each group who joined first.
+          items: { $ref: '#/components/schemas/TeamMember' }
+        me:
+          type: object
+          required: [membership, role, requestCount]
+          properties:
+            membership: { $ref: '#/components/schemas/Membership' }
+            role:
+              description: Null when not a member.
+              oneOf:
+                - $ref: '#/components/schemas/Role'
+                - type: 'null'
+            requestCount: { type: [integer, 'null'], description: 'Open requests to join: "Sorğular · 1". Null unless captain or deputy.' }
+        createdAt: { type: string, format: date-time }
+    TeamMember:
+      type: object
+      required: [id, name, position, rating, isNew, role]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        position: { type: string, enum: [Goalkeeper, Defender, Midfielder, Forward] }
+        rating: { $ref: '#/components/schemas/Rating' }
+        isNew: { type: boolean }
+        role: { $ref: '#/components/schemas/Role' }
+    MyTeams:
+      type: object
+      required: [invitations, teams]
+      properties:
+        invitations:
+          type: array
+          maxItems: 50
+          description: The newest 50.
+          items:
+            type: object
+            required: [teamId, name, logoUpdatedAt, rating, isNew, memberCount, invitedAt]
+            properties:
+              teamId: { type: string, format: uuid }
+              name: { $ref: '#/components/schemas/Name' }
+              logoUpdatedAt: { $ref: '#/components/schemas/LogoUpdatedAt' }
+              rating: { $ref: '#/components/schemas/Rating' }
+              isNew: { type: boolean }
+              memberCount: { type: integer }
+              invitedAt: { type: string, format: date-time }
+        teams:
+          type: array
+          description: Teams where I am the captain, then deputy, then player; inside each group joined first.
+          items:
+            type: object
+            required: [id, name, district, format, logoUpdatedAt, rating, isNew, place, matches, memberCount, role]
+            properties:
+              id: { type: string, format: uuid }
+              name: { $ref: '#/components/schemas/Name' }
+              district: { $ref: '#/components/schemas/District' }
+              format: { $ref: '#/components/schemas/Format' }
+              logoUpdatedAt: { $ref: '#/components/schemas/LogoUpdatedAt' }
+              rating: { $ref: '#/components/schemas/Rating' }
+              isNew: { type: boolean }
+              place: { $ref: '#/components/schemas/Place' }
+              matches: { type: integer, description: Rated matches. }
+              memberCount: { type: integer }
+              role: { $ref: '#/components/schemas/Role' }
+    TeamRatingPage:
+      type: object
+      required: [items, nextCursor, mine]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [place, id, name, district, format, logoUpdatedAt, memberCount, rating]
+            properties:
+              place: { type: integer }
+              id: { type: string, format: uuid }
+              name: { $ref: '#/components/schemas/Name' }
+              district: { $ref: '#/components/schemas/District' }
+              format: { $ref: '#/components/schemas/Format' }
+              logoUpdatedAt: { $ref: '#/components/schemas/LogoUpdatedAt' }
+              memberCount: { type: integer }
+              rating: { type: integer }
+        nextCursor: { type: [string, 'null'] }
+        mine:
+          description: On every page. The best team of the caller inside the filter. Null when there is none, or all are new.
+          oneOf:
+            - type: object
+              required: [place, id, name, logoUpdatedAt, rating, monthChange]
+              properties:
+                place: { type: integer }
+                id: { type: string, format: uuid }
+                name: { $ref: '#/components/schemas/Name' }
+                logoUpdatedAt: { $ref: '#/components/schemas/LogoUpdatedAt' }
+                rating: { type: integer }
+                monthChange: { type: integer, description: 'Points in this calendar month, Baku time: "Bu ay +46 xal".' }
+            - type: 'null'
+    TeamRequestPage:
+      type: object
+      required: [items, nextCursor, total]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, name, position, rating, isNew, requestedAt]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              position: { type: string, enum: [Goalkeeper, Defender, Midfielder, Forward] }
+              rating: { $ref: '#/components/schemas/Rating' }
+              isNew: { type: boolean }
+              requestedAt: { type: string, format: date-time }
+        nextCursor: { type: [string, 'null'] }
+        total: { type: integer }
+    Problem:
+      type: object
+      required: [status, title, code]
+      properties:
+        status: { type: integer }
+        title: { type: string, description: Same as code. }
+        code:
+          type: string
+          description: |
+            Teams.ProfileNotFound, Teams.TeamNotFound, Teams.PlayerNotFound, Teams.MemberNotFound, Teams.NotAllowed,
+            Teams.NameTaken, Teams.RequestIdReused, Teams.TeamFull, Teams.InvitationOnly, Teams.InvitationNotFound,
+            Teams.RequestNotFound, Teams.AlreadyMember, Teams.CaptainCannotLeave, Teams.IsCaptain, Teams.LogoTooLarge,
+            Teams.LogoTypeNotAllowed, Teams.LogoNotSquare, Teams.LogoTooSmall, Teams.LogoNotFound, Validation.{Property}.
+        detail: { type: string, description: 'English text for logs. Do not show it; localise by code.' }
