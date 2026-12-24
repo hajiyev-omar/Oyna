@@ -1,4 +1,5 @@
 using Api.Database;
+using Api.Docs;
 using Api.Messaging;
 using Api.Placeholders;
 using Api.Security;
@@ -20,6 +21,10 @@ builder.Services.AddBookings(builder.Configuration);
 builder.Services.TryAddSingleton<IFieldsQueries, FieldsQueriesPlaceholder>();   // until the Fields module exists
 builder.Services.AddHandlerDecorators();   // once, after every module: see HandlerRegistration
 builder.Host.UseOynaMessaging(builder.Configuration);
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddApiDocs();   // OpenAPI document and Swagger UI: Development only
+}
 
 var app = builder.Build();
 
@@ -32,6 +37,11 @@ if (args.Contains("--migrate"))
 
 // Unexpected failures: 500 with a ProblemDetails body and no exception text (Failure -> 500, CLAUDE.md).
 app.UseExceptionHandler();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseApiDocs();
+}
 
 app.UseCors(ApiSecurity.WebCorsPolicy);   // before authentication: preflights carry no token
 app.UseAuthentication();

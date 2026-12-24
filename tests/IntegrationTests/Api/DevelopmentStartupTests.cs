@@ -24,29 +24,30 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres)
         await services.MigrateAllAsync(CancellationToken.None);
         services.ShouldNotBeNull();
     }
+}
 
-    private sealed class DevelopmentFactory(PostgresFixture postgres) : WebApplicationFactory<Program>
+/// <summary>The real Program in Development with nothing replaced, over the test database.</summary>
+internal sealed class DevelopmentFactory(PostgresFixture postgres) : WebApplicationFactory<Program>
+{
+    protected override IHost CreateHost(IHostBuilder builder)
     {
-        protected override IHost CreateHost(IHostBuilder builder)
-        {
-            postgres.ResetMessaging();
-            return base.CreateHost(builder);
-        }
+        postgres.ResetMessaging();
+        return base.CreateHost(builder);
+    }
 
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment(Environments.Development);
+        builder.UseSetting("ConnectionStrings:Database", postgres.ConnectionString);
+        foreach (var (key, value) in TestSecrets.Settings)
         {
-            builder.UseEnvironment(Environments.Development);
-            builder.UseSetting("ConnectionStrings:Database", postgres.ConnectionString);
-            foreach (var (key, value) in TestSecrets.Settings)
-            {
-                builder.UseSetting(key, value);
-            }
+            builder.UseSetting(key, value);
         }
+    }
 
-        public override async ValueTask DisposeAsync()
-        {
-            await base.DisposeAsync();
-            TestPools.Release();
-        }
+    public override async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync();
+        TestPools.Release();
     }
 }

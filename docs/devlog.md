@@ -245,3 +245,9 @@
 - Админские эндпоинты: блокировка пользователя, выдача ролей Owner/Staff/CompanyHr.
 - `ForwardedHeaders` перед деплоем.
 - Bookings: убрать `Collecting` и поля оплаты (см. «Код Bookings отстаёт от документов»).
+
+### Swagger UI (24 дек.)
+
+- Только в Development: встроенный документ .NET `/openapi/v1.json` и Swagger UI `/swagger` (Swashbuckle.AspNetCore.SwaggerUI). Схема `Bearer` (http, JWT); замок только на эндпоинтах с `RequireAuthorization` (`/auth/me`, `/bookings/holds`). В других окружениях ничего не регистрируется и не мапится.
+- Тесты: в Development UI 200, в документе есть схема и замки на нужных путях; в Testing оба адреса 404.
+- Факт: полный прогон упал на лимите inotify (128 на пользователя): каждый тестовый хост следит за `appsettings*.json` и user-secrets, хостов стало больше, а рядом работал Api. В тестах отключена перезагрузка конфигурации (`DOTNET_hostBuilder__reloadConfigOnChange=false`, `TestHostSettings.cs`); после этого два прогона подряд зелёные (126 интеграционных) при запущенном Api.
