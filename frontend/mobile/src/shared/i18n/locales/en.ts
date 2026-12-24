@@ -1,0 +1,92 @@
+import type { Translation } from "./az";
+
+export const en: Translation = {
+  common: {
+    slogan: "Find a field. Build a team. Play.",
+    continue: "Continue",
+    step: "STEP {{step}} / 2",
+    back: "Back",
+    retry: "Try again",
+    signOut: "Sign out",
+  },
+  auth: {
+    title: "Sign in",
+    subtitle: "Enter your phone number and we will send a 6-digit code by SMS.",
+    phone: "Phone number",
+    phoneHint: "Azerbaijani numbers only",
+    getCode: "Get the code",
+    haveCode: "I have a code",
+    terms: "By continuing you accept the Terms of Use and the Privacy Policy.",
+    codeTitle: "Enter the code",
+    codeSent: "We sent an SMS to {{phone}}",
+    code: "SMS code",
+    resend: "Send the code again",
+    submit: "Confirm",
+    changePhone: "Change the number",
+    smsHelp: "No SMS? Check the number: {{phone}}",
+  },
+  language: {
+    title: "Choose a language",
+    hint: "You can change the language in the settings at any time.",
+  },
+  profile: {
+    title: "Profile",
+    photo: "Photo",
+    photoHint: "Staff check this photo at the entrance.",
+    takePhoto: "Take a photo",
+    name: "Name",
+    namePlaceholder: "Your name",
+    position: "Position",
+    positions: {
+      goalkeeper: "Goalkeeper",
+      defender: "Defender",
+      midfielder: "Midfielder",
+      forward: "Forward",
+    },
+    district: "District",
+    districtPlaceholder: "Choose a district",
+    experience: "Your football experience",
+    experienceHint: "Helps us pick suitable opponents for your first games",
+    experiences: {
+      sometimes: { title: "I play sometimes", text: "1–2 times a month or less" },
+      weekly: { title: "I play every week", text: "Once a week or more" },
+      team: { title: "I play in a team", text: "A football school or an amateur league" },
+    },
+  },
+  permissions: {
+    title: "Two permissions",
+    subtitle: "The app works without them, but it is easier with them.",
+    location: "Location",
+    locationText: "To show nearby fields and matches within 2–3 km that need players.",
+    notifications: "Notifications",
+    notificationsText: "Match time, invitations, challenges and a reminder before the match.",
+    hint: "Without location you will choose the district in the list yourself.",
+    allow: "Allow",
+    skip: "Not now",
+  },
+  blocked: {
+    title: "The account is blocked",
+    text: "During this time you cannot create or join matches. If you disagree with the decision, appeal within 7 days.",
+    signIn: "Sign in with another number",
+  },
+  home: {
+    signedInAs: "You are signed in",
+  },
+  errors: {
+    Identity: {
+      InvalidCode: "Wrong code. Tries left: {{left}}.",
+      CodeExpired: "The code has expired. Request a new one.",
+      TooManyAttempts: "No tries left. Request a new code a little later.",
+      TooManyRequests: "Too many requests. Try again a little later.",
+      UserBlocked: "The account is blocked.",
+    },
+    Validation: {
+      Phone: "Check the number: +994 and 9 digits.",
+      Code: "The code has 6 digits.",
+    },
+    Client: {
+      Network: "Cannot reach the server. Try again.",
+      Unknown: "Something went wrong. Try again.",
+    },
+  },
+};

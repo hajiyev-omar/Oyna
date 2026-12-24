@@ -1,0 +1,22 @@
+import { SymbolView, type SymbolViewProps } from "expo-symbols";
+
+const icons = {
+  back: { ios: "chevron.left", android: "chevron_left", web: "chevron_left" },
+  down: { ios: "chevron.down", android: "keyboard_arrow_down", web: "keyboard_arrow_down" },
+  camera: { ios: "camera", android: "photo_camera", web: "photo_camera" },
+  location: { ios: "mappin.and.ellipse", android: "location_on", web: "location_on" },
+  bell: { ios: "bell", android: "notifications", web: "notifications" },
+  info: { ios: "info.circle", android: "info", web: "info" },
+  clock: { ios: "clock", android: "schedule", web: "schedule" },
+  lock: { ios: "lock", android: "lock", web: "lock" },
+} satisfies Record<string, SymbolViewProps["name"]>;
+
+interface Props {
+  name: keyof typeof icons;
+  size?: number;
+  color?: string;
+}
+
+export function Icon({ name, size = 22, color = "#0f2a1f" }: Props) {
+  return <SymbolView name={icons[name]} size={size} tintColor={color} />;
+}
