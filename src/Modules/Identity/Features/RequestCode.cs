@@ -98,6 +98,9 @@ internal static class RequestCode
                 })
                 .WithTags("Auth")
                 .AllowAnonymous()
-                .RequireRateLimiting(RateLimitPolicies.AuthCodes);
+                .RequireRateLimiting(RateLimitPolicies.AuthCodes)
+                .Produces<Response>(StatusCodes.Status202Accepted)
+                .ProducesProblem(StatusCodes.Status400BadRequest)
+                .ProducesProblem(StatusCodes.Status429TooManyRequests);
     }
 }

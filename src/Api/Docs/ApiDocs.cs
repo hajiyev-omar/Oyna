@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
 namespace Api.Docs;
@@ -15,6 +16,13 @@ internal static class ApiDocs
     public static IServiceCollection AddApiDocs(this IServiceCollection services) =>
         services.AddOpenApi(options =>
         {
+            // Feature files nest their DTOs (VerifyCode.Request, HoldSlot.Request): by bare type name they would all
+            // become one schema "Request". Prefix nested types with their feature: "VerifyCodeRequest".
+            options.CreateSchemaReferenceId = type =>
+                OpenApiOptions.CreateDefaultSchemaReferenceId(type) is { } id && type.Type.DeclaringType is { } feature
+                    ? feature.Name + id
+                    : OpenApiOptions.CreateDefaultSchemaReferenceId(type);
+
             // The scheme behind Swagger UI's "Authorize" button: paste the accessToken from /api/v1/auth/otp/verify.
             options.AddDocumentTransformer((document, _, _) =>
             {

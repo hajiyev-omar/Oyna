@@ -114,6 +114,10 @@ internal static partial class RefreshSession
                     return result.Match(signedIn => AuthHttp.Session(http, signedIn, web), CustomResults.Problem);
                 })
                 .WithTags("Auth")
-                .AllowAnonymous();
+                .AllowAnonymous()
+                .Produces<SessionResponse>()
+                .ProducesProblem(StatusCodes.Status400BadRequest)
+                .ProducesProblem(StatusCodes.Status401Unauthorized)
+                .ProducesProblem(StatusCodes.Status403Forbidden);
     }
 }

@@ -150,6 +150,10 @@ internal static class VerifyCode
                 })
                 .WithTags("Auth")
                 .AllowAnonymous()
-                .RequireRateLimiting(RateLimitPolicies.AuthVerify);
+                .RequireRateLimiting(RateLimitPolicies.AuthVerify)
+                .Produces<SessionResponse>()
+                .ProducesProblem(StatusCodes.Status400BadRequest)
+                .ProducesProblem(StatusCodes.Status403Forbidden)
+                .ProducesProblem(StatusCodes.Status429TooManyRequests);
     }
 }

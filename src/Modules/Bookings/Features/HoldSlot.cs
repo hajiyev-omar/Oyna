@@ -265,6 +265,14 @@ internal static class HoldSlot
                 })
                 .WithTags("Bookings")
                 .RequireAuthorization(Policies.Player)
-                .RequireRateLimiting(RateLimitPolicies.SlotHolds);
+                .RequireRateLimiting(RateLimitPolicies.SlotHolds)
+                .Produces<Response>(StatusCodes.Status201Created)
+                .Produces<Response>()
+                .ProducesProblem(StatusCodes.Status400BadRequest)
+                .Produces(StatusCodes.Status401Unauthorized)
+                .Produces(StatusCodes.Status403Forbidden)
+                .ProducesProblem(StatusCodes.Status404NotFound)
+                .ProducesProblem(StatusCodes.Status409Conflict)
+                .Produces(StatusCodes.Status429TooManyRequests);
     }
 }

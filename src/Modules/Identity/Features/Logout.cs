@@ -67,6 +67,8 @@ internal static class Logout
                     return result.Match(() => Results.NoContent(), CustomResults.Problem);
                 })
                 .WithTags("Auth")
-                .AllowAnonymous();
+                .AllowAnonymous()
+                .Produces(StatusCodes.Status204NoContent)
+                .ProducesProblem(StatusCodes.Status400BadRequest);
     }
 }

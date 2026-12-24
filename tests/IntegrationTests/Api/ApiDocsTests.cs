@@ -32,6 +32,60 @@ public sealed class ApiDocsTests(PostgresFixture postgres)
         paths.GetProperty("/api/v1/bookings/holds").GetProperty("post").TryGetProperty("security", out _).ShouldBeTrue();
     }
 
+    /// <summary>
+    /// Feature files nest DTOs with the same names (VerifyCode.Request, HoldSlot.Request). By bare name they collapse
+    /// into one schema and Swagger shows the wrong body: check every body and success response by its fields.
+    /// </summary>
+    [Theory]
+    [InlineData("/api/v1/auth/otp", "requestBody", "phone")]
+    [InlineData("/api/v1/auth/otp/verify", "requestBody", "phone,code,client")]
+    [InlineData("/api/v1/auth/refresh", "requestBody", "refreshToken")]
+    [InlineData("/api/v1/bookings/holds", "requestBody", "requestId,fieldId,startsAt,endsAt")]
+    [InlineData("/api/v1/auth/otp", "202", "expiresInSeconds,resendInSeconds")]
+    [InlineData("/api/v1/auth/otp/verify", "200", "accessToken,accessTokenExpiresAt,refreshToken,refreshTokenExpiresAt,serverTime,user,isNewUser")]
+    [InlineData("/api/v1/auth/refresh", "200", "accessToken,accessTokenExpiresAt,refreshToken,refreshTokenExpiresAt,serverTime,user,isNewUser")]
+    [InlineData("/api/v1/bookings/holds", "201", "bookingId,status,fieldId,startsAt,endsAt,priceMinor,holdExpiresAt")]
+    public async Task Each_body_and_response_should_have_its_own_fields(string path, string part, string fields)
+    {
+        await using var factory = new DevelopmentFactory(postgres);
+        using var document = JsonDocument.Parse(await factory.CreateClient().GetStringAsync("/openapi/v1.json"));
+        var root = document.RootElement;
+        var operation = root.GetProperty("paths").GetProperty(path).GetProperty("post");
+
+        var content = part == "requestBody"
+            ? operation.GetProperty("requestBody").GetProperty("content")
+            : operation.GetProperty("responses").GetProperty(part).GetProperty("content");
+        var schema = Resolve(root, content.GetProperty("application/json").GetProperty("schema"));
+
+        var actual = schema.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToList();
+        foreach (var field in fields.Split(','))
+        {
+            actual.ShouldContain(field, $"{path} {part}");
+        }
+
+        if (part == "requestBody")
+        {
+            actual.Count.ShouldBe(fields.Split(',').Length, $"{path} {part}: {string.Join(", ", actual)}");
+        }
+    }
+
+    /// <summary>Follows $ref, and the non-null branch of an optional body (oneOf null | ref).</summary>
+    private static JsonElement Resolve(JsonElement root, JsonElement schema)
+    {
+        if (schema.TryGetProperty("oneOf", out var options))
+        {
+            schema = options.EnumerateArray().First(o => o.TryGetProperty("$ref", out _));
+        }
+
+        if (!schema.TryGetProperty("$ref", out var reference))
+        {
+            return schema;
+        }
+
+        var name = reference.GetString()!.Split('/').Last();
+        return root.GetProperty("components").GetProperty("schemas").GetProperty(name);
+    }
+
     [Theory]
     [InlineData("/swagger/index.html")]
     [InlineData("/openapi/v1.json")]

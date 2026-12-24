@@ -50,6 +50,9 @@ internal static class GetMe
                     return result.Match(Results.Ok, CustomResults.Problem);
                 })
                 .WithTags("Auth")
-                .RequireAuthorization();
+                .RequireAuthorization()
+                .Produces<UserDto>()
+                .Produces(StatusCodes.Status401Unauthorized)
+                .ProducesProblem(StatusCodes.Status403Forbidden);
     }
 }
