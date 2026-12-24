@@ -12,11 +12,14 @@ info:
     append-only log in the same transaction. An action that changes nothing (a role the user already has, a warning
     that is not there, the same phone) also answers 204 and is not logged.
 
-    **Phones** are always masked, `+994 55 ••• •• 07`. Search works on the full number or its last digits.
+    **Phones** are always masked, `+994 55 ••• •• 07`. Search works on the full number or its last digits,
+    and on the name.
+
+    **Player data** (`player`) comes from the profile. It is null while the user has no profile: show "—". `rating` is
+    null and `isNew` true until 10 rated matches: show "Yeni". The photo: `GET /admin/players/{id}/photo` in `players.yaml`.
 
     **Not available yet.** These parts of the screens have no data, and the API does not send placeholders. Hide them
     or show "—":
-    - name and search by name, rating (module Players);
     - matches, no-shows, complaints and the event history of A-08 (modules Matches and Access);
     - "captain" and "manager" next to the role (modules Matches and Fields);
     - "remove from the match / keep in the match" when blocking (module Matches);
@@ -40,7 +43,9 @@ paths:
       parameters:
         - name: search
           in: query
-          description: 'Full phone (`+994501234567`, `0501234567`) or its last 2 to 9 digits. Spaces are ignored.'
+          description: |
+            Digits: full phone (`+994501234567`, `0501234567`) or its last 2 to 9 digits. Spaces are ignored.
+            Letters: part of the name, at least 2 characters; `ə` and `e`, `ı` and `i`, `ş` and `s` are the same letter.
           schema: { type: string }
         - name: role
           in: query
@@ -60,7 +65,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UserPage' }
-        '400': { $ref: '#/components/responses/ValidationError' }
+        '400':
+          description: '`Validation.{Property}`, or `Identity.SearchTooBroad` — over 1000 names match; ask for more letters.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/admin/users/{id}:
@@ -335,7 +344,7 @@ components:
         reason: { $ref: '#/components/schemas/Reason' }
     UserListItem:
       type: object
-      required: [id, number, phone, roles, status, blockedUntil, createdAt]
+      required: [id, number, phone, roles, status, blockedUntil, createdAt, player]
       properties:
         id: { type: string, format: uuid }
         number: { type: integer, description: 'Short id for people, "ID 104882" on the screens. Use `id` in URLs.' }
@@ -346,6 +355,20 @@ components:
         status: { $ref: '#/components/schemas/UserStatus' }
         blockedUntil: { type: [string, 'null'], format: date-time, description: 'With `Blocked`: null means permanent.' }
         createdAt: { type: string, format: date-time }
+        player: { $ref: '#/components/schemas/Player' }
+    Player:
+      description: Null while the user has no profile.
+      oneOf:
+        - type: object
+          required: [name, position, district, rating, isNew, hasPhoto]
+          properties:
+            name: { type: string }
+            position: { type: string, enum: [Goalkeeper, Defender, Midfielder, Forward] }
+            district: { type: string }
+            rating: { type: [integer, 'null'], description: Null for a new player. }
+            isNew: { type: boolean }
+            hasPhoto: { type: boolean }
+        - type: 'null'
     UserPage:
       type: object
       required: [items, page, pageSize, total]
@@ -358,7 +381,7 @@ components:
         total: { type: integer, description: Users that match the filters. }
     UserCard:
       type: object
-      required: [id, number, phone, roles, status, createdAt, block, warning, loginLockedUntil, phoneHistory, serverTime]
+      required: [id, number, phone, roles, status, createdAt, block, warning, loginLockedUntil, phoneHistory, serverTime, player]
       properties:
         id: { type: string, format: uuid }
         number: { type: integer }
@@ -386,6 +409,7 @@ components:
           description: Newest first; the first item is the current number.
           items: { $ref: '#/components/schemas/PhoneRecord' }
         serverTime: { type: string, format: date-time, description: Count down from it. }
+        player: { $ref: '#/components/schemas/Player' }
     Block:
       type: object
       required: [reason, since, until]
@@ -449,5 +473,5 @@ components:
           type: string
           description: |
             Identity.AccountNotFound, Identity.CannotBlockSelf, Identity.LastAdmin, Identity.PlayerRoleRequired,
-            Identity.PhoneTaken, Identity.NotAdmin, Validation.{Property}.
+            Identity.PhoneTaken, Identity.NotAdmin, Identity.SearchTooBroad, Validation.{Property}.
         detail: { type: string, description: 'English text for logs. Do not show it; localise by code.' }

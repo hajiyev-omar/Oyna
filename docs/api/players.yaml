@@ -1,0 +1,484 @@
+openapi: 3.1.0
+info:
+  title: Oyna — players
+  version: 1.0.0
+  description: |
+    Player profiles, the rating list and friends (M-05, M-09, M-10, M-35, M-36).
+
+    **First sign-in.** `GET /players/me` answers 404 `Players.ProfileNotFound` while there is no profile: open M-05.
+    Create the profile, then send the photo. The profile works without a photo; the ticket will need one.
+
+    **Experience** is sent once, when the profile is created, and only sets the starting rating. No response returns it,
+    and it cannot be changed.
+
+    **New players.** Until 10 rated matches `rating` is null and `isNew` is true: show "Yeni". This is the same for
+    everyone, the player and admins included. New players are not in the rating list.
+
+    **Photo** is the one staff compare at the entry. Only the player and admins can open it for now; other players see
+    the first letter of the name.
+
+    **Lists** return `nextCursor`. Send it back as `cursor` for the next page; null means the end.
+
+    **Not available yet**, the API does not send placeholders. Hide it or show "—":
+    - matches, no-shows, last matches, "my games", and the rating change after a match (modules Matches and Access);
+    - the photo check and the closed retake before a match (modules Matches and Access);
+    - reviews and the message button of M-09; the tab "Komandalar" and the filter "Korporativ" of M-35 (modules Teams,
+      Companies); "Şirkətim" and "Çempionatlar" of M-36;
+    - a push about a friend request (module Notifications); taking back a request you sent;
+    - changing the phone yourself (M-36c, M-36d). The phone of M-36 is in `GET /auth/me`.
+
+    **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
+servers:
+  - url: http://localhost:5010
+    description: Local development
+tags:
+  - name: players
+    description: Profiles and the rating list.
+  - name: friends
+    description: Friends and requests. The caller needs a profile, otherwise 404 `Players.ProfileNotFound`.
+  - name: admin-players
+    description: Role `Admin`. Names and ratings are in `admin-users.yaml`.
+security:
+  - bearer: []
+paths:
+  /api/v1/players/me:
+    get:
+      tags: [players]
+      operationId: getMyProfile
+      summary: My profile (M-36)
+      responses:
+        '200': { $ref: '#/components/responses/MyProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ProfileNotFound' }
+    post:
+      tags: [players]
+      operationId: createMyProfile
+      summary: Create the profile (M-05)
+      description: Safe to repeat. With the same name, position and district the answer is 200 and nothing changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ProfileForm'
+                - type: object
+                  required: [experience]
+                  properties:
+                    experience: { $ref: '#/components/schemas/Experience' }
+            example: { name: Ömər, position: Forward, district: Yasamal, experience: Regular }
+      responses:
+        '200': { $ref: '#/components/responses/MyProfile' }
+        '201': { $ref: '#/components/responses/MyProfile' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: '`Players.ProfileExists` — there is a profile with other data. Read it and use PUT.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+    put:
+      tags: [players]
+      operationId: updateMyProfile
+      summary: Change name, position and district
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfileForm' }
+      responses:
+        '200': { $ref: '#/components/responses/MyProfile' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ProfileNotFound' }
+  /api/v1/players/me/photo:
+    put:
+      tags: [players]
+      operationId: uploadMyPhoto
+      summary: Add or replace the photo
+      description: JPEG or PNG up to 10 MB. The type is read from the content, not from the name. Take it with the camera in the app.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200': { $ref: '#/components/responses/MyProfile' }
+        '400':
+          description: '`Players.PhotoTooLarge`, `Players.PhotoTypeNotAllowed`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ProfileNotFound' }
+        '413': { description: The request is over 20 MB (no body). }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    get:
+      tags: [players]
+      operationId: getMyPhoto
+      summary: My photo
+      responses:
+        '200': { $ref: '#/components/responses/Photo' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/PhotoNotFound' }
+  /api/v1/admin/players/{id}/photo:
+    parameters:
+      - $ref: '#/components/parameters/PlayerId'
+    get:
+      tags: [admin-players]
+      operationId: getPlayerPhoto
+      summary: The photo of a player, for admins
+      responses:
+        '200': { $ref: '#/components/responses/Photo' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: The caller is not an admin (no body). }
+        '404': { $ref: '#/components/responses/PhotoNotFound' }
+  /api/v1/players:
+    get:
+      tags: [players]
+      operationId: searchPlayers
+      summary: Find players by name
+      description: |
+        The first 20 by name, without the caller. `ə` and `e`, `ı` and `i`, `ş` and `s` and so on are the same letter.
+      parameters:
+        - name: search
+          in: query
+          required: true
+          schema: { type: string, minLength: 2, maxLength: 40 }
+      responses:
+        '200':
+          description: Players, by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 20
+                items: { $ref: '#/components/schemas/PlayerCard' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/players/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PlayerId'
+    get:
+      tags: [players]
+      operationId: getPlayer
+      summary: The card of a player (M-09)
+      responses:
+        '200':
+          description: The player. Never contains the phone.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlayerCard' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/PlayerNotFound' }
+  /api/v1/players/rating:
+    get:
+      tags: [players]
+      operationId: getRatingList
+      summary: Rating list (M-35)
+      description: Highest rating first. Every player has their own place, also with equal ratings.
+      parameters:
+        - name: district
+          in: query
+          description: Without it, all of Baku. Places are counted inside the filter.
+          schema: { $ref: '#/components/schemas/District' }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page and the row of the caller.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RatingPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/friends:
+    get:
+      tags: [friends]
+      operationId: listFriends
+      summary: My friends, by name (M-10)
+      parameters:
+        - name: search
+          in: query
+          description: Part of the name, spelled as in `GET /players`.
+          schema: { type: string, minLength: 2, maxLength: 40 }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200': { $ref: '#/components/responses/FriendPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ProfileNotFound' }
+  /api/v1/friends/requests:
+    get:
+      tags: [friends]
+      operationId: listFriendRequests
+      summary: Requests sent to me, newest first
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200': { $ref: '#/components/responses/FriendPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ProfileNotFound' }
+  /api/v1/friends/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PlayerId'
+    delete:
+      tags: [friends]
+      operationId: removeFriend
+      summary: Remove a friend
+      description: For both sides. Nothing to remove is also 204. An open request stays.
+      responses:
+        '204': { description: Not friends any more. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ProfileNotFound' }
+  /api/v1/friends/{id}/request:
+    parameters:
+      - $ref: '#/components/parameters/PlayerId'
+    post:
+      tags: [friends]
+      operationId: sendFriendRequest
+      summary: Ask a player to be friends
+      description: |
+        Safe to repeat. If this player has already asked you, you become friends at once. The answer is the state now.
+      responses:
+        '200':
+          description: '`RequestSent` or `Friends`.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [friendship]
+                properties:
+                  friendship: { $ref: '#/components/schemas/Friendship' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`Players.PlayerNotFound`, or `Players.ProfileNotFound` for the caller.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409':
+          description: '`Players.CannotBefriendSelf`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/friends/{id}/accept:
+    parameters:
+      - $ref: '#/components/parameters/PlayerId'
+    post:
+      tags: [friends]
+      operationId: acceptFriendRequest
+      summary: Accept the request of this player
+      responses:
+        '204': { description: 'Friends, also if you already were.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`Players.RequestNotFound` — no request from this player; or `Players.ProfileNotFound`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/friends/{id}/decline:
+    parameters:
+      - $ref: '#/components/parameters/PlayerId'
+    post:
+      tags: [friends]
+      operationId: declineFriendRequest
+      summary: Decline the request of this player
+      description: The request is deleted and its sender is not told. They can ask again.
+      responses:
+        '204': { description: No request from this player any more. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ProfileNotFound' }
+        '409':
+          description: '`Players.AlreadyFriends` — accepted before, e.g. on another device. Use DELETE.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from `auth.yaml`.
+  parameters:
+    PlayerId:
+      name: id
+      in: path
+      required: true
+      description: The player's id, the same as the user id.
+      schema: { type: string, format: uuid }
+    Cursor:
+      name: cursor
+      in: query
+      description: '`nextCursor` of the page before, unchanged. Keep the same filters.'
+      schema: { type: string }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+  responses:
+    MyProfile:
+      description: My profile.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/MyProfile' }
+    FriendPage:
+      description: One page.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/FriendPage' }
+    Photo:
+      description: The picture.
+      content:
+        image/jpeg: { schema: { type: string, format: binary } }
+        image/png: { schema: { type: string, format: binary } }
+    ValidationError:
+      description: '`Validation.{Property}` — e.g. `Validation.Name`, `Validation.District`, `Validation.Search`, `Validation.Cursor`, `Validation.PageSize`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: No, expired or ended access token (no body). Refresh once and retry.
+    ProfileNotFound:
+      description: '`Players.ProfileNotFound` — the caller has no profile yet.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PlayerNotFound:
+      description: '`Players.PlayerNotFound`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PhotoNotFound:
+      description: '`Players.PhotoNotFound` — no photo, or no such player.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooManyRequests:
+      description: Too many requests in a minute. Wait and retry.
+  schemas:
+    Name:
+      type: string
+      minLength: 2
+      maxLength: 40
+      description: Letters, spaces, `-`, `'` and `.`, starting with a letter. Extra spaces are removed.
+      examples: [Rəşad M.]
+    Position:
+      type: string
+      enum: [Goalkeeper, Defender, Midfielder, Forward]
+    District:
+      type: string
+      enum: [Binəqədi, Nərimanov, Nəsimi, Nizami, Pirallahı, Qaradağ, Sabunçu, Səbail, Suraxanı, Xətai, Xəzər, Yasamal]
+      description: Spelled as in the `district` of complexes. Translate it in the client.
+    Experience:
+      type: string
+      enum: [Rare, Regular, Club]
+      description: '"Arabir oynayıram", "Hər həftə oynayıram", "Komandada oynayıram".'
+    Friendship:
+      type: string
+      enum: [None, RequestSent, RequestReceived, Friends, Self]
+      description: Between the caller and this player. `Self` is the caller's own card.
+    Rating:
+      type: [integer, 'null']
+      description: Null for a new player.
+    ProfileForm:
+      type: object
+      required: [name, position, district]
+      properties:
+        name: { $ref: '#/components/schemas/Name' }
+        position: { $ref: '#/components/schemas/Position' }
+        district: { $ref: '#/components/schemas/District' }
+    MyProfile:
+      type: object
+      required: [id, name, position, district, rating, isNew, photoUpdatedAt, friendCount, requestCount, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { $ref: '#/components/schemas/Name' }
+        position: { $ref: '#/components/schemas/Position' }
+        district: { $ref: '#/components/schemas/District' }
+        rating: { $ref: '#/components/schemas/Rating' }
+        isNew: { type: boolean }
+        photoUpdatedAt: { type: [string, 'null'], format: date-time, description: Null — no photo yet. Load the photo again when it changes. }
+        friendCount: { type: integer }
+        requestCount: { type: integer, description: Requests waiting for my answer. }
+        createdAt: { type: string, format: date-time }
+    PlayerCard:
+      type: object
+      required: [id, name, position, district, rating, isNew, playsSince, friendship]
+      properties:
+        id: { type: string, format: uuid }
+        name: { $ref: '#/components/schemas/Name' }
+        position: { $ref: '#/components/schemas/Position' }
+        district: { $ref: '#/components/schemas/District' }
+        rating: { $ref: '#/components/schemas/Rating' }
+        isNew: { type: boolean }
+        playsSince: { type: integer, description: 'The year the profile was created: "Oynayır: 2024-dən".' }
+        friendship: { $ref: '#/components/schemas/Friendship' }
+    RatingPage:
+      type: object
+      required: [items, nextCursor, me]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [place, id, name, position, district, rating]
+            properties:
+              place: { type: integer }
+              id: { type: string, format: uuid }
+              name: { $ref: '#/components/schemas/Name' }
+              position: { $ref: '#/components/schemas/Position' }
+              district: { $ref: '#/components/schemas/District' }
+              rating: { type: integer }
+        nextCursor: { type: [string, 'null'] }
+        me:
+          description: On every page. Null when the caller has no profile.
+          oneOf:
+            - type: object
+              required: [place, name, rating, isNew, monthChange]
+              properties:
+                place: { type: [integer, 'null'], description: Null for a new player and when the filter is another district. }
+                name: { $ref: '#/components/schemas/Name' }
+                rating: { $ref: '#/components/schemas/Rating' }
+                isNew: { type: boolean }
+                monthChange: { type: [integer, 'null'], description: 'Points in this calendar month, Baku time: "Bu ay +46 xal". Null for a new player.' }
+            - type: 'null'
+    FriendPage:
+      type: object
+      required: [items, nextCursor, total]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, name, position, district, rating, isNew]
+            properties:
+              id: { type: string, format: uuid }
+              name: { $ref: '#/components/schemas/Name' }
+              position: { $ref: '#/components/schemas/Position' }
+              district: { $ref: '#/components/schemas/District' }
+              rating: { $ref: '#/components/schemas/Rating' }
+              isNew: { type: boolean }
+        nextCursor: { type: [string, 'null'] }
+        total: { type: integer, description: All that match, not only this page. }
+    Problem:
+      type: object
+      required: [status, title, code]
+      properties:
+        status: { type: integer }
+        title: { type: string, description: Same as code. }
+        code:
+          type: string
+          description: |
+            Players.ProfileNotFound, Players.ProfileExists, Players.PlayerNotFound, Players.PhotoTooLarge,
+            Players.PhotoTypeNotAllowed, Players.PhotoNotFound, Players.CannotBefriendSelf, Players.RequestNotFound,
+            Players.AlreadyFriends, Validation.{Property}.
+        detail: { type: string, description: 'English text for logs. Do not show it; localise by code.' }
