@@ -592,7 +592,7 @@ components:
               complexName: { type: string }
               district: { type: string }
               fieldCount: { type: integer }
-              documentCount: { type: integer, description: Always 3; all three are required. }
+              documentCount: { type: integer, description: 'With `Submitted` and `Approved` always 3. Fewer when a rejected application is being corrected.' }
               submittedAt: { type: string, format: date-time }
               decidedAt: { type: [string, 'null'], format: date-time }
         page: { type: integer }

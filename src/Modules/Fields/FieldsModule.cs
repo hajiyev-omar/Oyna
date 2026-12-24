@@ -1,0 +1,63 @@
+using Common.Endpoints;
+using Common.Messaging;
+using Fields.Contracts;
+using Fields.Data;
+using Fields.Facade;
+using FluentValidation;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Fields;
+
+/// <summary>Complexes, fields, hours and prices, and the applications they come from. Needs <c>AddFileStorage</c>.</summary>
+public static class FieldsModule
+{
+    internal const string Schema = "fields";
+
+    public static IServiceCollection AddFields(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("Database")
+                               ?? throw new InvalidOperationException("ConnectionStrings:Database is not configured.");
+
+        services.AddDbContext<FieldsDbContext>(options => ConfigureDbContext(options, connectionString));
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<IFieldsQueries, FieldsQueries>();
+
+        services.AddModuleHandlers(typeof(FieldsModule).Assembly);
+        services.AddValidatorsFromAssembly(typeof(FieldsModule).Assembly, includeInternalTypes: true);
+
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapFields(this IEndpointRouteBuilder app) =>
+        app.MapModuleEndpoints(typeof(FieldsModule).Assembly);
+
+    /// <summary>Applies pending migrations of this module. Called only from the separate --migrate step.</summary>
+    public static async Task MigrateFieldsAsync(this IServiceProvider services, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FieldsDbContext>();
+        await db.Database.MigrateAsync(cancellationToken);
+    }
+
+    /// <summary>Part of the --seed step, Development only (checked in Api).</summary>
+    public static async Task SeedFieldsAsync(this IServiceProvider services, Guid ownerId, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        await DevelopmentSeed.RunAsync(
+            scope.ServiceProvider.GetRequiredService<FieldsDbContext>(),
+            ownerId,
+            scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
+            cancellationToken);
+    }
+
+    internal static void ConfigureDbContext(DbContextOptionsBuilder options, string connectionString) =>
+        options
+            .UseNpgsql(connectionString, pg => pg
+                .MigrationsHistoryTable("__EFMigrationsHistory", Schema)
+                .UseNetTopologySuite())
+            .UseSnakeCaseNamingConvention();
+}

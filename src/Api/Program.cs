@@ -1,14 +1,13 @@
 using Api.Database;
 using Api.Docs;
 using Api.Messaging;
-using Api.Placeholders;
 using Api.Security;
 using Bookings;
+using Common.Files;
 using Common.Identity;
 using Common.Messaging;
-using Fields.Contracts;
+using Fields;
 using Identity;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,8 +16,9 @@ builder.Services.AddApiSecurity(builder.Configuration);
 builder.Services.AddUserContext();
 builder.Services.AddDatabaseBootstrap(builder.Configuration);
 builder.Services.AddIdentity(builder.Configuration);
+builder.Services.AddFileStorage(builder.Configuration);
+builder.Services.AddFields(builder.Configuration);
 builder.Services.AddBookings(builder.Configuration);
-builder.Services.TryAddSingleton<IFieldsQueries, FieldsQueriesPlaceholder>();   // until the Fields module exists
 builder.Services.AddHandlerDecorators();   // once, after every module: see HandlerRegistration
 builder.Host.UseOynaMessaging(builder.Configuration);
 if (builder.Environment.IsDevelopment())
@@ -32,6 +32,18 @@ var app = builder.Build();
 if (args.Contains("--migrate"))
 {
     await app.Services.MigrateAllAsync(CancellationToken.None);
+    return;
+}
+
+// Test data for local work, on request: `dotnet run --project src/Api -- --seed`. Adds only what is missing.
+if (args.Contains("--seed"))
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        throw new InvalidOperationException("--seed works only in Development.");
+    }
+
+    await app.Services.SeedAllAsync(CancellationToken.None);
     return;
 }
 
@@ -52,6 +64,7 @@ app.MapGet("/health/live", () => Results.Ok());
 
 var api = app.MapGroup("/api/v1");
 api.MapIdentity();
+api.MapFields();
 api.MapBookings();
 
 app.Run();

@@ -8,12 +8,14 @@
     <Project Path="src/Modules/Bookings.Contracts/Bookings.Contracts.csproj" />
     <Project Path="src/Modules/Bookings/Bookings.csproj" />
     <Project Path="src/Modules/Fields.Contracts/Fields.Contracts.csproj" />
+    <Project Path="src/Modules/Fields/Fields.csproj" />
     <Project Path="src/Modules/Identity.Contracts/Identity.Contracts.csproj" />
     <Project Path="src/Modules/Identity/Identity.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ArchitectureTests/ArchitectureTests.csproj" />
     <Project Path="tests/Bookings.UnitTests/Bookings.UnitTests.csproj" />
+    <Project Path="tests/Fields.UnitTests/Fields.UnitTests.csproj" />
     <Project Path="tests/IntegrationTests/IntegrationTests.csproj" />
   </Folder>
 </Solution>

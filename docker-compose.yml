@@ -17,5 +17,24 @@ services:
       timeout: 3s
       retries: 10
 
+  # S3 storage for documents and photos. Only the API talks to it.
+  files:
+    image: chrislusf/seaweedfs:4.59
+    container_name: oyna-files
+    environment:
+      AWS_ACCESS_KEY_ID: oyna_dev            # local development only
+      AWS_SECRET_ACCESS_KEY: oyna_dev_secret # local development only
+      S3_BUCKET: oyna-files
+    ports:
+      - "127.0.0.1:8333:8333"
+    volumes:
+      - oyna-files:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   oyna-pgdata:
+  oyna-files:

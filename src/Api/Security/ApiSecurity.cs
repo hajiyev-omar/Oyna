@@ -68,6 +68,11 @@ internal static class ApiSecurity
                 context.User.FindFirst("sub")?.Value ?? IpOf(context),
                 _ => PerMinute(holdsPerMinute)));
 
+            var uploadsPerMinute = configuration.GetValue("RateLimiting:UploadsPerMinute", 30);
+            options.AddPolicy(RateLimitPolicies.Uploads, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirst("sub")?.Value ?? IpOf(context),
+                _ => PerMinute(uploadsPerMinute)));
+
             // Before sign-in there is no user: per IP. Generous, because of shared networks; the exact limits
             // are per number, in Identity.
             var codesPerMinute = configuration.GetValue("RateLimiting:AuthCodesPerIpPerMinute", 20);

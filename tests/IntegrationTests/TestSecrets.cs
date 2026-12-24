@@ -17,6 +17,11 @@ internal static class TestSecrets
         ["Identity:CodePepper"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)),
         ["Identity:AdminPhones:0"] = AdminPhone,
         ["Cors:WebOrigins:0"] = WebOrigin,
+        // Nothing listens there: tests that store files take the settings of FilesFixture.
+        ["Files:Endpoint"] = "http://127.0.0.1:1",
+        ["Files:Bucket"] = "oyna-test",
+        ["Files:AccessKey"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(8)),
+        ["Files:SecretKey"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)),
     };
 
     private static int _next;

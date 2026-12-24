@@ -1,5 +1,6 @@
 using Common.Endpoints;
 using Common.Messaging;
+using Common.Validation;
 using FluentValidation;
 using Identity.Domain;
 using Microsoft.AspNetCore.Builder;
@@ -46,7 +47,7 @@ internal static class ClearWarning
                     ICommandHandler<Command> handler,
                     CancellationToken cancellationToken) =>
                 {
-                    var command = new Command(id, AdminRules.Clean(request.Reason));
+                    var command = new Command(id, ReasonRules.Clean(request.Reason));
                     var result = await handler.Handle(command, cancellationToken);
                     return result.Match(() => Results.NoContent(), CustomResults.Problem);
                 })

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Common.Endpoints;
 using Common.Identity;
 using Common.Messaging;
+using Common.Validation;
 using FluentValidation;
 using Identity.Data;
 using Identity.Domain;
@@ -66,7 +67,7 @@ internal static class RevokeRole
                     ICommandHandler<Command> handler,
                     CancellationToken cancellationToken) =>
                 {
-                    var command = new Command(id, role, AdminRules.Clean(request.Reason));
+                    var command = new Command(id, role, ReasonRules.Clean(request.Reason));
                     var result = await handler.Handle(command, cancellationToken);
                     return result.Match(() => Results.NoContent(), CustomResults.Problem);
                 })

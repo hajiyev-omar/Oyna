@@ -14,7 +14,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace IntegrationTests.Bookings;
 
 /// <summary>
-/// The real Api over the real database. Replaced: <see cref="IFieldsQueries"/> (the Fields module does not exist yet),
+/// The real Api over the real database. Replaced: <see cref="IFieldsQueries"/> unless <paramref name="realFields"/> is set,
 /// the SMS sender (codes are captured) and, unless <paramref name="realAuth"/> is set, authentication (a header-driven
 /// test scheme). With <paramref name="clock"/> the whole host runs on a fake clock.
 /// </summary>
@@ -22,7 +22,8 @@ internal sealed class ApiFactory(
     PostgresFixture postgres,
     Dictionary<string, string?>? settings = null,
     bool realAuth = false,
-    FakeTimeProvider? clock = null) : WebApplicationFactory<Program>
+    FakeTimeProvider? clock = null,
+    bool realFields = false) : WebApplicationFactory<Program>
 {
     public FakeFieldsQueries Fields { get; } = new();
 
@@ -48,7 +49,11 @@ internal sealed class ApiFactory(
 
         builder.ConfigureServices(services =>
         {
-            services.AddSingleton<IFieldsQueries>(Fields);
+            if (!realFields)
+            {
+                services.AddSingleton<IFieldsQueries>(Fields);
+            }
+
             services.AddSingleton<ISmsSender>(Sms);
             if (clock is not null)
             {

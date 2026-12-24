@@ -1,7 +1,9 @@
 using Common.Endpoints;
 using Common.Identity;
 using Common.Messaging;
+using Fields.Contracts;
 using FluentValidation;
+using Identity.Consumers;
 using Identity.Contracts;
 using Identity.Data;
 using Identity.Domain;
@@ -48,6 +50,7 @@ public static class IdentityModule
         services.AddSingleton<Secrets>();
         services.AddScoped<SessionIssuer>();
         services.AddScoped<AdminActions>();
+        services.AddScoped<OwnerRole>();
         services.AddScoped<IIdentityQueries, IdentityQueries>();
         services.TryAddSingleton<ISmsSender, LoggingSmsSender>();
 
@@ -59,6 +62,24 @@ public static class IdentityModule
 
     public static IEndpointRouteBuilder MapIdentity(this IEndpointRouteBuilder app) =>
         app.MapModuleEndpoints(typeof(IdentityModule).Assembly);
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleFieldApplicationApprovedAsync(
+        IServiceScopeFactory scopes, FieldApplicationApprovedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<OwnerRole>().GrantAsync(message, cancellationToken);
+    }
+
+    /// <summary>Part of the --seed step, Development only (checked in Api). Returns the id of the test owner.</summary>
+    public static async Task<Guid> SeedIdentityAsync(this IServiceProvider services, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        return await DevelopmentSeed.OwnerAsync(
+            scope.ServiceProvider.GetRequiredService<IdentityDbContext>(),
+            scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
+            cancellationToken);
+    }
 
     /// <summary>Applies pending migrations of this module. Called only from the separate --migrate step.</summary>
     public static async Task MigrateIdentityAsync(this IServiceProvider services, CancellationToken cancellationToken)

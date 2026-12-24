@@ -13,7 +13,7 @@ using Wolverine;
 
 namespace IntegrationTests.Bookings;
 
-/// <summary>Stands in for the Fields module, which does not exist yet. Counts calls to prove when it is (not) asked.</summary>
+/// <summary>Stands in for the Fields module. Counts calls to prove when it is (not) asked.</summary>
 internal sealed class FakeFieldsQueries : IFieldsQueries
 {
     private int _calls;

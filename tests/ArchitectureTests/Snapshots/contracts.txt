@@ -1,2 +1,4 @@
 Bookings.Contracts.BookingExpiredV1(Guid EventId, DateTimeOffset OccurredAt, Int64 Version, Guid BookingId)
 Bookings.Contracts.SlotHeldV1(Guid EventId, DateTimeOffset OccurredAt, Int64 Version, Guid BookingId, Guid FieldId, Guid OwnerId, Guid HeldBy, DateTimeOffset PeriodStart, DateTimeOffset PeriodEnd, Int64 PriceMinor, Int32 CommissionBps, DateTimeOffset HoldExpiresAt, DateTimeOffset CollectionDeadline, DateTimeOffset FreeCancelUntil)
+Fields.Contracts.FieldApplicationApprovedV1(Guid EventId, DateTimeOffset OccurredAt, Int32 Version, Guid ApplicationId, Int64 Number, Guid ApplicantId, Guid ComplexId, Guid ApprovedBy)
+Fields.Contracts.FieldSlotQuote(SlotQuoteStatus Status, Guid OwnerId, Int64 PriceMinor)

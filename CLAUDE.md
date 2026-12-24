@@ -6,7 +6,8 @@ Match these conventions so generated code looks hand-written. Keep explanations 
 
 **The core flow (slot → match → entry) is specified in `docs/core-booking.md`:** state machines, sequence
 diagrams, integration events and DDL. Read it before touching Bookings, Matches or Access.
-If code and that document disagree, stop and ask. The API contracts are `docs/api/auth.yaml` and `docs/api/admin-users.yaml`.
+If code and that document disagree, stop and ask. The API contracts are
+`docs/api/auth.yaml`, `docs/api/admin-users.yaml` and `docs/api/fields.yaml`.
 
 **No online payment.** The price is information only and is paid at the field. There is no Payments module,
 no ledger, no refunds and no group payment.
@@ -22,7 +23,8 @@ src/
                                OpenTelemetry, --migrate entry point, bootstrap migration for extensions
   SharedKernel/                Result, Error, ErrorType, Entity, IDomainEvent. No dependencies.
   Common/                      ICommand/IQuery + handlers, Validation/Logging decorators, IEndpoint,
-                               CustomResults, IUserContext, DbUpdateException helpers, idempotent-request store
+                               CustomResults, IUserContext, DbUpdateException helpers, idempotent-request store,
+                               IFileStorage (S3)
   Modules/
     {Module}/                  One assembly. Domain/, Features/, Data/, Consumers/, Facade/, {Module}Module.cs
     {Module}.Contracts/        Versioned integration events (records) and read-only facade interfaces + DTOs.
@@ -33,7 +35,7 @@ tests/
   {Module}.UnitTests/          Pure domain logic, validators.
 docs/
   core-booking.md              Core flow specification (source of truth for Bookings, Matches, Access).
-  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml).
+  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml).
 frontend/                      Clients. Has its own CLAUDE.md; backend rules do not apply there.
 ```
 
@@ -151,6 +153,14 @@ Handlers on user-owned data filter by `IUserContext.UserId` (or the owner's fiel
 The player profile (Players) is created after the first sign-in. Deleting an account anonymises the
 profile; history stays by id.
 
+## Files
+
+`IFileStorage` (`Common/Files`) over S3: SeaweedFS in docker-compose and in tests. The bucket is private; bytes leave
+only through an endpoint that checks the caller's rights. The type is read from the content, never from the name.
+Order: put the object, save the row under the lock, delete the object if the row was not saved. A replaced or removed
+file is deleted from the storage **after** the commit. Keys: `Files:AccessKey`, `Files:SecretKey` (rule 12); the values
+in `appsettings.Development.json` are refused outside Development.
+
 ## QR tickets and entry
 
 Ticket payload is signed (HMAC with key rotation) and carries ticket id, match id and validity window.
@@ -192,6 +202,8 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
 - Each module has its own `__EFMigrationsHistory` table in its schema. Extensions (`btree_gist`, `postgis`)
   come from a bootstrap migration in Api. Apply with `dotnet run --project src/Api -- --migrate`
   (a separate step, never on app start in production).
+- Test data: `dotnet run --project src/Api -- --seed` (Development only, safe to repeat): 3 complexes, 6 fields,
+  owner `+994500000100`.
 - Local secrets: `dotnet user-secrets set ... --project src/Api` (see `docs/devlog.md` for the list).
 
 ## Skills

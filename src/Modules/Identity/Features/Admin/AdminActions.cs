@@ -33,7 +33,7 @@ internal sealed class AdminActions(IdentityDbContext db, IUserContext caller, Ti
         string? newPhone = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext('identity:admin'))", cancellationToken);
+        await AdminLock.TakeAsync(db, cancellationToken);
         var now = clock.GetUtcNow();
 
         if (!await ActiveAdmins(now).AnyAsync(u => u.Id == AdminId, cancellationToken))
@@ -103,18 +103,8 @@ internal sealed class AdminActions(IdentityDbContext db, IUserContext caller, Ti
 
 internal static class AdminRules
 {
-    public const int MinReason = 3;
-    public const int MaxReason = 500;
-
-    public static IRuleBuilderOptions<T, string> ValidReason<T>(this IRuleBuilder<T, string> rule) =>
-        rule.Must(r => r.Length is >= MinReason and <= MaxReason)
-            .WithMessage($"The reason must be {MinReason} to {MaxReason} characters.");
-
     public static IRuleBuilderOptions<T, string> ValidRole<T>(this IRuleBuilder<T, string> rule) =>
         rule.Must(r => Roles.All.Contains(r)).WithMessage($"The role is one of: {string.Join(", ", Roles.All)}.");
-
-    /// <summary>The form behind every admin reason: no spaces around, never null.</summary>
-    public static string Clean(string? reason) => reason?.Trim() ?? string.Empty;
 }
 
 internal static class AdminRoutes

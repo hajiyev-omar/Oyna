@@ -25,7 +25,7 @@ internal static class ListUserActions
     {
         public async Task<Result<PagedList<Item>>> Handle(Query query, CancellationToken cancellationToken)
         {
-            if (AdminPaging.Check(query.Page, query.PageSize) is { } invalid)
+            if (Paging.Check(query.Page, query.PageSize) is { } invalid)
             {
                 return invalid;
             }
@@ -65,7 +65,7 @@ internal static class ListUserActions
                     IQueryHandler<Query, PagedList<Item>> handler,
                     CancellationToken cancellationToken,
                     int page = 1,
-                    int pageSize = PagedList<Item>.DefaultPageSize) =>
+                    int pageSize = Paging.DefaultPageSize) =>
                 {
                     var result = await handler.Handle(new Query(id, page, pageSize), cancellationToken);
                     return result.Match(Results.Ok, CustomResults.Problem);

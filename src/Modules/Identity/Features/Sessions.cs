@@ -128,6 +128,13 @@ internal static class UserLock
             .ToListAsync(cancellationToken)).SingleOrDefault();
 }
 
+/// <summary>Changes of roles and blocks run one at a time.</summary>
+internal static class AdminLock
+{
+    public static Task TakeAsync(IdentityDbContext db, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext('identity:admin'))", cancellationToken);
+}
+
 internal static class UserRoles
 {
     public static Task<List<string>> OfAsync(IdentityDbContext db, Guid userId, CancellationToken cancellationToken) =>

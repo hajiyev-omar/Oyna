@@ -24,6 +24,25 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres)
         await services.MigrateAllAsync(CancellationToken.None);
         services.ShouldNotBeNull();
     }
+
+    [Fact]
+    public async Task The_seed_step_should_add_bookable_fields_once()
+    {
+        await using var factory = new DevelopmentFactory(postgres);
+
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+
+        await using var command = postgres.DataSource.CreateCommand("""
+            SELECT count(DISTINCT c.id), count(f.id), count(DISTINCT c.owner_id)
+            FROM fields.complexes c JOIN fields.fields f ON f.complex_id = c.id
+            WHERE c.id::text LIKE '5eed0000%'
+              AND EXISTS (SELECT 1 FROM identity.user_roles r WHERE r.user_id = c.owner_id AND r.role = 'Owner')
+            """);
+        await using var reader = await command.ExecuteReaderAsync();
+        await reader.ReadAsync();
+        (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2)).ShouldBe((3, 6, 1));
+    }
 }
 
 /// <summary>The real Program in Development with nothing replaced, over the test database.</summary>

@@ -6,6 +6,9 @@ public static class RateLimitPolicies
     /// <summary>Per user.</summary>
     public const string SlotHolds = "slot-holds";
 
+    /// <summary>Per user: file uploads.</summary>
+    public const string Uploads = "uploads";
+
     /// <summary>Per IP: requests for an SMS code. Per-number limits live in Identity.</summary>
     public const string AuthCodes = "auth-codes";
 

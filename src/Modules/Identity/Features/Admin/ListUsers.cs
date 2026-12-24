@@ -31,7 +31,7 @@ internal static class ListUsers
     {
         public async Task<Result<PagedList<Item>>> Handle(Query query, CancellationToken cancellationToken)
         {
-            if (AdminPaging.Check(query.Page, query.PageSize) is { } invalid)
+            if (Paging.Check(query.Page, query.PageSize) is { } invalid)
             {
                 return invalid;
             }
@@ -127,7 +127,7 @@ internal static class ListUsers
                     IQueryHandler<Query, PagedList<Item>> handler,
                     CancellationToken cancellationToken,
                     int page = 1,
-                    int pageSize = PagedList<Item>.DefaultPageSize) =>
+                    int pageSize = Paging.DefaultPageSize) =>
                 {
                     var result = await handler.Handle(new Query(search, role, status, page, pageSize), cancellationToken);
                     return result.Match(Results.Ok, CustomResults.Problem);
@@ -146,16 +146,4 @@ internal static class AdminStatus
 
     public static string Of(User user, DateTimeOffset now) =>
         user.IsBlockedAt(now) ? Blocked : user.WarnedAt is not null ? Warned : Active;
-}
-
-internal static class AdminPaging
-{
-    private const int MaxPage = 1_000_000;
-
-    public static Error? Check(int page, int pageSize) =>
-        page is < 1 or > MaxPage
-            ? Error.Validation("Validation.Page", $"The page is 1 to {MaxPage}.")
-            : pageSize is < 1 or > PagedList<object>.MaxPageSize
-                ? Error.Validation("Validation.PageSize", $"The page size is 1 to {PagedList<object>.MaxPageSize}.")
-                : null;
 }

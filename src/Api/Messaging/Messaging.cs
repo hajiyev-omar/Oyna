@@ -1,6 +1,7 @@
 using JasperFx;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
+using Wolverine.ErrorHandling;
 using Wolverine.Persistence.Durability;
 using Wolverine.Postgresql;
 
@@ -33,6 +34,10 @@ internal static class Messaging
         options.AutoBuildMessageStorageOnStartup = AutoCreate.None;
         options.UseEntityFrameworkCoreTransactions();
         options.Policies.UseDurableLocalQueues();
+
+        // Consumers are idempotent, so a failed one is tried again before it goes to the dead letters.
+        options.Policies.OnAnyException().RetryWithCooldown(
+            TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5));
 
         // The entry assembly is the test host under WebApplicationFactory, so Api's handlers are named explicitly.
         options.Discovery.IncludeAssembly(typeof(Messaging).Assembly);
