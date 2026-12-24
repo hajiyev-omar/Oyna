@@ -4,6 +4,7 @@ using Companies;
 using Fields;
 using Identity;
 using Microsoft.EntityFrameworkCore;
+using Players;
 using Settings;
 
 namespace Api.Database;
@@ -37,16 +38,18 @@ internal static class DatabaseBootstrap
         await services.MigrateIdentityAsync(cancellationToken);
         await services.MigrateFieldsAsync(cancellationToken);
         await services.MigrateCompaniesAsync(cancellationToken);
+        await services.MigratePlayersAsync(cancellationToken);
         await services.MigrateSettingsAsync(cancellationToken);
         await services.MigrateBookingsAsync(cancellationToken);
         await services.MigrateMessagingAsync();
     }
 
-    /// <summary>The --seed step: a test owner with approved complexes and a company application to review.</summary>
+    /// <summary>The --seed step: a test owner with approved complexes, a company application to review and players.</summary>
     public static async Task SeedAllAsync(this IServiceProvider services, CancellationToken cancellationToken)
     {
-        var (ownerId, companyApplicantId) = await services.SeedIdentityAsync(cancellationToken);
+        var (ownerId, companyApplicantId, playerIds) = await services.SeedIdentityAsync(cancellationToken);
         await services.SeedFieldsAsync(ownerId, cancellationToken);
         await services.SeedCompaniesAsync(companyApplicantId, cancellationToken);
+        await services.SeedPlayersAsync(playerIds, cancellationToken);
     }
 }

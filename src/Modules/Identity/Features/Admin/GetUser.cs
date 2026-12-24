@@ -7,11 +7,12 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Players.Contracts;
 using SharedKernel;
 
 namespace Identity.Features.Admin;
 
-/// <summary>GET /admin/users/{id}: the card of screens A-07 and A-08, only what Identity knows.</summary>
+/// <summary>GET /admin/users/{id}: the card of screens A-07 and A-08: what Identity knows, and the profile from Players.</summary>
 internal static class GetUser
 {
     internal sealed record Block(string? Reason, DateTimeOffset? Since, DateTimeOffset? Until);
@@ -31,11 +32,13 @@ internal static class GetUser
         Warning? Warning,
         DateTimeOffset? LoginLockedUntil,
         IReadOnlyList<PhoneRecord> PhoneHistory,
-        DateTimeOffset ServerTime);
+        DateTimeOffset ServerTime,
+        AdminPlayer? Player);
 
     internal sealed record Query(Guid UserId) : IQuery<Card>;
 
-    internal sealed class Handler(IdentityDbContext db, TimeProvider clock, IOptions<IdentityOptions> options)
+    internal sealed class Handler(
+        IdentityDbContext db, IPlayersQueries players, TimeProvider clock, IOptions<IdentityOptions> options)
         : IQueryHandler<Query, Card>
     {
         public async Task<Result<Card>> Handle(Query query, CancellationToken cancellationToken)
@@ -67,6 +70,7 @@ internal static class GetUser
             history.Add(new PhoneRecord(Phone.MaskForAdmin(user.Phone), since, Until: null));
             history.Reverse();
 
+            var profiles = await players.GetSummariesAsync([user.Id], cancellationToken);
             return new Card(
                 user.Id,
                 user.Number,
@@ -78,7 +82,8 @@ internal static class GetUser
                 user.WarnedAt is { } warnedAt ? new Warning(user.WarningReason!, warnedAt) : null,
                 lockedUntil,
                 history,
-                now);
+                now,
+                AdminPlayer.Of(profiles.GetValueOrDefault(user.Id)));
         }
     }
 

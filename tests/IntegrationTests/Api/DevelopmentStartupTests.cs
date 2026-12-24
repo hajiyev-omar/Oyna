@@ -46,6 +46,37 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
     }
 
     [Fact]
+    public async Task The_seed_step_should_add_players_with_logs_and_friends_once()
+    {
+        await using var factory = new DevelopmentFactory(postgres, files.Settings);
+
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        await using (var remove = postgres.DataSource.CreateCommand("""
+            DELETE FROM players.friendships f USING identity.users a, identity.users b
+            WHERE a.phone = '+994500000301' AND b.phone = '+994500000302'
+              AND f.low_id = least(a.id, b.id) AND f.high_id = greatest(a.id, b.id)
+            """))
+        {
+            (await remove.ExecuteNonQueryAsync()).ShouldBe(1);
+        }
+
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+
+        await using var command = postgres.DataSource.CreateCommand("""
+            WITH p AS (SELECT p.* FROM players.players p JOIN identity.users u ON u.id = p.id WHERE u.phone LIKE '+9945000003__')
+            SELECT count(*), count(*) FILTER (WHERE rated_matches >= 10),
+                   count(*) FILTER (WHERE rating = (SELECT rating_after FROM players.rating_changes c WHERE c.player_id = p.id ORDER BY id DESC LIMIT 1)
+                       AND rated_matches = (SELECT count(*) FROM players.rating_changes c WHERE c.player_id = p.id AND kind = 'Match')
+                       AND rating = (SELECT sum(delta) + min(rating_after) FILTER (WHERE kind = 'Start') FROM players.rating_changes c WHERE c.player_id = p.id)),
+                   (SELECT count(*) FROM players.friendships f WHERE f.low_id IN (SELECT id FROM p))
+            FROM p
+            """);
+        await using var reader = await command.ExecuteReaderAsync();
+        await reader.ReadAsync();
+        (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3)).ShouldBe((20, 16, 20, 16));
+    }
+
+    [Fact]
     public async Task The_seed_step_should_add_one_company_application_and_leave_a_decided_one_alone()
     {
         await using var factory = new DevelopmentFactory(postgres, files.Settings);

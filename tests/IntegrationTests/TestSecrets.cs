@@ -24,7 +24,8 @@ internal static class TestSecrets
         ["Files:SecretKey"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)),
     };
 
-    private static int _next;
+    /// <summary>Above the numbers of --seed, which one test adds to the shared database.</summary>
+    private static int _next = 1000;
 
     /// <summary>A number no other test of this run uses: +99450000 and a 4-digit counter.</summary>
     public static string NewPhone() => $"+99450000{Interlocked.Increment(ref _next):D4}";
