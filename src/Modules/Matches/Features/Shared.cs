@@ -1,4 +1,7 @@
 using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
+using System.Security.Cryptography;
+using System.Text;
 using Common.Validation;
 using FluentValidation;
 using Matches.Domain;
@@ -12,9 +15,21 @@ internal static class MatchRoutes
 {
     public const string Matches = "matches";
     public const string One = "matches/{id:guid}";
+    public const string Invite = "match-invites/{code}";
 
     public static RouteHandlerBuilder ForMatches(this RouteHandlerBuilder route) =>
         route.WithTags("Matches").RequireAuthorization().Produces(StatusCodes.Status401Unauthorized);
+
+    /// <summary>Routes of one match that change who is in it.</summary>
+    public static RouteHandlerBuilder ForLobby(this RouteHandlerBuilder route) =>
+        route.WithTags("Match lobby")
+            .RequireAuthorization()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+    /// <summary>The same, for the captain.</summary>
+    public static RouteHandlerBuilder ForCaptain(this RouteHandlerBuilder route) =>
+        route.ForLobby().ProducesProblem(StatusCodes.Status403Forbidden);
 }
 
 /// <summary>"Kim qoşula bilər" of M-15 and M-18c, as it came.</summary>
@@ -50,6 +65,19 @@ internal sealed class ConditionsRules : AbstractValidator<IConditionsForm>
         RuleFor(f => f.NeededPosition).Null().When(f => f.Access == nameof(MatchAccess.Closed))
             .WithMessage("A closed match needs no position.");
     }
+}
+
+internal sealed record MembershipResponse([property: AllowedValues("RequestSent", "Invited", "Member")] string Membership)
+{
+    public static MembershipResponse Of(Membership membership) => new(membership.ToString());
+}
+
+/// <summary>The body of a tap that takes a place.</summary>
+internal sealed record JoinRequest([property: Description("New for every tap, the same for a repeat")] Guid RequestId);
+
+internal static class RequestHash
+{
+    public static byte[] Of(string action, object target) => SHA256.HashData(Encoding.UTF8.GetBytes($"{action}|{target}"));
 }
 
 internal static class PlayerReads

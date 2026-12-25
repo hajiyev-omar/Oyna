@@ -8,6 +8,9 @@ namespace Matches.Domain;
 /// </summary>
 internal sealed class Lobby(Match match, IReadOnlyCollection<Seat> seats)
 {
+    /// <summary>"Yeni" players who came through the open list: their level is a guess for everyone.</summary>
+    public const int MaxNewFromList = 2;
+
     private readonly List<Seat> _seats = [.. seats];
 
     public Match Match { get; } = match;
@@ -25,6 +28,27 @@ internal sealed class Lobby(Match match, IReadOnlyCollection<Seat> seats)
         Match.StatusAt(now) != MatchStatus.Active ? MatchesErrors.NotActive
         : now >= Match.StartsAt ? MatchesErrors.Started
         : null;
+
+    public Error? CheckCaptain(Guid userId, DateTimeOffset now) =>
+        Match.CaptainId == userId ? CheckOpen(now) : MatchesErrors.NotAllowed;
+
+    /// <summary>What the open list asks of a player. A personal invitation skips all of it.</summary>
+    public Error? CheckOpenList(Guid playerId, int? visibleRating, bool isNew) =>
+        Match.Access == MatchAccess.Closed || NeedsInvitation(playerId) ? MatchesErrors.InvitationNeeded
+        : !Match.Conditions.FitsRating(visibleRating) ? MatchesErrors.RatingOutOfRange
+        : isNew && !HasPlaceForNew ? MatchesErrors.TooManyNewPlayers
+        : null;
+
+    public bool HasPlaceForNew =>
+        _seats.Count(s => s.IsTaken && s.WasNew && s.Source is SeatSource.Join or SeatSource.Request) < MaxNewFromList;
+
+    /// <summary>The captain removed the player, or wrote them in and they left: the link and the list do not bring them back.</summary>
+    public bool NeedsInvitation(Guid playerId) =>
+        _seats.Where(s => s.PlayerId == playerId && !s.IsTaken).MaxBy(s => s.EndedAt) is { } last
+        && (last.Status == SeatStatus.Removed || last.Source == SeatSource.WrittenIn);
+
+    /// <summary>The captain writes in only friends who have not been in this match yet.</summary>
+    public bool WasIn(Guid playerId) => _seats.Any(s => s.PlayerId == playerId && !s.IsTaken);
 
     /// <summary>S1. A free place that somebody left too late goes first, so the leaver counts as replaced.</summary>
     public Result<Seat> Take(Guid playerId, SeatSource source, bool isNew, DateTimeOffset now)

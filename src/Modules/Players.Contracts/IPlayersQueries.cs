@@ -12,6 +12,10 @@ public interface IPlayersQueries
     /// than you can use to learn that there are too many.
     /// </summary>
     Task<IReadOnlyList<Guid>> FindIdsByNameAsync(string text, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Which of the players are friends of this one now. An unanswered request does not count.</summary>
+    Task<IReadOnlySet<Guid>> FindFriendsAsync(
+        Guid userId, IReadOnlyCollection<Guid> among, CancellationToken cancellationToken);
 }
 
 /// <param name="Rating">Null while <paramref name="IsNew"/>.</param>

@@ -7,8 +7,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Teams.Contracts;
 using Teams.Data;
 using Teams.Domain;
+using Teams.Facade;
 
 namespace Teams;
 
@@ -29,6 +31,8 @@ public static class TeamsModule
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<TeamsOptions>, TeamsOptionsValidator>());
         services.TryAddSingleton(TimeProvider.System);
+
+        services.AddScoped<ITeamsQueries, TeamsQueries>();
 
         services.AddModuleHandlers(typeof(TeamsModule).Assembly);
         services.AddValidatorsFromAssembly(typeof(TeamsModule).Assembly, includeInternalTypes: true);
