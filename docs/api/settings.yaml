@@ -13,8 +13,13 @@ info:
     **Confirmation.** The panel "Təsdiq lazımdır" is built by the client from the old and new values; the API has one
     call to save.
 
-    **In use now:** `holdMinutes`, `minLeadMinutes`, `freeCancellationHours`, `activeMatchLimit` (new bookings). The
-    others are saved and shown, and start to work with the modules Matches and Access.
+    **In use now:** `holdMinutes`, `minLeadMinutes`, `freeCancellationHours`, `activeMatchLimit`. A match keeps the values it was
+    created with; `activeMatchLimit` belongs to the player and is read at every hold and join. `entryOpensMinutes`,
+    `secondCaptainHours` and `noResultHours` are stored in the match and start to work with tickets and scores;
+    `autoBlockNoShows` waits for check-ins.
+
+    **`minLeadMinutes` is at least `holdMinutes` + 45**, otherwise 400 `Validation.MinLeadMinutes`: a match created in the last
+    minute of the hold still has 30 minutes to gather players, and 15 are left before the start.
 
     **Not available yet**, the API does not send placeholders: the name of the admin in the history (module Players).
 
@@ -130,7 +135,7 @@ components:
         freeCancellationHours: { type: integer, minimum: 0, maximum: 168, description: 'Cəriməsiz ləğv: hours before the match. Default 24.' }
         activeMatchLimit: { type: integer, minimum: 1, maximum: 10, description: 'Aktiv matç limiti: per player at one time. Default 2.' }
         holdMinutes: { type: integer, minimum: 5, maximum: 30, description: 'Slotun saxlanması: while the match is being created. Default 10.' }
-        minLeadMinutes: { type: integer, minimum: 45, maximum: 1440, description: 'Matçı ən gec yaratmaq: minutes before the start. Default 60.' }
+        minLeadMinutes: { type: integer, minimum: 45, maximum: 1440, description: 'Matçı ən gec yaratmaq: minutes before the start, at least holdMinutes + 45. Default 60.' }
         entryOpensMinutes: { type: integer, minimum: 10, maximum: 120, description: 'Giriş açılır: minutes before the match. Default 30.' }
         secondCaptainHours: { type: integer, minimum: 1, maximum: 72, description: 'İkinci kapitanın cavabı: then the first score stands. Default 24.' }
         noResultHours: { type: integer, minimum: 24, maximum: 168, description: 'Nəticə yoxdursa: hours after the match. Default 72.' }

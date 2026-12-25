@@ -1,0 +1,996 @@
+openapi: 3.1.0
+info:
+  title: Oyna — holds and matches
+  version: 1.0.0
+  description: |
+    Holding a slot and everything around a match before it is played (M-15 to M-24, M-28 to M-28d).
+
+    **Hold, then match.** `POST /bookings/holds` keeps a slot for `holdMinutes`. `POST /matches` before `holdExpiresAt`
+    confirms the booking. Later it is 409 `Matches.HoldExpired`: show M-16b. Count down from `holdExpiresAt` and
+    `serverTime`, not from the clock of the phone.
+
+    **Gathering.** A match must be full by `gathering.deadline`: 3 hours before the start, or 30 minutes after creation if
+    that is later. If it is not, it is cancelled with `NotGathered` and the slot is free again. One exception: a match that
+    was full at any time after `freeLeaveUntil` goes on with at most 2 empty places, and they stay open for replacements.
+    The check runs up to a minute after the deadline; until then players can still join.
+
+    **Who can join.** `Open`: at once. `OpenByRequest`: the captain accepts. `Closed`: only by invitation or link. An
+    invitation or a link always gives a place at once, without the rating range, while there are free places: nothing is
+    reserved. A player who was removed, or who left after the captain wrote them in, needs a new personal invitation.
+
+    **Limits.** A player has at most `activeMatchLimit` unfinished matches, a held slot included: 409
+    `Matches.TooManyActiveMatches`. Two matches at the same time are 409 `Matches.TimeOverlap`. Both are checked when a
+    request is sent and again when it is accepted.
+
+    **New players.** As in `players.yaml`, `rating` is null and `isNew` is true: show "Yeni". The rating range does not
+    apply to them, but only 2 of them can come through the open list: 409 `Matches.TooManyNewPlayers`. Averages of a side
+    count visible ratings only.
+
+    **Leaving** is free until `freeLeaveUntil`. Later the leave is recorded, and so is whether somebody took the place. If the
+    match was created less than `freeCancellationHours` ahead, `freeLeaveUntil` is already over: warn before joining.
+
+    **The caller needs a profile** (`players.yaml`): 404 `Matches.ProfileNotFound`. The captain can do what is marked
+    (captain); others get 403 `Matches.NotAllowed`.
+
+    **`requestId`** is new for every form or tap and the same for a repeat of it. A repeat answers with the first result and
+    200; with other data it is 409 `RequestIdReused`.
+
+    **Money** is in qəpik and is information only: it is paid at the field. Show `priceMinor / capacity` as "təxminən".
+
+    **Not available yet**, the API does not send placeholders. Hide it or show "—":
+    - tickets and QR codes, check-ins, no-shows (module Access). `entryOpensAt` is there for "Bilet 20:30-da açılır";
+    - the score, disputes, the change of the rating after a match and for a late leave;
+    - matches of teams against teams (M-33 to M-34b), stars and reviews, the number of played matches;
+    - every notification, also "Xatırlat" of M-18: players see changes when they open the app;
+    - cancelling by the owner of the field, and removing a blocked player from a match (A-08).
+
+    **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
+servers:
+  - url: http://localhost:5010
+    description: Local development
+tags:
+  - name: holds
+    description: A slot kept while the match is being created.
+  - name: matches
+    description: Creating, finding and reading matches.
+  - name: lobby
+    description: Joining, inviting, leaving.
+  - name: captain
+    description: What the captain does.
+security:
+  - bearer: []
+paths:
+  /api/v1/bookings/holds:
+    post:
+      tags: [holds]
+      operationId: holdSlot
+      summary: Hold a slot (M-14, "Matç yarat")
+      description: |
+        At most one hold per player. The price is copied at this moment. Take the times from `GET /fields/{id}/hours`: a
+        free hour there is a hint, this call decides.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, fieldId, startsAt, endsAt]
+              properties:
+                requestId: { type: string, format: uuid }
+                fieldId: { type: string, format: uuid }
+                startsAt: { type: string, format: date-time }
+                endsAt: { type: string, format: date-time }
+      responses:
+        '201': { $ref: '#/components/responses/Hold' }
+        '200': { $ref: '#/components/responses/Hold' }
+        '400':
+          description: '`Validation.{Property}`, `Bookings.InvalidPeriod`, `Bookings.OutsideOpeningHours`, `Bookings.TooCloseToStart`.'
+          content: &problem
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoRole' }
+        '404':
+          description: '`Bookings.FieldNotFound`.'
+          content: *problem
+        '409':
+          description: |
+            `Bookings.SlotTaken`; `Bookings.HoldAlreadyActive` — release it or create its match; `Bookings.TooManyActiveBookings`;
+            `Bookings.TimeOverlap` — the player has a match at this time; `Bookings.RequestPayloadMismatch`;
+            `Bookings.NotReady` — the match before this one is still being confirmed: retry up to 3 times, 300 ms apart.
+          content: *problem
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/bookings/holds/current:
+    get:
+      tags: [holds]
+      operationId: getCurrentHold
+      summary: My live hold, to go on with M-15 after a restart of the app
+      responses:
+        '200': { $ref: '#/components/responses/Hold' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoRole' }
+        '404':
+          description: '`Bookings.HoldNotFound` — nothing is held.'
+          content: *problem
+  /api/v1/bookings/holds/{id}:
+    delete:
+      tags: [holds]
+      operationId: releaseHold
+      summary: Give the slot back ("Geri" on M-15)
+      description: Safe to repeat. A hold that has expired is also 204.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: '`bookingId` of the hold.'
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: The slot is not held any more. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoRole' }
+        '404':
+          description: '`Bookings.HoldNotFound`.'
+          content: *problem
+        '409':
+          description: '`Bookings.HasMatch` — it already has a match. Cancel the match instead.'
+          content: *problem
+  /api/v1/matches:
+    post:
+      tags: [matches]
+      operationId: createMatch
+      summary: Create the match and confirm the booking (M-15)
+      description: The caller becomes the captain with place 1. The number of places comes from the format of the field, 5x5 is 10.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [requestId, bookingId]
+                  properties:
+                    requestId: { type: string, format: uuid }
+                    bookingId: { type: string, format: uuid, description: From the hold. }
+                - $ref: '#/components/schemas/Conditions'
+            example:
+              requestId: 0b0f6c1e-6a53-4a55-9f0c-0d2f3f0f6a11
+              bookingId: 8d6a5c0b-5a0f-4c53-9d6b-0c1f6a2d7e10
+              access: OpenByRequest
+              ratingMin: 1200
+              ratingMax: 1500
+              neededPosition: Goalkeeper
+      responses:
+        '201': { $ref: '#/components/responses/Match' }
+        '200': { $ref: '#/components/responses/Match' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`Matches.HoldNotFound` — no such hold of the caller; `Matches.ProfileNotFound`.'
+          content: *problem
+        '409':
+          description: '`Matches.HoldExpired`, `Matches.AlreadyCreated` — this booking has a match; `Matches.RequestIdReused`.'
+          content: *problem
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    get:
+      tags: [matches]
+      operationId: listOpenMatches
+      summary: Open matches with free places (M-20)
+      description: |
+        Soonest first. Without closed and full matches and without the ones the caller is already in. Round the location to
+        3 decimals; it is not stored.
+      parameters:
+        - name: date
+          in: query
+          description: 'A calendar day in Baku, `2026-12-31`. "Bu gün" is the day of today.'
+          schema: { type: string, format: date }
+        - name: myLevel
+          in: query
+          description: '"Səviyyəmə uyğun": the rating of the caller is in the range. For a new player: there is a place for a new player.'
+          schema: { type: boolean, default: false }
+        - name: position
+          in: query
+          description: Matches that need this position or any.
+          schema: { $ref: '#/components/schemas/Position' }
+        - name: format
+          in: query
+          schema: { $ref: '#/components/schemas/Format' }
+        - name: latitude
+          in: query
+          schema: { type: number, minimum: -90, maximum: 90 }
+        - name: longitude
+          in: query
+          schema: { type: number, minimum: -180, maximum: 180 }
+        - name: maxKm
+          in: query
+          description: '"≤ 3 km". Needs a location.'
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpenMatchPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/matches/mine:
+    get:
+      tags: [matches]
+      operationId: getMyMatches
+      summary: My unfinished matches, requests and invitations (M-24, "Növbəti oyununuz" of M-11)
+      description: Soonest first in every list.
+      responses:
+        '200':
+          description: All lists are empty for a caller without a profile.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyMatches' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/matches/mine/past:
+    get:
+      tags: [matches]
+      operationId: getMyPastMatches
+      summary: My played and cancelled matches (M-24 "Keçmiş", M-18e)
+      description: Newest first. A match that was left or from which the player was removed is not here.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/MatchCard' } }
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/matches/{id}:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    get:
+      tags: [matches]
+      operationId: getMatch
+      summary: One match (M-18, M-18d, M-18e, M-21, M-21c, M-21d)
+      description: |
+        Open matches are for every signed-in user. A closed match is only for players who are or were in it or are invited; for
+        others it is 404.
+      responses:
+        '200': { $ref: '#/components/responses/Match' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+  /api/v1/matches/{id}/conditions:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    put:
+      tags: [captain]
+      operationId: changeMatchConditions
+      summary: Change who can join (captain; "Şərtləri dəyiş" of M-18c)
+      description: Players who are in stay in. Open requests stay open.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Conditions' }
+      responses:
+        '200': { $ref: '#/components/responses/Match' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+        '409': { $ref: '#/components/responses/NotOpenAnyMore' }
+  /api/v1/matches/{id}/join:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    post:
+      tags: [lobby]
+      operationId: joinMatch
+      summary: Take a place or ask for one (M-21); also accepts an invitation
+      description: The answer is the state after the call. In an `OpenByRequest` match an invited player still gets a place at once.
+      requestBody: { $ref: '#/components/requestBodies/Join' }
+      responses:
+        '200': { $ref: '#/components/responses/Membership' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/MatchOrProfileNotFound' }
+        '409':
+          description: |
+            `Matches.MatchFull` (M-21c), `Matches.InvitationNeeded` — closed, or removed before; `Matches.RatingOutOfRange`,
+            `Matches.TooManyNewPlayers`, `Matches.TooManyActiveMatches`, `Matches.TimeOverlap`, `Matches.NotActive`, `Matches.Started`,
+            `Matches.RequestIdReused`.
+          content: *problem
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/matches/{id}/leave:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    post:
+      tags: [lobby]
+      operationId: leaveMatch
+      summary: Leave (M-28, M-28b)
+      description: |
+        All three choices of M-28 are this call; the place is free at once. For "Dostumu yazım" share the invite link too. Who is
+        not in the match also gets 200 with `isLate` false. Not possible after the start.
+      responses:
+        '200':
+          description: Not in the match any more.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [isLate]
+                properties:
+                  isLate: { type: boolean, description: After `freeLeaveUntil`. Never for a player the captain wrote in. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+        '409':
+          description: '`Matches.CaptainCannotLeave` (M-28c), `Matches.NotActive`, `Matches.Started`.'
+          content: *problem
+  /api/v1/matches/{id}/invitation/decline:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    post:
+      tags: [lobby]
+      operationId: declineMatchInvitation
+      summary: Decline the invitation to me
+      responses:
+        '204': { description: No invitation any more. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+  /api/v1/matches/{id}/requests/mine:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    delete:
+      tags: [lobby]
+      operationId: withdrawMatchRequest
+      summary: Take my request back (M-21d, "Geri götür" of M-24)
+      responses:
+        '204': { description: 'No request any more. If it was accepted a moment before, the player is in the match: read it again.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+  /api/v1/matches/{id}/requests:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    get:
+      tags: [captain]
+      operationId: listMatchRequests
+      summary: Requests to join, oldest first (captain; M-22)
+      responses:
+        '200':
+          description: All open requests.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Requests' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+  /api/v1/matches/{id}/requests/{playerId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+      - $ref: '#/components/parameters/PlayerId'
+    post:
+      tags: [captain]
+      operationId: acceptMatchRequest
+      summary: Accept a request (captain; M-22)
+      description: When the last place is taken, all other requests are closed.
+      responses:
+        '204': { description: 'The player is in the match, also if they already were.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404':
+          description: '`Matches.RequestNotFound` — taken back or closed; `Matches.MatchNotFound`.'
+          content: *problem
+        '409':
+          description: |
+            `Matches.MatchFull`, `Matches.TooManyNewPlayers`; about the player: `Matches.TooManyActiveMatches`,
+            `Matches.TimeOverlap`; `Matches.NotActive`, `Matches.Started`.
+          content: *problem
+  /api/v1/matches/{id}/requests/{playerId}/decline:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+      - $ref: '#/components/parameters/PlayerId'
+    post:
+      tags: [captain]
+      operationId: declineMatchRequest
+      summary: Decline a request (captain; M-22)
+      description: The request is deleted. The player can ask again.
+      responses:
+        '204': { description: No request from this player any more. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+  /api/v1/matches/{id}/invitations:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    post:
+      tags: [captain]
+      operationId: inviteToMatch
+      summary: Invite friends or a whole team (captain; M-19)
+      description: |
+        Send `playerIds` or `teamId`, not both. The players must be friends of the captain; the team must be one where the captain
+        is the captain or a deputy. Safe to repeat. An invitation does not reserve a place.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                playerIds: { type: [array, 'null'], minItems: 1, maxItems: 50, items: { type: string, format: uuid } }
+                teamId: { type: [string, 'null'], format: uuid }
+      responses:
+        '200':
+          description: The state of every player after the call. `RequestSent` — they had asked already, accept the request.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [players]
+                properties:
+                  players:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, membership]
+                      properties:
+                        id: { type: string, format: uuid }
+                        membership: { type: string, enum: [Invited, RequestSent, Member] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`Matches.NotAllowed`; `Matches.TeamNotAllowed` — not a team the caller manages.'
+          content: *problem
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+        '409':
+          description: '`Matches.NotAFriend` — nobody was invited; `Matches.MatchFull`, `Matches.NotActive`, `Matches.Started`.'
+          content: *problem
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/matches/{id}/invite-link:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    get:
+      tags: [lobby]
+      operationId: getInviteLink
+      summary: The link and the code of the match, for everyone in it (M-19, M-28 "Dostumu yazım")
+      responses:
+        '200': { $ref: '#/components/responses/InviteLink' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`Matches.NotAllowed` — the caller is not in the match.'
+          content: *problem
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+    post:
+      tags: [captain]
+      operationId: replaceInviteLink
+      summary: Make a new link; the old one stops working (captain)
+      responses:
+        '200': { $ref: '#/components/responses/InviteLink' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+        '409': { $ref: '#/components/responses/NotOpenAnyMore' }
+  /api/v1/match-invites/{code}:
+    parameters:
+      - $ref: '#/components/parameters/Code'
+    get:
+      tags: [lobby]
+      operationId: getMatchInvite
+      summary: The page behind the link (M-19b)
+      description: Without sign-in. It shows how many places are free now; none is reserved.
+      security: []
+      responses:
+        '200':
+          description: The match, also when it is full or cancelled.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvitePage' }
+        '404': { $ref: '#/components/responses/InviteNotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/match-invites/{code}/join:
+    parameters:
+      - $ref: '#/components/parameters/Code'
+    post:
+      tags: [lobby]
+      operationId: joinByInvite
+      summary: Take a place with the link or the code
+      requestBody: { $ref: '#/components/requestBodies/Join' }
+      responses:
+        '200':
+          description: In the match.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [matchId]
+                properties:
+                  matchId: { type: string, format: uuid }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`Matches.InviteNotFound`, `Matches.ProfileNotFound`.'
+          content: *problem
+        '409':
+          description: |
+            `Matches.MatchFull`, `Matches.InvitationNeeded` — removed before; `Matches.TooManyActiveMatches`, `Matches.TimeOverlap`,
+            `Matches.NotActive`, `Matches.Started`, `Matches.RequestIdReused`.
+          content: *problem
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/matches/{id}/seats:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    post:
+      tags: [captain]
+      operationId: writeInFriend
+      summary: Give a friend a place without asking them (captain; "kapitan yazıb" of M-18d)
+      description: The friend can leave at any time before the start, and it is never late. After that only an invitation helps.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, playerId]
+              properties:
+                requestId: { type: string, format: uuid }
+                playerId: { type: string, format: uuid }
+      responses:
+        '204': { description: 'In the match, also if they already were.' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+        '409':
+          description: |
+            `Matches.NotAFriend`, `Matches.MatchFull`, `Matches.InvitationNeeded` — they left or were removed; about the friend:
+            `Matches.TooManyActiveMatches`, `Matches.TimeOverlap`; `Matches.NotActive`, `Matches.Started`, `Matches.RequestIdReused`.
+          content: *problem
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/matches/{id}/seats/{playerId}:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+      - $ref: '#/components/parameters/PlayerId'
+    delete:
+      tags: [captain]
+      operationId: removeFromMatch
+      summary: Remove a player (captain; "Oyunçunu çıxar" of M-18c)
+      description: Before the start. It is not a late leave for the player.
+      responses:
+        '204': { description: Not in the match any more. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+        '409':
+          description: '`Matches.IsCaptain`, `Matches.NotActive`, `Matches.Started`.'
+          content: *problem
+  /api/v1/matches/{id}/captain:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    put:
+      tags: [captain]
+      operationId: handOverMatch
+      summary: Hand the match over (captain; M-28c)
+      description: |
+        With `leave` the old captain leaves in the same step, by the rules of `leave`. If the new captain is on side B, the
+        confirmed split is removed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [playerId]
+              properties:
+                playerId: { type: string, format: uuid, description: A player of the match. }
+                leave: { type: boolean, default: false }
+      responses:
+        '204': { description: Done. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404':
+          description: '`Matches.PlayerNotInMatch`, `Matches.MatchNotFound`.'
+          content: *problem
+        '409': { $ref: '#/components/responses/NotOpenAnyMore' }
+  /api/v1/matches/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    post:
+      tags: [captain]
+      operationId: cancelMatch
+      summary: Cancel the match (captain; M-28d)
+      description: |
+        The slot is free a moment later. After `freeLeaveUntil` a match that is full, or was full after that time, cannot be
+        cancelled: `me.canCancel` is false and only handing over is left.
+      responses:
+        '204': { description: 'Cancelled, also if it already was.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+        '409':
+          description: '`Matches.TooLateToCancel`, `Matches.NotActive`, `Matches.Started`.'
+          content: *problem
+  /api/v1/matches/{id}/split/suggestion:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    post:
+      tags: [captain]
+      operationId: suggestSplit
+      summary: Two even sides (captain; M-23, "Yenidən böl")
+      description: |
+        Nothing is saved, and every call may answer differently. When the captain moves players on the screen, count the averages in the
+        client from the visible ratings.
+      responses:
+        '200':
+          description: A suggestion.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Split' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+        '409': { $ref: '#/components/responses/NoSplitYet' }
+  /api/v1/matches/{id}/split:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    put:
+      tags: [captain]
+      operationId: confirmSplit
+      summary: Confirm the sides (captain; M-23)
+      description: |
+        Everyone in the match sees them from now on. The captain plays on side A ("Ağlar") and is its captain. Can be sent again until
+        the start. A player who joins later goes to the smaller side.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sideA, sideB, captainB]
+              properties:
+                sideA: { type: array, items: { type: string, format: uuid } }
+                sideB: { type: array, items: { type: string, format: uuid } }
+                captainB: { type: string, format: uuid, description: A player of side B. }
+      responses:
+        '200': { $ref: '#/components/responses/Match' }
+        '400':
+          description: |
+            `Matches.InvalidSplit` — everybody in the match exactly once, the captain on side A, `captainB` on side B, and at most one
+            player more on one side. Also when somebody has just joined or left: read the match again.
+          content: *problem
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotAllowed' }
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+        '409': { $ref: '#/components/responses/NoSplitYet' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from `auth.yaml`.
+  parameters:
+    MatchId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PlayerId:
+      name: playerId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Code:
+      name: code
+      in: path
+      required: true
+      description: '`OYN-7K2Q9M`. Capital or small letters, with or without `OYN-`.'
+      schema: { type: string }
+    Cursor:
+      name: cursor
+      in: query
+      description: '`nextCursor` of the page before, unchanged. Keep the same filters.'
+      schema: { type: string }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+  requestBodies:
+    Join:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [requestId]
+            properties:
+              requestId: { type: string, format: uuid }
+  responses:
+    Hold:
+      description: The held slot.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Hold' }
+    Match:
+      description: The match as the caller sees it.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Match' }
+    Membership:
+      description: The state now.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [membership]
+            properties:
+              membership: { type: string, enum: [RequestSent, Member] }
+    InviteLink:
+      description: The link and the code.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, url]
+            properties:
+              code: { type: string, examples: [OYN-7K2Q9M] }
+              url: { type: string, examples: ['https://oyna.az/d/OYN-7K2Q9M'] }
+    ValidationError:
+      description: '`Validation.{Property}`, e.g. `Validation.RatingMax`, `Validation.Cursor`, `Validation.RequestId`.'
+      content: *problem
+    Unauthorized:
+      description: No, expired or ended access token (no body). Refresh once and retry.
+    NoRole:
+      description: The caller does not have the role `Player` (no body).
+    NotAllowed:
+      description: '`Matches.NotAllowed` — the caller is not the captain.'
+      content: *problem
+    MatchNotFound:
+      description: '`Matches.MatchNotFound`.'
+      content: *problem
+    MatchOrProfileNotFound:
+      description: '`Matches.MatchNotFound`, `Matches.ProfileNotFound`.'
+      content: *problem
+    InviteNotFound:
+      description: '`Matches.InviteNotFound` — a wrong code, or the captain made a new one.'
+      content: *problem
+    NotOpenAnyMore:
+      description: '`Matches.NotActive` — cancelled or finished; `Matches.Started`.'
+      content: *problem
+    NoSplitYet:
+      description: '`Matches.NotGathered` — the match is not full and its deadline is not over; `Matches.NotActive`, `Matches.Started`.'
+      content: *problem
+    TooManyRequests:
+      description: Too many requests in a minute. Wait and retry.
+  schemas:
+    Position:
+      type: string
+      enum: [Goalkeeper, Defender, Midfielder, Forward]
+    Format:
+      type: string
+      enum: [5x5, 6x6, 7x7, 8x8, 11x11]
+    Access:
+      type: string
+      enum: [Closed, Open, OpenByRequest]
+      description: '"Bağlı · dəvətlə"; "Açıq · hamı"; the same with "Qoşulma sorğu ilə" on.'
+    NextCursor:
+      type: [string, 'null']
+      description: Null on the last page.
+    Conditions:
+      type: object
+      required: [access]
+      properties:
+        access: { $ref: '#/components/schemas/Access' }
+        ratingMin: { type: [integer, 'null'], minimum: 0, maximum: 5000, description: Both or none. Null for a closed match. }
+        ratingMax: { type: [integer, 'null'], minimum: 0, maximum: 5000 }
+        neededPosition:
+          oneOf: [{ $ref: '#/components/schemas/Position' }, { type: 'null' }]
+          description: 'A hint for players and a filter, it does not stop anyone. Null is "Fərq etmir" and for a closed match.'
+    Hold:
+      type: object
+      required: [bookingId, status, fieldId, startsAt, endsAt, priceMinor, holdExpiresAt, serverTime]
+      properties:
+        bookingId: { type: string, format: uuid }
+        status: { type: string, enum: [Held] }
+        fieldId: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        priceMinor: { type: integer, format: int64 }
+        holdExpiresAt: { type: string, format: date-time }
+        serverTime: { type: string, format: date-time }
+    Field:
+      type: object
+      description: As it was when the match was created.
+      required: [id, name, complexName, address, district, latitude, longitude, format, indoor]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, examples: ['Meydança №1'] }
+        complexName: { type: string, examples: [Yasamal Arena] }
+        address: { type: string }
+        district: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+        format: { $ref: '#/components/schemas/Format' }
+        indoor: { type: boolean }
+    Status:
+      type: string
+      enum: [Active, Finished, Cancelled]
+    CancelReason:
+      type: [string, 'null']
+      enum: [ByCaptain, NotGathered, ByOwner, ByAdmin, HoldExpired, null]
+      description: '`HoldExpired` — the slot was lost in the last second of the hold.'
+    MatchCard:
+      type: object
+      description: A match in a list.
+      required: [id, status, cancelReason, startsAt, endsAt, field, capacity, takenSeats, priceMinor, entryOpensAt, isCaptain]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/Status' }
+        cancelReason: { $ref: '#/components/schemas/CancelReason' }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        field: { $ref: '#/components/schemas/Field' }
+        capacity: { type: integer }
+        takenSeats: { type: integer, description: 'For a cancelled match: at the moment of cancelling.' }
+        priceMinor: { type: integer, format: int64 }
+        entryOpensAt: { type: string, format: date-time }
+        isCaptain: { type: boolean }
+    MyMatches:
+      type: object
+      required: [upcoming, requests, invitations, serverTime]
+      properties:
+        upcoming: { type: array, items: { $ref: '#/components/schemas/MatchCard' }, description: 'The caller has a place; also a match that is being played.' }
+        requests: { type: array, items: { $ref: '#/components/schemas/MatchCard' }, description: '"Sorğu baxılır".' }
+        invitations:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/MatchCard'
+              - type: object
+                required: [invitedBy]
+                properties:
+                  invitedBy: { type: string, description: The name of the captain who invited. }
+        serverTime: { type: string, format: date-time }
+    OpenMatchPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, startsAt, endsAt, field, distanceMeters, capacity, takenSeats, priceMinor, access, ratingMin, ratingMax, neededPosition, players]
+            properties:
+              id: { type: string, format: uuid }
+              startsAt: { type: string, format: date-time }
+              endsAt: { type: string, format: date-time }
+              field: { $ref: '#/components/schemas/Field' }
+              distanceMeters: { type: [integer, 'null'], description: Null without a location. }
+              capacity: { type: integer }
+              takenSeats: { type: integer }
+              priceMinor: { type: integer, format: int64 }
+              access: { $ref: '#/components/schemas/Access' }
+              ratingMin: { type: [integer, 'null'] }
+              ratingMax: { type: [integer, 'null'] }
+              neededPosition: { oneOf: [{ $ref: '#/components/schemas/Position' }, { type: 'null' }] }
+              players:
+                type: array
+                maxItems: 3
+                description: The first players, for the round letters.
+                items:
+                  type: object
+                  required: [id, name]
+                  properties:
+                    id: { type: string, format: uuid }
+                    name: { type: string }
+        nextCursor: { $ref: '#/components/schemas/NextCursor' }
+    Match:
+      type: object
+      required: [id, status, cancelReason, startsAt, endsAt, field, capacity, takenSeats, priceMinor, access, ratingMin, ratingMax, neededPosition, gathering, freeLeaveUntil, entryOpensAt, players, split, me, serverTime]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/Status' }
+        cancelReason: { $ref: '#/components/schemas/CancelReason' }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        field: { $ref: '#/components/schemas/Field' }
+        capacity: { type: integer }
+        takenSeats: { type: integer, description: 'For a cancelled match: at the moment of cancelling ("7 / 10" of M-18e).' }
+        priceMinor: { type: integer, format: int64 }
+        access: { $ref: '#/components/schemas/Access' }
+        ratingMin: { type: [integer, 'null'] }
+        ratingMax: { type: [integer, 'null'] }
+        neededPosition: { oneOf: [{ $ref: '#/components/schemas/Position' }, { type: 'null' }] }
+        gathering:
+          type: object
+          required: [deadline, isOver]
+          properties:
+            deadline: { type: string, format: date-time, description: '"Toplanma 18:00-a qədər".' }
+            isOver: { type: boolean, description: The deadline has passed. An active match with this goes on. }
+        freeLeaveUntil: { type: string, format: date-time, description: Can be in the past from the beginning. }
+        entryOpensAt: { type: string, format: date-time }
+        players:
+          type: array
+          description: By place. For a cancelled match the players at the moment of cancelling.
+          items:
+            type: object
+            required: [id, name, position, rating, isNew, seatNo, isCaptain, isWrittenIn]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              position: { $ref: '#/components/schemas/Position' }
+              rating: { type: [integer, 'null'], description: Null while new. }
+              isNew: { type: boolean }
+              seatNo: { type: integer }
+              isCaptain: { type: boolean }
+              isWrittenIn: { type: boolean, description: '"kapitan yazıb".' }
+        split:
+          description: Null until the captain confirms the sides. Only for players of the match.
+          oneOf: [{ $ref: '#/components/schemas/Split' }, { type: 'null' }]
+        me:
+          type: object
+          required: [membership, isCaptain, requestCount, canCancel, ratingFits, positionFits]
+          properties:
+            membership:
+              type: string
+              enum: [None, RequestSent, RequestClosed, Invited, Member]
+              description: '`RequestClosed` — the match became full (M-21c). The player can ask again when a place is free.'
+            isCaptain: { type: boolean }
+            requestCount: { type: [integer, 'null'], description: 'Open requests, for the captain only.' }
+            canCancel: { type: boolean }
+            ratingFits: { type: boolean, description: '"1300 – 1600 · sizdə 1 540 ✓". True without a range and for a new player.' }
+            positionFits: { type: boolean }
+        serverTime: { type: string, format: date-time }
+    Split:
+      type: object
+      required: [sideA, sideB, difference]
+      properties:
+        sideA: { $ref: '#/components/schemas/Side' }
+        sideB: { $ref: '#/components/schemas/Side' }
+        difference: { type: [integer, 'null'], description: '"Fərq 28 xal". Null when a side has no visible rating.' }
+    Side:
+      type: object
+      required: [captainId, playerIds, averageRating]
+      properties:
+        captainId: { type: [string, 'null'], format: uuid, description: Null only when nobody is left on side B. }
+        playerIds: { type: array, items: { type: string, format: uuid } }
+        averageRating: { type: [integer, 'null'], description: Of the visible ratings only; null when there are none. }
+    Requests:
+      type: object
+      required: [items, freeSeats]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, name, position, rating, isNew, requestedAt]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              position: { $ref: '#/components/schemas/Position' }
+              rating: { type: [integer, 'null'], description: Null while new. The "~1 200" of M-22 is not sent. }
+              isNew: { type: boolean }
+              requestedAt: { type: string, format: date-time }
+        freeSeats: { type: integer }
+    InvitePage:
+      type: object
+      required: [code, matchId, captainName, status, startsAt, endsAt, field, capacity, takenSeats]
+      properties:
+        code: { type: string }
+        matchId: { type: string, format: uuid }
+        captainName: { type: string }
+        status: { $ref: '#/components/schemas/Status' }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        field: { $ref: '#/components/schemas/Field' }
+        capacity: { type: integer }
+        takenSeats: { type: integer }
+    Problem:
+      type: object
+      required: [title, status, code]
+      properties:
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string, description: English text for developers. }
+        code: { type: string, description: Stable; localise by it. }
