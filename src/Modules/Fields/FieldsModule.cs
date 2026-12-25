@@ -3,6 +3,7 @@ using Common.Messaging;
 using Fields.Contracts;
 using Fields.Data;
 using Fields.Facade;
+using Fields.Features;
 using FluentValidation;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,7 @@ public static class FieldsModule
         services.AddDbContext<FieldsDbContext>(options => ConfigureDbContext(options, connectionString));
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IFieldsQueries, FieldsQueries>();
+        services.AddScoped<FieldSearch>();
 
         services.AddModuleHandlers(typeof(FieldsModule).Assembly);
         services.AddValidatorsFromAssembly(typeof(FieldsModule).Assembly, includeInternalTypes: true);

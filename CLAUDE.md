@@ -45,7 +45,7 @@ frontend/                      Clients. Has its own CLAUDE.md; backend rules do 
 | Module | Owns | Schema | Depth |
 |---|---|---|---|
 | Identity | Users by phone, SMS codes, roles, refresh tokens. Issues JWTs | `identity` | core |
-| Fields | Complexes, fields, opening hours, price grid (information only), geo location (PostGIS) | `fields` | core |
+| Fields | Complexes, fields, opening hours, price grid (information only), geo location (PostGIS), search and free hours: busy periods come from `IBookingsQueries`. Hours are a hint, the hold decides | `fields` | core |
 | Bookings | Slots and **the booking process and its timers**: hold, booking end, owner blocks | `bookings` | core |
 | Matches | Matches, seats, captains, join requests, team split, score | `matches` | core |
 | Players | Profile, Elo rating log, friends, reputation. Others read names and ratings through `IPlayersQueries` | `players` | thin |
@@ -108,7 +108,7 @@ A module is a business area, not a table. Add new modules with `/add-module`.
 Modules/Bookings/
   BookingsModule.cs            public static: AddBookings(...), MapBookings(...)
   Domain/                      Booking.cs, BookingErrors.cs, BookingStatus.cs, BookingHeldDomainEvent.cs
-  Features/                    HoldSlot.cs, CancelBooking.cs, GetFieldSchedule.cs — one file per use case
+  Features/                    HoldSlot.cs, CancelBooking.cs — one file per use case
   Data/                        BookingsDbContext.cs, Configurations/, Migrations/
   Consumers/                   Handlers for other modules' integration events
   Timers/                      Scheduled-message handlers (HoldExpired, BookingEnded, ...)

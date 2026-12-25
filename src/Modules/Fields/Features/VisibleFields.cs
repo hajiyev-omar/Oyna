@@ -14,7 +14,7 @@ internal sealed record ComplexInfo(
     IReadOnlyList<string> Amenities);
 
 /// <summary>A bookable field. <see cref="Id"/> is the <c>fieldId</c> of POST /bookings/holds.</summary>
-internal sealed record FieldItem(
+internal record FieldItem(
     Guid Id,
     string Name,
     ComplexInfo Complex,

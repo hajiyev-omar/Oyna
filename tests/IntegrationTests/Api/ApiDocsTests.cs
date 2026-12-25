@@ -84,6 +84,7 @@ public sealed class ApiDocsTests(PostgresFixture postgres)
     [Theory]
     [InlineData("/api/v1/admin/users", "id,number,phone,roles,status,blockedUntil,createdAt,player")]
     [InlineData("/api/v1/admin/users/{id}/actions", "id,action,reason,admin,at,role,blockedUntil")]
+    [InlineData("/api/v1/fields", "distanceMeters,hours,id,name,complex,format,surface,indoor,lengthMeters,widthMeters,priceFromMinor,priceToMinor,photoIds")]
     public async Task Each_page_should_have_the_items_of_its_own_feature(string path, string fields)
     {
         await using var factory = new DevelopmentFactory(postgres);
