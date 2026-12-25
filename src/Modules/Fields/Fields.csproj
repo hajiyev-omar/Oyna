@@ -7,7 +7,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\SharedKernel\SharedKernel.csproj" />
     <ProjectReference Include="..\..\Common\Common.csproj" />
+    <ProjectReference Include="..\Bookings.Contracts\Bookings.Contracts.csproj" />
     <ProjectReference Include="..\Fields.Contracts\Fields.Contracts.csproj" />
+    <ProjectReference Include="..\Settings.Contracts\Settings.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,5 +1,7 @@
+using Bookings.Contracts;
 using Bookings.Data;
 using Bookings.Domain;
+using Bookings.Facade;
 using Bookings.Timers;
 using Common.Endpoints;
 using Common.Messaging;
@@ -36,6 +38,7 @@ public static class BookingsModule
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<BookingsOptions>, BookingsOptionsValidator>());
         services.TryAddSingleton(TimeProvider.System);
 
+        services.AddScoped<IBookingsQueries, BookingsQueries>();
         services.AddScoped<HoldExpiry>();
         services.AddScoped<HoldExpiredTimer>();
 
