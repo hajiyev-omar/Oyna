@@ -3,6 +3,7 @@ using Bookings;
 using Companies;
 using Fields;
 using Identity;
+using Matches;
 using Microsoft.EntityFrameworkCore;
 using Players;
 using Settings;
@@ -43,6 +44,7 @@ internal static class DatabaseBootstrap
         await services.MigrateTeamsAsync(cancellationToken);
         await services.MigrateSettingsAsync(cancellationToken);
         await services.MigrateBookingsAsync(cancellationToken);
+        await services.MigrateMatchesAsync(cancellationToken);
         await services.MigrateMessagingAsync();
     }
 

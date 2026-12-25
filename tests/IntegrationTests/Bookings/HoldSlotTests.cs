@@ -296,22 +296,31 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Confirmed_bookings_should_count_towards_the_limit_until_they_end()
+    public async Task Matches_should_count_towards_the_limit_and_the_time_wherever_the_player_joined_them()
     {
         var user = NewId();
-        for (var i = 0; i < 2; i++)
-        {
-            var booking = (await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(i * 5))).Value;
-            await BookingSql.SetStatusAsync(Db, booking.BookingId, "Confirmed");
-        }
+        _harness.Matches.Add(user, NewId(), _harness.Start);
 
-        var blocked = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(10));
+        var overlap = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddMinutes(30));
+        var next = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(1));   // starts when the match ends
+        await BookingSql.SetStatusAsync(Db, next.Value.BookingId, "Confirmed");
+        _harness.Matches.Add(user, next.Value.BookingId, _harness.Start.AddHours(1));
+        var third = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(10));
 
-        _harness.Clock.SetUtcNow(_harness.Start.AddHours(1));   // the first one has just ended, its timer has not run
-        var allowed = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start);
+        overlap.Error.ShouldBe(BookingErrors.TimeOverlap);
+        third.Error.ShouldBe(BookingErrors.TooManyActiveBookings);
+    }
 
-        blocked.Error.ShouldBe(BookingErrors.TooManyActiveBookings);
-        allowed.IsSuccess.ShouldBeTrue();
+    [Fact]
+    public async Task A_hold_whose_match_is_not_confirmed_yet_should_ask_to_retry()
+    {
+        var user = NewId();
+        var first = (await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start)).Value;
+        _harness.Matches.Add(user, first.BookingId, _harness.Start);
+
+        var next = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(5));
+
+        next.Error.ShouldBe(BookingErrors.NotReady);
     }
 
     [Fact]
@@ -319,8 +328,7 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
     {
         var user = NewId();
         _harness.Settings.Current = _harness.Settings.Current with { ActiveMatchLimit = 1 };
-        var first = (await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start)).Value;
-        await BookingSql.SetStatusAsync(Db, first.BookingId, "Confirmed");
+        _harness.Matches.Add(user, NewId(), _harness.Start);
 
         var blocked = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(5));
         _harness.Settings.Current = _harness.Settings.Current with { ActiveMatchLimit = 3 };
@@ -405,6 +413,21 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
         var row = await ReadBookingAsync(staleHold.Id);
         row.Status.ShouldBe("Held");      // the timer will expire it; this request must not have half-applied it
         row.Version.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task An_overdue_hold_with_a_match_should_keep_the_slot()
+    {
+        var field = NewId();
+        var user = NewId();
+        var held = (await _harness.HoldAsync(user, NewId(), field, _harness.Start)).Value;
+        _harness.Matches.Add(user, held.BookingId, _harness.Start);   // created in time, MatchCreatedV1 is late
+        _harness.Clock.Advance(TimeSpan.FromMinutes(11));
+
+        var rival = await _harness.HoldAsync(NewId(), NewId(), field, _harness.Start);
+
+        rival.Error.ShouldBe(BookingErrors.SlotTaken);
+        (await ReadBookingAsync(held.BookingId)).Status.ShouldBe("Held");
     }
 
     // ---- optimistic concurrency ----

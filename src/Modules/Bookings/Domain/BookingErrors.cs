@@ -23,7 +23,19 @@ internal static class BookingErrors
         "Bookings.HoldAlreadyActive", "You already hold a slot. Create its match or give it back.");
 
     public static readonly Error TooManyActiveBookings = Error.Conflict(
-        "Bookings.TooManyActiveBookings", "You have too many active bookings.");
+        "Bookings.TooManyActiveBookings", "You have too many active matches.");
+
+    public static readonly Error TimeOverlap = Error.Conflict(
+        "Bookings.TimeOverlap", "You have a match at this time.");
+
+    public static readonly Error NotReady = Error.Conflict(
+        "Bookings.NotReady", "Your last match is still being saved. Retry in a moment.");
+
+    public static readonly Error HoldNotFound = Error.NotFound(
+        "Bookings.HoldNotFound", "You hold no such slot.");
+
+    public static readonly Error HasMatch = Error.Conflict(
+        "Bookings.HasMatch", "This slot already has a match. Cancel the match instead.");
 
     public static readonly Error RequestPayloadMismatch = Error.Conflict(
         "Bookings.RequestPayloadMismatch", "This request id was already used with a different request.");

@@ -25,3 +25,20 @@ public sealed record BookingExpiredV1(
     DateTimeOffset OccurredAt,
     long Version,
     Guid BookingId);
+
+/// <summary>T9, T10, T11: the slot is free again. Matches: S4, a match that is still active is cancelled.</summary>
+/// <param name="Reason">ByCaptain, NotGathered, ByOwner or ByAdmin.</param>
+public sealed record BookingCancelledV1(
+    Guid EventId,
+    DateTimeOffset OccurredAt,
+    long Version,
+    Guid BookingId,
+    string Reason);
+
+/// <summary>T8: the time of a confirmed booking is over. Matches: the match is finished.</summary>
+public sealed record BookingCompletedV1(
+    Guid EventId,
+    DateTimeOffset OccurredAt,
+    long Version,
+    Guid BookingId,
+    Guid OwnerId);

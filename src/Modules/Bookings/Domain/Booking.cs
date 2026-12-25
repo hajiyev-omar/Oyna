@@ -97,34 +97,3 @@ internal sealed class Booking
         };
     }
 }
-
-/// <summary>bookings.requests: one row per (user, RequestId), written in the same transaction as the change.</summary>
-internal sealed class IdempotentRequest
-{
-    private IdempotentRequest()
-    {
-    }
-
-    public Guid UserId { get; private set; }
-
-    public Guid RequestId { get; private set; }
-
-    public byte[] PayloadHash { get; private set; } = [];
-
-    public int StatusCode { get; private set; }
-
-    public string? Response { get; private set; }
-
-    public DateTimeOffset CreatedAt { get; private set; }
-
-    public static IdempotentRequest Create(
-        Guid userId, Guid requestId, byte[] payloadHash, int statusCode, string response, DateTimeOffset now) => new()
-    {
-        UserId = userId,
-        RequestId = requestId,
-        PayloadHash = payloadHash,
-        StatusCode = statusCode,
-        Response = response,
-        CreatedAt = now,
-    };
-}

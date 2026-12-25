@@ -26,4 +26,25 @@ internal sealed class BookingsQueries(BookingsDbContext db, TimeProvider clock) 
         return [.. periods.Select(b => new BusyPeriod(
             b.FieldId, new DateTimeOffset(b.Period.LowerBound), new DateTimeOffset(b.Period.UpperBound)))];
     }
+
+    public async Task<SlotHold?> GetHoldAsync(Guid bookingId, CancellationToken cancellationToken) =>
+        ToHold(await db.Bookings.AsNoTracking()
+            .SingleOrDefaultAsync(b => b.Id == bookingId && b.Kind == BookingKind.Match, cancellationToken));
+
+    public async Task<SlotHold?> GetLiveHoldOfAsync(Guid playerId, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        return ToHold(await db.Bookings.AsNoTracking().SingleOrDefaultAsync(
+            b => b.HeldBy == playerId && b.Status == BookingStatus.Held && b.HoldExpiresAt > now, cancellationToken));
+    }
+
+    private static SlotHold? ToHold(Booking? booking) => booking is null ? null : new SlotHold(
+        booking.Id,
+        booking.FieldId,
+        booking.HeldBy!.Value,
+        booking.StartsAt,
+        booking.EndsAt,
+        booking.PriceMinor,
+        booking.HoldExpiresAt!.Value,
+        booking.Status == BookingStatus.Held);
 }

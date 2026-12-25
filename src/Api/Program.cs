@@ -9,6 +9,7 @@ using Common.Messaging;
 using Companies;
 using Fields;
 using Identity;
+using Matches;
 using Players;
 using Settings;
 using Teams;
@@ -27,6 +28,7 @@ builder.Services.AddPlayers(builder.Configuration);
 builder.Services.AddTeams(builder.Configuration);
 builder.Services.AddSettings(builder.Configuration);
 builder.Services.AddBookings(builder.Configuration);
+builder.Services.AddMatches(builder.Configuration);
 builder.Services.AddHandlerDecorators();   // once, after every module: see HandlerRegistration
 builder.Host.UseOynaMessaging(builder.Configuration);
 if (builder.Environment.IsDevelopment())
@@ -78,6 +80,7 @@ api.MapPlayers();
 api.MapTeams();
 api.MapSettings();
 api.MapBookings();
+api.MapMatches();
 
 app.Run();
 

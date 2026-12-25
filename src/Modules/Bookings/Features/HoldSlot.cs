@@ -9,6 +9,7 @@ using Common.Identity;
 using Common.Messaging;
 using Fields.Contracts;
 using FluentValidation;
+using Matches.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -38,6 +39,16 @@ internal static class HoldSlot
         /// <summary>True when the response is a stored one (HTTP 200 instead of 201). Not part of the stored body.</summary>
         [JsonIgnore]
         public bool Replayed { get; init; }
+
+        public static Response Of(Booking booking, DateTimeOffset now) => new(
+            booking.Id,
+            booking.Status.ToString(),
+            booking.FieldId,
+            booking.StartsAt,
+            booking.EndsAt,
+            booking.PriceMinor,
+            booking.HoldExpiresAt!.Value,
+            now);
     }
 
     internal sealed record Command(Guid UserId, Guid RequestId, Guid FieldId, DateTimeOffset StartsAt, DateTimeOffset EndsAt)
@@ -59,12 +70,12 @@ internal static class HoldSlot
         IDbContextOutbox<BookingsDbContext> outbox,
         HoldExpiry expiry,
         IFieldsQueries fields,
+        IMatchesQueries matches,
         ISettingsQueries settings,
         TimeProvider clock) : ICommandHandler<Command, Response>
     {
         private const string OverlapConstraint = "ex_bookings_no_overlap";
         private const string OneHoldConstraint = "ux_bookings_one_hold_per_player";
-        private const string RequestKeyConstraint = "pk_requests";
 
         public async Task<Result<Response>> Handle(Command command, CancellationToken cancellationToken)
         {
@@ -108,8 +119,7 @@ internal static class HoldSlot
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             // 4. One player at a time: serialises the player's own holds and the limit count below.
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT pg_advisory_xact_lock(hashtext({command.UserId.ToString()}))", cancellationToken);
+            await db.Database.LockPlayerAsync(command.UserId, cancellationToken);
 
             var now = clock.GetUtcNow();
 
@@ -124,8 +134,7 @@ internal static class HoldSlot
             //     that as a deadlock, one victim per second, which a client would see as a 500. Queued here, the
             //     loser instead meets the committed booking and gets a plain SlotTaken. Taken after the player's lock,
             //     in the same order by everyone, so the two locks cannot form a cycle.
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT pg_advisory_xact_lock(hashtext({"field:" + command.FieldId}))", cancellationToken);
+            await db.Database.LockFieldAsync(command.FieldId, cancellationToken);
 
             // 6. Expired holds of this field and of this player step aside (conditional UPDATE, 0 rows = nothing to do).
             //    Each one publishes BookingExpiredV1 into this transaction's outbox: an early return below rolls back
@@ -133,21 +142,9 @@ internal static class HoldSlot
             await expiry.ExpireOverdueAsync(command.FieldId, command.UserId, now, cancellationToken);
 
             // 7. Limits. The Held check is more specific than the total, so it goes first.
-            if (await db.Bookings.AnyAsync(b => b.HeldBy == command.UserId && b.Status == BookingStatus.Held, cancellationToken))
+            if (await CheckLimitsAsync(command, platform, cancellationToken) is { } refused)
             {
-                return BookingErrors.HoldAlreadyActive;
-            }
-
-            // A confirmed booking counts until its period ends, even if the BookingEnded timer is late.
-            var utcNow = now.UtcDateTime;
-            var active = await db.Bookings.CountAsync(
-                b => b.HeldBy == command.UserId
-                     && (b.Status == BookingStatus.Held
-                         || (b.Status == BookingStatus.Confirmed && b.Period.UpperBound > utcNow)),
-                cancellationToken);
-            if (active >= platform.ActiveMatchLimit)
-            {
-                return BookingErrors.TooManyActiveBookings;
+                return refused;
             }
 
             // 8. Domain rules and the insert.
@@ -159,7 +156,7 @@ internal static class HoldSlot
             }
 
             var booking = created.Value;
-            var response = ToResponse(booking, now);
+            var response = Response.Of(booking, now);
             db.Bookings.Add(booking);
             db.Requests.Add(IdempotentRequest.Create(
                 command.UserId, command.RequestId, hash, 201, JsonSerializer.Serialize(response), now));
@@ -176,7 +173,7 @@ internal static class HoldSlot
             {
                 return BookingErrors.HoldAlreadyActive;
             }
-            catch (DbUpdateException ex) when (ex.IsUniqueViolation(RequestKeyConstraint))
+            catch (DbUpdateException ex) when (ex.IsUniqueViolation(IdempotentRequest.KeyConstraint))
             {
                 // Cannot happen under the player's advisory lock; kept as the last line of defence.
                 db.ChangeTracker.Clear();
@@ -191,6 +188,28 @@ internal static class HoldSlot
             await transaction.CommitAsync(cancellationToken);
             await outbox.FlushOutgoingMessagesAsync();
             return response;
+        }
+
+        private async Task<Error?> CheckLimitsAsync(
+            Command command, PlatformSettings platform, CancellationToken cancellationToken)
+        {
+            var held = await db.Bookings
+                .Where(b => b.HeldBy == command.UserId && b.Status == BookingStatus.Held)
+                .Select(b => (Guid?)b.Id)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (held is { } bookingId)
+            {
+                // With a match it is only waiting for MatchCreatedV1 or MatchCancelledV1.
+                return (await matches.FindBookingsWithMatchAsync([bookingId], cancellationToken)).Count > 0
+                    ? BookingErrors.NotReady
+                    : BookingErrors.HoldAlreadyActive;
+            }
+
+            // By seats, not by held_by: the captaincy can be handed over, and joining counts too.
+            var active = await matches.GetActiveMatchesAsync(command.UserId, cancellationToken);
+            return active.Count >= platform.ActiveMatchLimit ? BookingErrors.TooManyActiveBookings
+                : active.Any(m => m.StartsAt < command.EndsAt && command.StartsAt < m.EndsAt) ? BookingErrors.TimeOverlap
+                : null;
         }
 
         private async Task<Result<Response>?> FindStoredAsync(
@@ -216,16 +235,6 @@ internal static class HoldSlot
             var original = JsonSerializer.Deserialize<Response>(stored.Response!)!;
             return original with { ServerTime = now, Replayed = true };
         }
-
-        private static Response ToResponse(Booking booking, DateTimeOffset now) => new(
-            booking.Id,
-            booking.Status.ToString(),
-            booking.FieldId,
-            booking.StartsAt,
-            booking.EndsAt,
-            booking.PriceMinor,
-            booking.HoldExpiresAt!.Value,
-            now);
 
         private static SlotHeldV1 ToSlotHeld(Booking booking, DateTimeOffset now) => new(
             Guid.NewGuid(),
@@ -254,11 +263,11 @@ internal static class HoldSlot
 
                     var result = await handler.Handle(command, cancellationToken);
 
-                    // 201 for a new hold, 200 for a replay of the same request. No Location: there is no GET yet.
+                    // 201 for a new hold, 200 for a replay of the same request.
                     return result.Match(
                         response => response.Replayed
                             ? Results.Ok(response)
-                            : Results.Json(response, statusCode: StatusCodes.Status201Created),
+                            : Results.Created($"/api/v1/{GetCurrentHold.Route}", response),
                         CustomResults.Problem);
                 })
                 .WithTags("Bookings")

@@ -22,6 +22,7 @@
     <ProjectReference Include="..\..\src\Modules\Companies\Companies.csproj" />
     <ProjectReference Include="..\..\src\Modules\Fields\Fields.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\Identity.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Matches\Matches.csproj" />
     <ProjectReference Include="..\..\src\Modules\Players\Players.csproj" />
     <ProjectReference Include="..\..\src\Modules\Teams\Teams.csproj" />
     <ProjectReference Include="..\..\src\Modules\Settings\Settings.csproj" />

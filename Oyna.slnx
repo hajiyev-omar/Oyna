@@ -13,6 +13,8 @@
     <Project Path="src/Modules/Fields/Fields.csproj" />
     <Project Path="src/Modules/Identity.Contracts/Identity.Contracts.csproj" />
     <Project Path="src/Modules/Identity/Identity.csproj" />
+    <Project Path="src/Modules/Matches.Contracts/Matches.Contracts.csproj" />
+    <Project Path="src/Modules/Matches/Matches.csproj" />
     <Project Path="src/Modules/Players.Contracts/Players.Contracts.csproj" />
     <Project Path="src/Modules/Players/Players.csproj" />
     <Project Path="src/Modules/Settings.Contracts/Settings.Contracts.csproj" />
@@ -26,6 +28,7 @@
     <Project Path="tests/Companies.UnitTests/Companies.UnitTests.csproj" />
     <Project Path="tests/Fields.UnitTests/Fields.UnitTests.csproj" />
     <Project Path="tests/IntegrationTests/IntegrationTests.csproj" />
+    <Project Path="tests/Matches.UnitTests/Matches.UnitTests.csproj" />
     <Project Path="tests/Players.UnitTests/Players.UnitTests.csproj" />
     <Project Path="tests/Settings.UnitTests/Settings.UnitTests.csproj" />
     <Project Path="tests/Teams.UnitTests/Teams.UnitTests.csproj" />

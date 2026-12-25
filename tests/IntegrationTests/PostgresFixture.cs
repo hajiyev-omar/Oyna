@@ -4,6 +4,7 @@ using Bookings;
 using Companies;
 using Fields;
 using Identity;
+using Matches;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -59,7 +60,8 @@ public sealed class PostgresFixture : IAsyncLifetime
             .AddPlayers(builder.Configuration)
             .AddTeams(builder.Configuration)
             .AddSettings(builder.Configuration)
-            .AddBookings(builder.Configuration);
+            .AddBookings(builder.Configuration)
+            .AddMatches(builder.Configuration);
         builder.UseWolverine(options => Messaging.Configure(options, connectionString));
         _host = builder.Build();
 

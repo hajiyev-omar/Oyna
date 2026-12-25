@@ -1,0 +1,78 @@
+using SharedKernel;
+
+namespace Matches.Domain;
+
+/// <summary>
+/// A match and all its seats, read under the lock of the match row. Every rule about places is here; the unique indexes
+/// stay as the guarantee.
+/// </summary>
+internal sealed class Lobby(Match match, IReadOnlyCollection<Seat> seats)
+{
+    private readonly List<Seat> _seats = [.. seats];
+
+    public Match Match { get; } = match;
+
+    public IEnumerable<Seat> Taken => _seats.Where(s => s.IsTaken).OrderBy(s => s.SeatNo);
+
+    public int Empty => Match.Capacity - _seats.Count(s => s.IsTaken);
+
+    public bool IsFull => Empty == 0;
+
+    public Seat? Find(Guid playerId) => _seats.SingleOrDefault(s => s.IsTaken && s.PlayerId == playerId);
+
+    /// <summary>Null while the match waits for its start: until then the captain and the players can change it.</summary>
+    public Error? CheckOpen(DateTimeOffset now) =>
+        Match.StatusAt(now) != MatchStatus.Active ? MatchesErrors.NotActive
+        : now >= Match.StartsAt ? MatchesErrors.Started
+        : null;
+
+    /// <summary>S1. A free place that somebody left too late goes first, so the leaver counts as replaced.</summary>
+    public Result<Seat> Take(Guid playerId, SeatSource source, bool isNew, DateTimeOffset now)
+    {
+        if (IsFull)
+        {
+            return MatchesErrors.MatchFull;
+        }
+
+        var busy = _seats.Where(s => s.IsTaken).Select(s => s.SeatNo).ToHashSet();
+        var left = _seats.Where(s => s.IsLate && s.ReplacedBySeatId is null && !busy.Contains(s.SeatNo))
+            .MinBy(s => s.EndedAt);
+        var seatNo = left?.SeatNo ?? Enumerable.Range(1, Match.Capacity).First(no => !busy.Contains(no));
+
+        var seat = new Seat(Match, seatNo, playerId, source, isNew, now);
+        _seats.Add(seat);
+        if (left is not null)
+        {
+            left.ReplacedBySeatId = seat.Id;
+        }
+
+        NoteFull(now);
+        return seat;
+    }
+
+    /// <summary>
+    /// The gathering deadline (A3). An early, repeated or late run changes nothing: the state decides, not the message.
+    /// </summary>
+    public bool MissedGathering(DateTimeOffset now) =>
+        CheckOpen(now) is null
+        && now >= Match.GatherDeadline
+        && !IsFull
+        && !(Match.WasFullLate && Empty <= Match.MaxEmptyAfterFull);
+
+    /// <summary>S4 for everyone who is in the match.</summary>
+    public void Cancel(CancelReason reason, DateTimeOffset now)
+    {
+        Match.Cancel(reason);
+        foreach (var seat in _seats.Where(s => s.IsTaken))
+        {
+            seat.End(SeatStatus.Released, now);
+        }
+    }
+
+    /// <summary>Too late for a match that is full, or was full after the free time: only handing over is left (M-28d).</summary>
+    public bool CanBeCancelled(DateTimeOffset now) =>
+        CheckOpen(now) is null && !(now >= Match.FreeLeaveUntil && (IsFull || Match.WasFullLate));
+
+    /// <summary>Called when a place is taken and before one is given up: those are the ends of every full time.</summary>
+    private void NoteFull(DateTimeOffset now) => Match.WasFullLate |= IsFull && now >= Match.FreeLeaveUntil;
+}

@@ -1,3 +1,4 @@
+using Bookings.Consumers;
 using Bookings.Contracts;
 using Bookings.Data;
 using Bookings.Facade;
@@ -5,6 +6,7 @@ using Bookings.Timers;
 using Common.Endpoints;
 using Common.Messaging;
 using FluentValidation;
+using Matches.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -23,6 +25,9 @@ public static class BookingsModule
     /// </summary>
     public sealed record HoldExpired(Guid BookingId);
 
+    /// <summary>Timer message T8, scheduled when a booking is confirmed. Public for the same reason.</summary>
+    public sealed record BookingEnded(Guid BookingId);
+
     public static IServiceCollection AddBookings(this IServiceCollection services, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString("Database")
@@ -34,7 +39,10 @@ public static class BookingsModule
 
         services.AddScoped<IBookingsQueries, BookingsQueries>();
         services.AddScoped<HoldExpiry>();
+        services.AddScoped<BookingTransitions>();
         services.AddScoped<HoldExpiredTimer>();
+        services.AddScoped<BookingEndedTimer>();
+        services.AddScoped<MatchEventsConsumer>();
 
         services.AddModuleHandlers(typeof(BookingsModule).Assembly);
         services.AddValidatorsFromAssembly(typeof(BookingsModule).Assembly, includeInternalTypes: true);
@@ -49,6 +57,30 @@ public static class BookingsModule
         await using var scope = scopes.CreateAsyncScope();
         var timer = scope.ServiceProvider.GetRequiredService<HoldExpiredTimer>();
         return await timer.RunAsync(message.BookingId, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleBookingEndedAsync(
+        IServiceScopeFactory scopes, BookingEnded message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<BookingEndedTimer>().RunAsync(message.BookingId, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleMatchCreatedAsync(
+        IServiceScopeFactory scopes, MatchCreatedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<MatchEventsConsumer>().HandleAsync(message, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleMatchCancelledAsync(
+        IServiceScopeFactory scopes, MatchCancelledV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<MatchEventsConsumer>().HandleAsync(message, cancellationToken);
     }
 
     public static IEndpointRouteBuilder MapBookings(this IEndpointRouteBuilder app) =>

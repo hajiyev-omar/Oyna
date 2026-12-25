@@ -9,12 +9,15 @@
     <ProjectReference Include="..\SharedKernel\SharedKernel.csproj" />
     <ProjectReference Include="..\Common\Common.csproj" />
     <ProjectReference Include="..\Modules\Bookings\Bookings.csproj" />
+    <ProjectReference Include="..\Modules\Bookings.Contracts\Bookings.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Companies\Companies.csproj" />
     <ProjectReference Include="..\Modules\Companies.Contracts\Companies.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Fields\Fields.csproj" />
     <ProjectReference Include="..\Modules\Fields.Contracts\Fields.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Identity\Identity.csproj" />
     <ProjectReference Include="..\Modules\Identity.Contracts\Identity.Contracts.csproj" />
+    <ProjectReference Include="..\Modules\Matches\Matches.csproj" />
+    <ProjectReference Include="..\Modules\Matches.Contracts\Matches.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Players\Players.csproj" />
     <ProjectReference Include="..\Modules\Teams\Teams.csproj" />
     <ProjectReference Include="..\Modules\Settings\Settings.csproj" />

@@ -12,7 +12,21 @@ public interface IFieldsQueries
         DateTimeOffset startsAt,
         DateTimeOffset endsAt,
         CancellationToken cancellationToken);
+
+    /// <summary>What a match copies to show the field later, also when the complex is hidden. Null when there is no such field.</summary>
+    Task<FieldCard?> GetFieldCardAsync(Guid fieldId, CancellationToken cancellationToken);
 }
+
+/// <param name="Format">5x5, 6x6, 7x7, 8x8 or 11x11.</param>
+public sealed record FieldCard(
+    string Name,
+    string ComplexName,
+    string Address,
+    string District,
+    double Latitude,
+    double Longitude,
+    string Format,
+    bool Indoor);
 
 /// <param name="Status">When not <see cref="SlotQuoteStatus.Available"/>, the other fields carry no meaning.</param>
 /// <param name="OwnerId">Owner of the field's complex.</param>
