@@ -596,6 +596,7 @@ public sealed class TeamsApiTests(PostgresFixture postgres, FilesFixture files) 
     private async Task<Player> JoinedAsync(Team team, string role)
     {
         var player = await NewPlayerAsync(role);
+        _clock.Advance(TimeSpan.FromSeconds(1));   // lists are ordered by the time of joining
         await InviteAsync(team.Captain, team, player);
         (await JoinAsync(player, team)).ShouldBe("Member");
         if (role != "Player")
