@@ -56,6 +56,8 @@ public sealed class ApiDocsTests(PostgresFixture postgres)
     [InlineData("/api/v1/matches/{id}/join", "200", "membership")]
     [InlineData("/api/v1/matches/{id}/invitations", "requestBody", "playerIds,teamId")]
     [InlineData("/api/v1/match-invites/{code}/join", "200", "matchId")]
+    [InlineData("/api/v1/matches/{id}/leave", "200", "isLate")]
+    [InlineData("/api/v1/matches/{id}/split/suggestion", "200", "sideA,sideB,difference")]
     [InlineData("/api/v1/auth/otp", "202", "expiresInSeconds,resendInSeconds")]
     [InlineData("/api/v1/auth/otp/verify", "200", "accessToken,accessTokenExpiresAt,refreshToken,refreshTokenExpiresAt,serverTime,user,isNewUser")]
     [InlineData("/api/v1/auth/refresh", "200", "accessToken,accessTokenExpiresAt,refreshToken,refreshTokenExpiresAt,serverTime,user,isNewUser")]

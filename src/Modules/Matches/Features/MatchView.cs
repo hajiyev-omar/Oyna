@@ -22,7 +22,20 @@ internal sealed record Gathering(DateTimeOffset Deadline, bool IsOver);
 
 internal sealed record SideView(Guid? CaptainId, IReadOnlyList<Guid> PlayerIds, int? AverageRating);
 
-internal sealed record SplitView(SideView SideA, SideView SideB, int? Difference);
+internal sealed record SplitView(SideView SideA, SideView SideB, int? Difference)
+{
+    /// <summary>The averages are of the visible ratings only: an average with a hidden one would tell it.</summary>
+    public static SplitView Of(
+        Sides sides, Guid captainA, Guid? captainB, IReadOnlyDictionary<Guid, PlayerSummary> players)
+    {
+        var (a, b) = (AverageOf(sides.A), AverageOf(sides.B));
+        return new SplitView(
+            new SideView(captainA, sides.A, a), new SideView(captainB, sides.B, b), a is null || b is null ? null : Math.Abs(a.Value - b.Value));
+
+        int? AverageOf(IReadOnlyList<Guid> side) =>
+            side.Average(id => players[id].Rating) is { } average ? (int)Math.Round(average) : null;
+    }
+}
 
 internal sealed record MyPart(
     string Membership, bool IsCaptain, int? RequestCount, bool CanCancel, bool RatingFits, bool PositionFits);
@@ -107,7 +120,9 @@ internal sealed record MatchView(
                         s.SeatNo, s.PlayerId == match.CaptainId, s.Source == SeatSource.WrittenIn);
                 }),
             ],
-            Split: null,
+            isMember && match.SplitAt is not null
+                ? SplitView.Of(new Sides(SideOf(Side.A), SideOf(Side.B)), match.CaptainId, match.SideBCaptainId, summaries)
+                : null,
             new MyPart(
                 MembershipOf(isMember, open).ToString(),
                 isCaptain,
@@ -116,6 +131,8 @@ internal sealed record MatchView(
                 match.Conditions.FitsRating(caller?.Rating),
                 match.NeededPosition is null || caller is null || caller.Position == match.NeededPosition.ToString()),
             now);
+
+        List<Guid> SideOf(Side side) => [.. present.Where(s => s.Side == side).Select(s => s.PlayerId)];
     }
 
     private static Membership MembershipOf(bool isMember, OpenJoin? open) =>

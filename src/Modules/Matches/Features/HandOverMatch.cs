@@ -38,13 +38,8 @@ internal static class HandOverMatch
                 return refused;
             }
 
-            if (lobby.Find(command.PlayerId) is null)
-            {
-                return MatchesErrors.PlayerNotInMatch;
-            }
-
-            lobby.Match.CaptainId = command.PlayerId;
-            return command.Leave ? lobby.Leave(command.UserId, now) : Result.Success();
+            var handedOver = lobby.HandOver(command.PlayerId);
+            return handedOver.IsSuccess && command.Leave ? lobby.Leave(command.UserId, now) : handedOver;
         }
     }
 

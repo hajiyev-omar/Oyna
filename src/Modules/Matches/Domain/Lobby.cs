@@ -66,6 +66,16 @@ internal sealed class Lobby(Match match, IReadOnlyCollection<Seat> seats)
         var seatNo = left?.SeatNo ?? Enumerable.Range(1, Match.Capacity).First(no => !busy.Contains(no));
 
         var seat = new Seat(Match, seatNo, playerId, source, isNew, now);
+        if (Match.SplitAt is not null)
+        {
+            // The sides are confirmed already: the smaller one gets the player.
+            seat.Side = Taken.Count(s => s.Side == Side.B) < Taken.Count(s => s.Side == Side.A) ? Side.B : Side.A;
+            if (seat.Side == Side.B)
+            {
+                Match.SideBCaptainId ??= playerId;
+            }
+        }
+
         _seats.Add(seat);
         if (left is not null)
         {
@@ -116,6 +126,49 @@ internal sealed class Lobby(Match match, IReadOnlyCollection<Seat> seats)
         return Result.Success();
     }
 
+    /// <summary>The captain of the match is always on side A, so a captain from side B takes the split away.</summary>
+    public Result HandOver(Guid playerId)
+    {
+        if (Find(playerId) is not { } seat)
+        {
+            return MatchesErrors.PlayerNotInMatch;
+        }
+
+        Match.CaptainId = playerId;
+        if (seat.Side == Side.B)
+        {
+            (Match.SplitAt, Match.SideBCaptainId) = (null, null);
+            _seats.ForEach(s => s.Side = null);
+        }
+
+        return Result.Success();
+    }
+
+    /// <summary>Sides make sense when nobody is waited for any more.</summary>
+    public Error? CheckSplit(Guid userId, DateTimeOffset now) =>
+        CheckCaptain(userId, now) ?? (IsFull || now >= Match.GatherDeadline ? null : MatchesErrors.NotGathered);
+
+    public Result Split(IReadOnlyCollection<Guid> sideA, IReadOnlyCollection<Guid> sideB, Guid captainB, DateTimeOffset now)
+    {
+        var everybody = Taken.Select(s => s.PlayerId).ToHashSet();
+        if (sideA.Count + sideB.Count != everybody.Count
+            || !everybody.SetEquals(sideA.Concat(sideB))
+            || Math.Abs(sideA.Count - sideB.Count) > 1
+            || !sideA.Contains(Match.CaptainId)
+            || !sideB.Contains(captainB))
+        {
+            return MatchesErrors.InvalidSplit;
+        }
+
+        foreach (var seat in Taken)
+        {
+            seat.Side = sideA.Contains(seat.PlayerId) ? Side.A : Side.B;
+        }
+
+        (Match.SplitAt, Match.SideBCaptainId) = (now, captainB);
+        return Result.Success();
+    }
+
     /// <summary>
     /// The gathering deadline (A3). An early, repeated or late run changes nothing: the state decides, not the message.
     /// </summary>
@@ -143,6 +196,10 @@ internal sealed class Lobby(Match match, IReadOnlyCollection<Seat> seats)
     {
         NoteFull(now);
         seat.End(status, now, isLate);
+        if (Match.SideBCaptainId == seat.PlayerId)
+        {
+            Match.SideBCaptainId = Taken.FirstOrDefault(s => s.Side == Side.B)?.PlayerId;
+        }
     }
 
     /// <summary>Called when a place is taken and before one is given up: those are the ends of every full time.</summary>
