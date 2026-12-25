@@ -12,18 +12,16 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
         {
             table.HasCheckConstraint("ck_kind", "kind IN ('Match', 'OwnerBlock')");
             table.HasCheckConstraint("ck_status",
-                "status IN ('Held', 'Collecting', 'Confirmed', 'Completed', 'Expired', 'Cancelled')");
+                "status IN ('Held', 'Confirmed', 'Completed', 'Expired', 'Cancelled')");
             table.HasCheckConstraint("ck_cancel_reason_value",
-                "cancel_reason IN ('CollectionFailed', 'ByCaptain', 'ByOwner', 'ByAdmin')");
+                "cancel_reason IN ('ByCaptain', 'NotGathered', 'ByOwner', 'ByAdmin')");
             table.HasCheckConstraint("ck_price", "price_minor >= 0");
-            table.HasCheckConstraint("ck_commission", "commission_bps BETWEEN 0 AND 10000");
             table.HasCheckConstraint("ck_version", "version >= 1");
             table.HasCheckConstraint("ck_period_shape",
                 "NOT isempty(period) AND lower_inc(period) AND NOT upper_inc(period)");
             table.HasCheckConstraint("ck_cancel_reason", "(status = 'Cancelled') = (cancel_reason IS NOT NULL)");
             table.HasCheckConstraint("ck_match_fields",
-                "kind <> 'Match' OR num_nonnulls(held_by, hold_expires_at, collection_deadline, free_cancel_until) = 4");
-            table.HasCheckConstraint("ck_deadline_before_start", "collection_deadline < lower(period)");
+                "kind <> 'Match' OR num_nonnulls(held_by, hold_expires_at) = 2");
         });
 
         builder.HasKey(b => b.Id);
@@ -37,7 +35,7 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
         // Optimistic concurrency on rows with a status (CLAUDE.md).
         builder.Property<uint>("xmin").IsRowVersion();
 
-        // At most one unpaid hold per player.
+        // At most one hold per player.
         builder.HasIndex(b => b.HeldBy, "ux_bookings_one_hold_per_player")
             .HasDatabaseName("ux_bookings_one_hold_per_player")
             .IsUnique()
@@ -46,7 +44,7 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
         // active_match_limit count under the advisory lock.
         builder.HasIndex(b => b.HeldBy, "ix_bookings_held_by_active")
             .HasDatabaseName("ix_bookings_held_by_active")
-            .HasFilter("status IN ('Held', 'Collecting', 'Confirmed')");
+            .HasFilter("status IN ('Held', 'Confirmed')");
 
         // HoldExpired timer, lazy expiry in HoldSlot, "stuck bookings" metric.
         builder.HasIndex(b => b.HoldExpiresAt, "ix_bookings_hold_expiry")

@@ -63,6 +63,9 @@ internal static class SaveSettings
             InRange(RuleFor(c => c.ActiveMatchLimit), SettingRules.ActiveMatchLimit);
             InRange(RuleFor(c => c.HoldMinutes), SettingRules.HoldMinutes);
             InRange(RuleFor(c => c.MinLeadMinutes), SettingRules.MinLeadMinutes);
+            RuleFor(c => c.MinLeadMinutes)
+                .Must((c, lead) => lead is null || c.HoldMinutes is null || lead >= c.HoldMinutes + SettingRules.LeadAfterHold)
+                .WithMessage($"The value is at least holdMinutes + {SettingRules.LeadAfterHold}.");
             InRange(RuleFor(c => c.EntryOpensMinutes), SettingRules.EntryOpensMinutes);
             InRange(RuleFor(c => c.SecondCaptainHours), SettingRules.SecondCaptainHours);
             InRange(RuleFor(c => c.NoResultHours), SettingRules.NoResultHours);

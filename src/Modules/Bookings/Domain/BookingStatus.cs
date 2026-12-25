@@ -3,7 +3,6 @@ namespace Bookings.Domain;
 internal enum BookingStatus
 {
     Held,
-    Collecting,
     Confirmed,
     Completed,
     Expired,
@@ -18,8 +17,8 @@ internal enum BookingKind
 
 internal enum CancelReason
 {
-    CollectionFailed,
     ByCaptain,
+    NotGathered,
     ByOwner,
     ByAdmin,
 }

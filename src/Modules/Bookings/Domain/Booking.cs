@@ -33,13 +33,7 @@ internal sealed class Booking
 
     public long PriceMinor { get; private set; }
 
-    public int CommissionBps { get; private set; }
-
     public DateTimeOffset? HoldExpiresAt { get; private set; }
-
-    public DateTimeOffset? CollectionDeadline { get; private set; }
-
-    public DateTimeOffset? FreeCancelUntil { get; private set; }
 
     /// <summary>Aggregate version, grows on every transition; goes into integration events.</summary>
     public long Version { get; private set; } = 1;
@@ -69,11 +63,9 @@ internal sealed class Booking
         DateTimeOffset endsAt,
         long priceMinor,
         DateTimeOffset now,
-        PlatformSettings settings,
-        BookingsOptions options)
+        PlatformSettings settings)
     {
-        // Everything stored is UTC: Npgsql refuses a timestamptz with a non-zero offset, and values derived
-        // from the start (deadline, free cancellation) would inherit the client's offset.
+        // Everything stored is UTC: Npgsql refuses a timestamptz with a non-zero offset.
         startsAt = startsAt.ToUniversalTime();
         endsAt = endsAt.ToUniversalTime();
         now = now.ToUniversalTime();
@@ -88,10 +80,6 @@ internal sealed class Booking
             return tooLate;
         }
 
-        // F1: collection_deadline = max(start - lead, created + late window). Always before start because
-        // the lowest minimum lead is longer than the late window.
-        var deadline = Max(startsAt.AddHours(-options.CollectionLeadHours), now.AddMinutes(options.LateCollectionMinutes));
-
         return new Booking
         {
             Id = id,
@@ -102,17 +90,12 @@ internal sealed class Booking
             Period = new NpgsqlRange<DateTime>(startsAt.UtcDateTime, true, endsAt.UtcDateTime, false),
             Status = BookingStatus.Held,
             PriceMinor = priceMinor,
-            CommissionBps = options.CommissionBps,
             HoldExpiresAt = now.AddMinutes(settings.HoldMinutes),
-            CollectionDeadline = deadline,
-            FreeCancelUntil = startsAt.AddHours(-settings.FreeCancellationHours),
             Version = 1,
             CreatedAt = now,
             UpdatedAt = now,
         };
     }
-
-    private static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a >= b ? a : b;
 }
 
 /// <summary>bookings.requests: one row per (user, RequestId), written in the same transaction as the change.</summary>

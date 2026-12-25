@@ -20,7 +20,7 @@ internal static class BookingErrors
         "Bookings.SlotTaken", "This slot is already taken.");
 
     public static readonly Error HoldAlreadyActive = Error.Conflict(
-        "Bookings.HoldAlreadyActive", "You already hold a slot that is waiting for payment.");
+        "Bookings.HoldAlreadyActive", "You already hold a slot. Create its match or give it back.");
 
     public static readonly Error TooManyActiveBookings = Error.Conflict(
         "Bookings.TooManyActiveBookings", "You have too many active bookings.");

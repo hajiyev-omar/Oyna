@@ -129,9 +129,9 @@ public sealed class SettingsApiTests : IAsyncLifetime
     public async Task Saving_the_same_values_should_not_make_a_version()
     {
         var version = await VersionAsync();
-        await SaveAsync(version, ("holdMinutes", 20));
+        await SaveAsync(version, ("holdMinutes", 14));
 
-        var again = await SaveAsync(version + 1, ("holdMinutes", 20));
+        var again = await SaveAsync(version + 1, ("holdMinutes", 14));
 
         again.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await VersionAsync()).ShouldBe(version + 1);
@@ -141,13 +141,13 @@ public sealed class SettingsApiTests : IAsyncLifetime
     public async Task A_stale_version_should_conflict_and_change_nothing()
     {
         var version = await VersionAsync();
-        await SaveAsync(version, ("holdMinutes", 20));
+        await SaveAsync(version, ("holdMinutes", 14));
 
-        var stale = await SaveAsync(version, ("holdMinutes", 25));
+        var stale = await SaveAsync(version, ("holdMinutes", 15));
 
         stale.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await CodeOf(stale)).ShouldBe("Settings.VersionConflict");
-        (await JsonOf(await _admin.GetAsync(Url))).GetProperty("holdMinutes").GetInt32().ShouldBe(20);
+        (await JsonOf(await _admin.GetAsync(Url))).GetProperty("holdMinutes").GetInt32().ShouldBe(14);
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public sealed class SettingsApiTests : IAsyncLifetime
         await using var scope = _factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SettingsDbContext>();
         var current = await db.CurrentAsync(CancellationToken.None);
-        await SaveAsync(current.Version, ("holdMinutes", 20));
+        await SaveAsync(current.Version, ("holdMinutes", 14));
 
         db.Versions.Add(current.Next(current.ToValues() with { HoldMinutes = 25 }, _adminId, DateTimeOffset.UtcNow));
 
@@ -185,6 +185,7 @@ public sealed class SettingsApiTests : IAsyncLifetime
     [Theory]
     [InlineData("holdMinutes", 31, "Validation.HoldMinutes")]
     [InlineData("minLeadMinutes", 44, "Validation.MinLeadMinutes")]
+    [InlineData("minLeadMinutes", 54, "Validation.MinLeadMinutes")]
     [InlineData("activeMatchLimit", null, "Validation.ActiveMatchLimit")]
     public async Task A_bad_or_missing_value_should_be_refused(string name, int? value, string code)
     {
@@ -233,13 +234,13 @@ public sealed class SettingsApiTests : IAsyncLifetime
         var body = new { requestId = Guid.NewGuid(), fieldId = Guid.NewGuid(), startsAt = start, endsAt = start.AddHours(1) };
         var before = await HoldAsync(player, body);
 
-        (await SaveAsync(await VersionAsync(), ("holdMinutes", 25))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SaveAsync(await VersionAsync(), ("holdMinutes", 15))).StatusCode.ShouldBe(HttpStatusCode.OK);
         var replay = await HoldAsync(player, body);
         var after = await HoldAsync(other, body with { requestId = Guid.NewGuid(), fieldId = Guid.NewGuid() });
 
         HeldFor(before).ShouldBe(TimeSpan.FromMinutes(10));
         replay.GetProperty("holdExpiresAt").GetDateTimeOffset().ShouldBe(before.GetProperty("holdExpiresAt").GetDateTimeOffset());
-        HeldFor(after).ShouldBe(TimeSpan.FromMinutes(25));
+        HeldFor(after).ShouldBe(TimeSpan.FromMinutes(15));
     }
 
     private static TimeSpan HeldFor(JsonElement hold) =>

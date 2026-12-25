@@ -17,8 +17,7 @@ internal sealed class BookingsQueries(BookingsDbContext db, TimeProvider clock) 
         // The statuses of ex_bookings_no_overlap. An overdue hold is free: HoldSlot expires it on the way.
         var periods = await db.Bookings.AsNoTracking()
             .Where(b => fieldIds.Contains(b.FieldId) && b.Period.Overlaps(asked))
-            .Where(b => b.Status == BookingStatus.Collecting
-                        || b.Status == BookingStatus.Confirmed
+            .Where(b => b.Status == BookingStatus.Confirmed
                         || b.Status == BookingStatus.Completed
                         || (b.Status == BookingStatus.Held && b.HoldExpiresAt > now))
             .Select(b => new { b.FieldId, b.Period })
