@@ -312,8 +312,8 @@ paths:
       operationId: leaveMatch
       summary: Leave (M-28, M-28b)
       description: |
-        All three choices of M-28 are this call; the place is free at once. For "Dostumu yazım" share the invite link too. Who is
-        not in the match also gets 200 with `isLate` false. Not possible after the start.
+        All three choices of M-28 are this call; the place is free at once. For "Dostumu yazım" share the invite link too. A
+        repeat gets the same answer; who was never in the match gets `isLate` false. Not possible after the start.
       responses:
         '200':
           description: Not in the match any more.

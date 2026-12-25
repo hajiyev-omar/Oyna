@@ -62,6 +62,66 @@ public sealed class LobbyTests
         LobbyOf(9, Late).Match.WasFullLate.ShouldBeFalse();
     }
 
+    /// <summary>The change to conflict 14: full after the free time, then at most two empty places at the deadline.</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    public void A_match_that_was_full_late_should_survive_with_two_empty_places(int leavers, bool missed)
+    {
+        var lobby = LobbyOf(10, Early);   // full since long before, so only the first leave can notice it
+        LeaveLast(lobby, leavers, Late);
+
+        lobby.Match.WasFullLate.ShouldBeTrue();
+        lobby.MissedGathering(Deadline).ShouldBe(missed);
+    }
+
+    [Fact]
+    public void A_match_that_was_full_only_in_the_free_time_should_be_cancelled_for_one_empty_place()
+    {
+        var lobby = LobbyOf(10, Early);
+        LeaveLast(lobby, 1, Start.AddHours(-24).AddTicks(-1));
+
+        lobby.Match.WasFullLate.ShouldBeFalse();
+        lobby.MissedGathering(Deadline).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Removing_should_count_for_the_deadline_like_leaving_and_never_be_late()
+    {
+        var lobby = LobbyOf(10, Early);
+        var removed = lobby.Taken.Last();
+
+        lobby.Remove(removed.PlayerId, Late).IsSuccess.ShouldBeTrue();
+
+        (removed.Status, removed.IsLate, lobby.Match.WasFullLate).ShouldBe((SeatStatus.Removed, false, true));
+        lobby.NeedsInvitation(removed.PlayerId).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void The_place_of_a_late_leaver_should_go_first_and_only_once()
+    {
+        var lobby = LobbyOf(9, Early);   // place 10 is free
+        var leaver = lobby.Taken.Single(s => s.SeatNo == 4);
+        lobby.Leave(leaver.PlayerId, Late).Value.ShouldBeTrue();
+
+        var replacement = lobby.Take(Guid.NewGuid(), SeatSource.Join, isNew: false, Late).Value;
+        var next = lobby.Take(Guid.NewGuid(), SeatSource.Join, isNew: false, Late).Value;
+
+        (replacement.SeatNo, leaver.ReplacedBySeatId, next.SeatNo).ShouldBe((4, replacement.Id, 10));
+    }
+
+    [Theory]
+    [InlineData(10, -25, true)]
+    [InlineData(10, -24, false)]
+    [InlineData(9, -5, true)]
+    [InlineData(9, 0, false)]
+    public void A_full_match_should_not_be_cancelled_after_the_free_time(int players, int hours, bool can) =>
+        LobbyOf(players, Early).CanBeCancelled(Start.AddHours(hours)).ShouldBe(can);
+
+    private static void LeaveLast(Lobby lobby, int count, DateTimeOffset at) =>
+        lobby.Taken.TakeLast(count).ToList().ForEach(s => lobby.Leave(s.PlayerId, at).IsSuccess.ShouldBeTrue());
+
     [Theory]
     [InlineData("OYN-7K2Q9M", "7K2Q9M")]
     [InlineData(" oyn-7k2q9m ", "7K2Q9M")]

@@ -213,7 +213,7 @@ public sealed class JoinMatchTests(PostgresFixture postgres) : IAsyncLifetime
         await ShouldFailAsync(await AnswerAsync(match.Captain, match, late, "accept"), HttpStatusCode.Conflict, "Matches.MatchFull");
         await ShouldFailAsync(await JoinAsync(late, match), HttpStatusCode.Conflict, "Matches.MatchFull");
 
-        await FreeAsync(match, lucky);
+        await JsonOf(await LeaveAsync(lucky, match));
         (await JoinedAsAsync(late, match)).ShouldBe("RequestSent");
         (await AnswerAsync(match.Captain, match, late, "accept")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
@@ -507,10 +507,6 @@ public sealed class JoinMatchTests(PostgresFixture postgres) : IAsyncLifetime
 
     private Task FillAsync(TestMatch match, int upTo = 10) => _harness.FillAsync(match, upTo);
 
-    /// <summary>The player is out again, by SQL: leaving has its own tests.</summary>
-    private Task FreeAsync(TestMatch match, TestPlayer player) => _harness.ExecuteAsync(
-        $"UPDATE matches.seats SET status = 'Left', ended_at = created_at WHERE match_id = '{match.Id}' AND player_id = '{player.Id}'");
-
     private static async Task<string> JoinedAsAsync(TestPlayer player, TestMatch match, Guid? requestId = null) =>
         TextOf(await JsonOf(await JoinAsync(player, match, requestId)), "membership");
 
@@ -519,9 +515,6 @@ public sealed class JoinMatchTests(PostgresFixture postgres) : IAsyncLifetime
 
     private static async Task<string> CodeOfAsync(TestMatch match) =>
         TextOf(await JsonOf(await match.Captain.Http.GetAsync($"{MatchesUrl}/{match.Id}/invite-link")), "code");
-
-    private static Task<HttpResponseMessage> JoinByCodeAsync(TestPlayer player, string code, Guid? requestId = null) =>
-        player.Http.PostAsJsonAsync($"/api/v1/match-invites/{code}/join", new { requestId = requestId ?? Guid.NewGuid() });
 
     private static Task<HttpResponseMessage> AnswerAsync(TestPlayer captain, TestMatch match, TestPlayer player, string answer) =>
         captain.Http.PostAsync($"{MatchesUrl}/{match.Id}/requests/{player.Id}/{answer}", null);

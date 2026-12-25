@@ -49,6 +49,16 @@ internal static class MatchesErrors
 
     public static readonly Error TeamNotAllowed = Error.Forbidden("Matches.TeamNotAllowed", "You do not manage such a team.");
 
+    public static readonly Error CaptainCannotLeave = Error.Conflict(
+        "Matches.CaptainCannotLeave", "Hand the match over or cancel it.");
+
+    public static readonly Error IsCaptain = Error.Conflict("Matches.IsCaptain", "The captain cannot be removed.");
+
+    public static readonly Error PlayerNotInMatch = Error.NotFound("Matches.PlayerNotInMatch", "This player is not in the match.");
+
+    public static readonly Error TooLateToCancel = Error.Conflict(
+        "Matches.TooLateToCancel", "The match was full after the free time. Hand it over instead.");
+
     public static readonly Error InvalidCursor = Error.Validation(
         "Validation.Cursor", "Send nextCursor of the page before, unchanged.");
 }
