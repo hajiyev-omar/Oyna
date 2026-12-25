@@ -14,6 +14,21 @@ public static class Cursor
     public static string Encode(string first, Guid id) =>
         WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes($"{first}{Separator}{id}"));
 
+    public static string Encode(DateTimeOffset first, Guid id) => Encode(first.ToString("O", CultureInfo.InvariantCulture), id);
+
+    public static bool TryDecodeTime(string cursor, out DateTimeOffset first, out Guid id)
+    {
+        first = default;
+        if (!TryDecode(cursor, out var text, out id)
+            || !DateTimeOffset.TryParseExact(text, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            return false;
+        }
+
+        first = parsed.ToUniversalTime();
+        return true;
+    }
+
     public static bool TryDecode(string cursor, out string first, out Guid id)
     {
         (first, id) = (string.Empty, Guid.Empty);

@@ -113,6 +113,27 @@ internal sealed class MatchHarness(PostgresFixture postgres) : IAsyncDisposable
         return new TestMatch(match.GetProperty("id").GetGuid(), booking, fieldId, captain, startsAt);
     }
 
+    public static Task<HttpResponseMessage> JoinAsync(TestPlayer player, TestMatch match, Guid? requestId = null) =>
+        player.Http.PostAsJsonAsync($"{MatchesUrl}/{match.Id}/join", new { requestId = requestId ?? Guid.NewGuid() });
+
+    public static Task<HttpResponseMessage> WriteInAsync(TestMatch match, TestPlayer friend, Guid? requestId = null) =>
+        match.Captain.Http.PostAsJsonAsync(
+            $"{MatchesUrl}/{match.Id}/seats", new { requestId = requestId ?? Guid.NewGuid(), playerId = friend.Id });
+
+    /// <summary>Rated players take places by the link until <paramref name="upTo"/> are taken.</summary>
+    public async Task<List<TestPlayer>> FillAsync(TestMatch match, int upTo = 10)
+    {
+        var code = TextOf(await JsonOf(await match.Captain.Http.GetAsync($"{MatchesUrl}/{match.Id}/invite-link")), "code");
+        var players = new List<TestPlayer>();
+        for (var taken = await TakenAsync(match); taken < upTo; taken++)
+        {
+            players.Add(await PlayerAsync());
+            await JsonOf(await players[^1].Http.PostAsJsonAsync($"/api/v1/match-invites/{code}/join", new { requestId = Guid.NewGuid() }));
+        }
+
+        return players;
+    }
+
     public static async Task<JsonElement> ViewAsync(TestPlayer player, TestMatch match) =>
         await JsonOf(await player.Http.GetAsync($"{MatchesUrl}/{match.Id}"));
 

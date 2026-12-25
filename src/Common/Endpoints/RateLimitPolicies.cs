@@ -18,6 +18,9 @@ public static class RateLimitPolicies
     /// <summary>Per user: creating and joining matches, inviting.</summary>
     public const string MatchRequests = "match-requests";
 
+    /// <summary>Per IP: looking at an invitation without sign-in, so codes cannot be tried one by one.</summary>
+    public const string InviteCodes = "invite-codes";
+
     /// <summary>Per IP: requests for an SMS code. Per-number limits live in Identity.</summary>
     public const string AuthCodes = "auth-codes";
 

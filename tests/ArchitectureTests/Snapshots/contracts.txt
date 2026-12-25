@@ -13,3 +13,4 @@ Matches.Contracts.MatchCancelledV1(Guid EventId, DateTimeOffset OccurredAt, Int6
 Matches.Contracts.MatchCreatedV1(Guid EventId, DateTimeOffset OccurredAt, Int64 Version, Guid MatchId, Guid BookingId, Guid CaptainId)
 Players.Contracts.PlayerSummary(String Name, String Position, String District, Int32? Rating, Boolean IsNew, Boolean HasPhoto)
 Settings.Contracts.PlatformSettings(Int32 FreeCancellationHours, Int32 ActiveMatchLimit, Int32 HoldMinutes, Int32 MinLeadMinutes, Int32 EntryOpensMinutes, Int32 SecondCaptainHours, Int32 NoResultHours, Int32 AutoBlockNoShows)
+Teams.Contracts.TeamRoster(IReadOnlyList<Guid> Players, IReadOnlyList<Guid> Managers)

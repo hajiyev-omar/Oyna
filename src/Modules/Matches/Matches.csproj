@@ -12,6 +12,7 @@
     <ProjectReference Include="..\Matches.Contracts\Matches.Contracts.csproj" />
     <ProjectReference Include="..\Players.Contracts\Players.Contracts.csproj" />
     <ProjectReference Include="..\Settings.Contracts\Settings.Contracts.csproj" />
+    <ProjectReference Include="..\Teams.Contracts\Teams.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

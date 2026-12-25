@@ -19,7 +19,12 @@ public static class BakuTime
     public static DateTimeOffset MonthStart(DateTimeOffset now)
     {
         var local = Local(now);
-        var start = new DateTime(local.Year, local.Month, 1, 0, 0, 0, DateTimeKind.Unspecified);
+        return DayStart(new DateOnly(local.Year, local.Month, 1));
+    }
+
+    public static DateTimeOffset DayStart(DateOnly date)
+    {
+        var start = date.ToDateTime(TimeOnly.MinValue);
         return new DateTimeOffset(start, Zone.GetUtcOffset(start)).ToUniversalTime();
     }
 }

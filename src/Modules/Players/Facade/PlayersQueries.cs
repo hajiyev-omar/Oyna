@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Players.Contracts;
 using Players.Data;
 using Players.Domain;
+using Players.Features;
 
 namespace Players.Facade;
 
@@ -36,4 +37,8 @@ internal sealed class PlayersQueries(PlayersDbContext db, IOptions<PlayersOption
             .Take(limit)
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlySet<Guid>> FindFriendsAsync(
+        Guid userId, IReadOnlyCollection<Guid> among, CancellationToken cancellationToken) =>
+        await db.Friendships.FriendIdsOf(userId).Where(id => among.Contains(id)).ToHashSetAsync(cancellationToken);
 }

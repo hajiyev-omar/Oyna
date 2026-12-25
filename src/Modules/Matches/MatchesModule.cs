@@ -5,6 +5,7 @@ using FluentValidation;
 using Matches.Consumers;
 using Matches.Contracts;
 using Matches.Data;
+using Matches.Domain;
 using Matches.Facade;
 using Matches.Timers;
 using Microsoft.AspNetCore.Routing;
@@ -12,10 +13,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Matches;
 
-/// <summary>Matches, seats, captains and requests. Needs <c>AddBookings</c>, <c>AddFields</c>, <c>AddPlayers</c> and <c>AddSettings</c>.</summary>
+/// <summary>Matches, seats, captains and requests. Needs <c>AddBookings</c>, <c>AddFields</c>, <c>AddPlayers</c>,
+/// <c>AddTeams</c> and <c>AddSettings</c>.</summary>
 public static class MatchesModule
 {
     internal const string Schema = "matches";
@@ -33,10 +36,15 @@ public static class MatchesModule
 
         services.AddDbContext<MatchesDbContext>(options => ConfigureDbContext(options, connectionString));
 
+        services.AddOptions<MatchesOptions>()
+            .Bind(configuration.GetSection(MatchesOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MatchesOptions>, MatchesOptionsValidator>());
         services.TryAddSingleton(TimeProvider.System);
 
         services.AddScoped<IMatchesQueries, MatchesQueries>();
         services.AddScoped<MatchStore>();
+        services.AddScoped<Admission>();
         services.AddScoped<GatheringEndedTimer>();
         services.AddScoped<BookingEventsConsumer>();
 

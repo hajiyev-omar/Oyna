@@ -23,4 +23,32 @@ internal static class MatchesErrors
     public static readonly Error Started = Error.Conflict("Matches.Started", "The match has started.");
 
     public static readonly Error MatchFull = Error.Conflict("Matches.MatchFull", "All places are taken.");
+
+    public static readonly Error NotAllowed = Error.Forbidden("Matches.NotAllowed", "You are not the captain of this match.");
+
+    public static readonly Error NotInMatch = Error.Forbidden("Matches.NotAllowed", "You are not in this match.");
+
+    public static readonly Error InvitationNeeded = Error.Conflict("Matches.InvitationNeeded", "Only the captain can invite you.");
+
+    public static readonly Error RatingOutOfRange = Error.Conflict(
+        "Matches.RatingOutOfRange", "Your rating is outside the range of this match.");
+
+    public static readonly Error TooManyNewPlayers = Error.Conflict(
+        "Matches.TooManyNewPlayers", $"The match already has {Lobby.MaxNewFromList} new players from the list.");
+
+    public static readonly Error TooManyActiveMatches = Error.Conflict(
+        "Matches.TooManyActiveMatches", "The player has too many matches ahead.");
+
+    public static readonly Error TimeOverlap = Error.Conflict("Matches.TimeOverlap", "The player has a match at this time.");
+
+    public static readonly Error RequestNotFound = Error.NotFound("Matches.RequestNotFound", "No request from this player.");
+
+    public static readonly Error InviteNotFound = Error.NotFound("Matches.InviteNotFound", "No match with this code.");
+
+    public static readonly Error NotAFriend = Error.Conflict("Matches.NotAFriend", "Not all of these players are your friends.");
+
+    public static readonly Error TeamNotAllowed = Error.Forbidden("Matches.TeamNotAllowed", "You do not manage such a team.");
+
+    public static readonly Error InvalidCursor = Error.Validation(
+        "Validation.Cursor", "Send nextCursor of the page before, unchanged.");
 }
