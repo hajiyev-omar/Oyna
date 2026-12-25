@@ -41,6 +41,7 @@ public static class MatchesModule
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MatchesOptions>, MatchesOptionsValidator>());
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton(Random.Shared);
 
         services.AddScoped<IMatchesQueries, MatchesQueries>();
         services.AddScoped<MatchStore>();

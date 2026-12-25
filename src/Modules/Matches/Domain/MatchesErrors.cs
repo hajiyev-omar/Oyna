@@ -59,6 +59,13 @@ internal static class MatchesErrors
     public static readonly Error TooLateToCancel = Error.Conflict(
         "Matches.TooLateToCancel", "The match was full after the free time. Hand it over instead.");
 
+    public static readonly Error NotGathered = Error.Conflict(
+        "Matches.NotGathered", "The sides are made when the match is full or its deadline is over.");
+
+    public static readonly Error InvalidSplit = Error.Validation(
+        "Matches.InvalidSplit",
+        "Everybody in the match once, the captain on side A, captainB on side B, at most one player more on one side.");
+
     public static readonly Error InvalidCursor = Error.Validation(
         "Validation.Cursor", "Send nextCursor of the page before, unchanged.");
 }
