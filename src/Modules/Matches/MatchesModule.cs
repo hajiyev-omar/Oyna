@@ -1,6 +1,7 @@
 using Bookings.Contracts;
 using Common.Endpoints;
 using Common.Messaging;
+using Fields.Contracts;
 using FluentValidation;
 using Matches.Consumers;
 using Matches.Contracts;
@@ -14,6 +15,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Players.Contracts;
+using Settings.Contracts;
+using Wolverine.EntityFrameworkCore;
 
 namespace Matches;
 
@@ -96,6 +100,27 @@ public static class MatchesModule
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<MatchesDbContext>();
         await db.Database.MigrateAsync(cancellationToken);
+    }
+
+    /// <summary>Matches on the seeded bookings. Called only from the separate --seed step.</summary>
+    public static async Task SeedMatchesAsync(
+        this IServiceProvider services,
+        IReadOnlyList<(int Index, Guid BookingId)> bookings,
+        IReadOnlyList<Guid> playerIds,
+        CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        await DevelopmentSeed.RunAsync(
+            scope.ServiceProvider.GetRequiredService<MatchesDbContext>(),
+            scope.ServiceProvider.GetRequiredService<IDbContextOutbox<MatchesDbContext>>(),
+            scope.ServiceProvider.GetRequiredService<IBookingsQueries>(),
+            scope.ServiceProvider.GetRequiredService<IFieldsQueries>(),
+            scope.ServiceProvider.GetRequiredService<IPlayersQueries>(),
+            await scope.ServiceProvider.GetRequiredService<ISettingsQueries>().GetCurrentAsync(cancellationToken),
+            bookings,
+            playerIds,
+            scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
+            cancellationToken);
     }
 
     internal static void ConfigureDbContext(DbContextOptionsBuilder options, string connectionString) =>

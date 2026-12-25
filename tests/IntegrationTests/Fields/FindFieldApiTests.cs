@@ -270,6 +270,32 @@ public sealed class FindFieldApiTests : IAsyncLifetime
     // ---- helpers ----
 
     /// <summary>June 2030 in Baku; the 7th is a Friday.</summary>
+    /// <summary>The match tests use a stand-in for Fields, so the way from a real field to a match is here.</summary>
+    [Fact]
+    public async Task A_match_on_a_real_field_should_carry_its_name_its_place_and_its_price()
+    {
+        var complex = await AddAsync("Arena", "Nəsimi", fields: [Field("7x7", indoor: false, price: 9000)]);
+        var fieldId = Ids(complex)[0];
+        var player = _factory.ClientFor(Guid.NewGuid(), Roles.Player);
+        (await player.PostAsJsonAsync("/api/v1/players/me", new { name = "Test", position = "Forward", district = "Yasamal", experience = "Regular" }))
+            .StatusCode.ShouldBe(HttpStatusCode.Created);
+        var start = At(9, 19);
+        var hold = await JsonOf(await player.PostAsJsonAsync("/api/v1/bookings/holds",
+            new { requestId = Guid.NewGuid(), fieldId, startsAt = start, endsAt = start.AddHours(1) }));
+
+        var response = await player.PostAsJsonAsync("/api/v1/matches",
+            new { requestId = Guid.NewGuid(), bookingId = hold.GetProperty("bookingId").GetGuid(), access = "Open" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var match = await JsonOf(response);
+        (match.GetProperty("capacity").GetInt32(), match.GetProperty("priceMinor").GetInt64()).ShouldBe((14, 9000));
+        var field = match.GetProperty("field");
+        (field.GetProperty("complexName").GetString(), field.GetProperty("district").GetString(), field.GetProperty("format").GetString())
+            .ShouldBe((complex.Name, "Nəsimi", "7x7"));
+        (field.GetProperty("latitude").GetDouble(), field.GetProperty("longitude").GetDouble())
+            .ShouldBe((complex.Location.Y, complex.Location.X));
+    }
+
     private static DateTimeOffset At(int day, int hour) => new(2030, 6, day, hour, 0, 0, BakuOffset);
 
     private static FieldForm Field(string format = "5x5", bool indoor = true, long price = 6000) =>

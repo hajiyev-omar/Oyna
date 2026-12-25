@@ -26,12 +26,15 @@ internal sealed class FieldsQueries(FieldsDbContext db, TimeProvider clock) : IF
         return new FieldSlotQuote(status, complex.OwnerId, price);
     }
 
-    public async Task<FieldCard?> GetFieldCardAsync(Guid fieldId, CancellationToken cancellationToken) =>
-        await (from field in db.Fields.AsNoTracking()
-               join complex in db.Complexes on field.ComplexId equals complex.Id
-               where field.Id == fieldId
-               select new FieldCard(
-                   field.Name, complex.Name, complex.Address, complex.District,
-                   complex.Location.Y, complex.Location.X, field.Format, field.Indoor))
+    public async Task<FieldCard?> GetFieldCardAsync(Guid fieldId, CancellationToken cancellationToken)
+    {
+        // The coordinates are read here and not in SQL: PostGIS has no ST_X and ST_Y for geography.
+        var row = await (from field in db.Fields.AsNoTracking()
+                         join complex in db.Complexes on field.ComplexId equals complex.Id
+                         where field.Id == fieldId
+                         select new { field.Name, ComplexName = complex.Name, complex.Address, complex.District, complex.Location, field.Format, field.Indoor })
             .SingleOrDefaultAsync(cancellationToken);
+        return row is null ? null : new FieldCard(
+            row.Name, row.ComplexName, row.Address, row.District, row.Location.Y, row.Location.X, row.Format, row.Indoor);
+    }
 }

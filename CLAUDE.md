@@ -8,7 +8,7 @@ Match these conventions so generated code looks hand-written. Keep explanations 
 diagrams, integration events and DDL. Read it before touching Bookings, Matches or Access.
 If code and that document disagree, stop and ask. The API contracts are
 `docs/api/auth.yaml`, `docs/api/admin-users.yaml`, `docs/api/fields.yaml`, `docs/api/companies.yaml`,
-`docs/api/settings.yaml`, `docs/api/players.yaml` and `docs/api/teams.yaml`.
+`docs/api/settings.yaml`, `docs/api/players.yaml`, `docs/api/teams.yaml` and `docs/api/matches.yaml` (with `/bookings/holds`).
 
 **No online payment.** The price is information only and is paid at the field. There is no Payments module,
 no ledger, no refunds and no group payment.
@@ -36,7 +36,7 @@ tests/
   {Module}.UnitTests/          Pure domain logic, validators.
 docs/
   core-booking.md              Core flow specification (source of truth for Bookings, Matches, Access).
-  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml).
+  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml, matches.yaml).
 frontend/                      Clients. Has its own CLAUDE.md; backend rules do not apply there.
 ```
 
@@ -47,7 +47,7 @@ frontend/                      Clients. Has its own CLAUDE.md; backend rules do 
 | Identity | Users by phone, SMS codes, roles, refresh tokens. Issues JWTs | `identity` | core |
 | Fields | Complexes, fields, opening hours, price grid (information only), geo location (PostGIS), search and free hours: busy periods come from `IBookingsQueries`. Hours are a hint, the hold decides | `fields` | core |
 | Bookings | Slots and **the booking process and its timers**: hold, booking end, owner blocks | `bookings` | core |
-| Matches | Matches, seats, captains, join requests, team split, score | `matches` | core |
+| Matches | Matches, seats, captains, requests, invitations, team split, gathering deadline, the limit of active matches; score later. Every change of a match runs in `MatchStore.ChangeAsync`, under the lock of its row, and every rule about places is in `Lobby` | `matches` | core |
 | Players | Profile, Elo rating log, friends, reputation. Others read names and ratings through `IPlayersQueries` | `players` | thin |
 | Access | Signed QR tickets, check-ins (scan → staff confirm), manual entry | `access` | thin |
 | Companies | Legal entities, HR users, corporate teams and leagues. No money | `companies` | thin |
@@ -72,7 +72,7 @@ A module is a business area, not a table. Add new modules with `/add-module`.
    transactional outbox** (`IDbContextOutbox<TDbContext>`). Never call another module's handlers or DbContext.
    **Reads between modules** go through a read-only facade (`I{Module}Queries` in `*.Contracts`, `internal`
    implementation). Keep a **local read model** only where a hot path needs filtering or joins
-   (open-match search by rating and distance, ticket validation, the booking copy in Matches for display).
+   (open-match search by distance: the match copies its field at creation; ticket validation).
    Transport: Wolverine **durable local queues** by default; RabbitMQ is a configuration switch, not a requirement.
 4. **Contracts are versioned snapshots:** `SlotHeldV1`. Adding a nullable field is allowed in place;
    a breaking change means a new `V2` record. Every event carries `EventId`, `OccurredAt` and the aggregate `Version`.
@@ -207,7 +207,9 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
   (a separate step, never on app start in production).
 - Test data: `dotnet run --project src/Api -- --seed` (Development only, safe to repeat): 3 complexes, 6 fields,
   owner `+994500000100`; a company application to review, applicant `+994500000200`;
-  20 players with ratings and friends, `+994500000300` to `…0319`; 6 teams of these players. Needs the file storage running.
+  20 players with ratings and friends, `+994500000300` to `…0319`; 6 teams of these players; 6 matches of the first player and
+  their friends (requests, full with sides, closed, open, played, not gathered). When the coming matches are over, another
+  `--seed` adds new ones. Needs the file storage running.
 - Local secrets: `dotnet user-secrets set ... --project src/Api` (see `docs/devlog.md` for the list).
 
 ## Skills

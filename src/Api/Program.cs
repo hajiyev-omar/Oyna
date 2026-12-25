@@ -53,7 +53,12 @@ if (args.Contains("--seed"))
         throw new InvalidOperationException("--seed works only in Development.");
     }
 
+    // Wolverine stores the timers of the seeded matches only while it runs. Any free port: the Api may be running too.
+    app.Urls.Clear();
+    app.Urls.Add("http://127.0.0.1:0");
+    await app.StartAsync();
     await app.Services.SeedAllAsync(CancellationToken.None);
+    await app.StopAsync();
     return;
 }
 

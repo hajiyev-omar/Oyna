@@ -77,6 +77,76 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
     }
 
     [Fact]
+    public async Task The_seed_step_should_add_matches_in_every_state_once_and_new_ones_when_they_are_over()
+    {
+        const string states = """
+            SELECT string_agg(line, ' ' ORDER BY line COLLATE "C") FROM (
+                SELECT m.access || m.capacity || m.status || '/' || b.status || ':'
+                    || (SELECT count(*) FROM matches.seats s WHERE s.match_id = m.id) || '+'
+                    || (SELECT count(*) FROM matches.open_joins j WHERE j.match_id = m.id)
+                    || CASE WHEN m.split_at IS NULL THEN '' ELSE 'split' END AS line
+                FROM matches.matches m JOIN bookings.bookings b ON b.id = m.booking_id
+                WHERE b.id::text LIKE '5eed0000-0000-4000-c000-%') l
+            """;
+        const string timers = """
+            SELECT count(*) FROM wolverine.wolverine_incoming_envelopes e
+            WHERE e.status = 'Scheduled' AND EXISTS (
+                SELECT 1 FROM matches.matches m
+                WHERE m.status = 'Active' AND m.booking_id::text LIKE '5eed0000-0000-4000-c000-%'
+                  AND (position(convert_to(m.id::text, 'UTF8') in e.body) > 0 OR position(convert_to(m.booking_id::text, 'UTF8') in e.body) > 0))
+            """;
+        const string coming =
+            "Closed14Active/Confirmed:3+2 Open10Active/Confirmed:10+0split Open22Active/Confirmed:4+0 OpenByRequest10Active/Confirmed:3+3";
+        const string past = "Open10Cancelled/Cancelled:6+0 Open10Finished/Completed:10+0split";
+        await using var factory = new DevelopmentFactory(postgres, files.Settings);
+        _ = factory.Services;   // starting a host clears the stored messages, also those of a seed from another test
+        foreach (var table in new[] { "open_joins", "seats", "matches" })
+        {
+            await ScalarAsync($"""
+                DELETE FROM matches.{table} WHERE {(table == "matches" ? "id" : "match_id")} IN (
+                    SELECT id FROM matches.matches WHERE booking_id::text LIKE '5eed0000-0000-4000-c000-%')
+                """);
+        }
+
+        await ScalarAsync("DELETE FROM bookings.bookings WHERE id::text LIKE '5eed0000-0000-4000-c000-%'");
+
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+
+        (await ScalarAsync(states)).ShouldBe(Sorted($"{coming} {past}"));
+        (await ScalarAsync(timers)).ShouldBe(8L);
+
+        // Eleven days later: all of them are over.
+        await ScalarAsync("""
+            WITH b AS (
+                UPDATE bookings.bookings SET period = tstzrange(lower(period) - interval '11 days', upper(period) - interval '11 days'),
+                    created_at = created_at - interval '11 days', hold_expires_at = hold_expires_at - interval '11 days',
+                    id = overlay(id::text placing '20200101' from 29 for 8)::uuid
+                WHERE id::text LIKE '5eed0000-0000-4000-c000-000%' RETURNING id)
+            SELECT count(*) FROM b
+            """);
+        await ScalarAsync("""
+            WITH m AS (
+                UPDATE matches.matches SET starts_at = starts_at - interval '11 days', ends_at = ends_at - interval '11 days',
+                    gather_deadline = gather_deadline - interval '11 days',
+                    booking_id = overlay(booking_id::text placing '20200101' from 29 for 8)::uuid
+                WHERE booking_id::text LIKE '5eed0000-0000-4000-c000-000%' RETURNING id)
+            SELECT count(*) FROM m
+            """);
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+
+        (await ScalarAsync(states)).ShouldBe(Sorted($"{coming} {coming} {past}"));
+
+        static string Sorted(string lines) => string.Join(' ', lines.Split(' ').Order(StringComparer.Ordinal));
+
+        async Task<object?> ScalarAsync(string sql)
+        {
+            await using var command = postgres.DataSource.CreateCommand(sql);
+            return await command.ExecuteScalarAsync();
+        }
+    }
+
+    [Fact]
     public async Task The_seed_step_should_add_one_company_application_and_leave_a_decided_one_alone()
     {
         await using var factory = new DevelopmentFactory(postgres, files.Settings);
