@@ -294,6 +294,18 @@ public sealed partial class HoldExpiryEventsTests(PostgresFixture postgres) : IA
     }
 
     [Fact]
+    public async Task The_timer_should_not_touch_an_overdue_hold_that_has_a_match()
+    {
+        var hold = await HoldAsync();
+        _harness.Matches.Add(NewId(), hold.BookingId, _harness.Start);
+        _harness.Clock.Advance(TimeSpan.FromMinutes(11));
+
+        await _harness.FireHoldExpiredAsync(hold.BookingId);
+
+        (await ScalarAsync<string>("SELECT status FROM bookings.bookings WHERE id = @id", hold.BookingId)).ShouldBe("Held");
+    }
+
+    [Fact]
     public async Task The_timer_after_lazy_expiry_should_add_no_second_BookingExpiredV1()
     {
         var field = NewId();

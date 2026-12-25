@@ -41,26 +41,11 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
             .IsUnique()
             .HasFilter("status = 'Held'");
 
-        // active_match_limit count under the advisory lock.
-        builder.HasIndex(b => b.HeldBy, "ix_bookings_held_by_active")
-            .HasDatabaseName("ix_bookings_held_by_active")
-            .HasFilter("status IN ('Held', 'Confirmed')");
-
         // HoldExpired timer, lazy expiry in HoldSlot, "stuck bookings" metric.
         builder.HasIndex(b => b.HoldExpiresAt, "ix_bookings_hold_expiry")
             .HasDatabaseName("ix_bookings_hold_expiry")
             .HasFilter("status = 'Held'");
 
         // ex_bookings_no_overlap (EXCLUDE USING gist) is added by raw SQL in the migration.
-    }
-}
-
-internal sealed class IdempotentRequestConfiguration : IEntityTypeConfiguration<IdempotentRequest>
-{
-    public void Configure(EntityTypeBuilder<IdempotentRequest> builder)
-    {
-        builder.ToTable("requests");
-        builder.HasKey(r => new { r.UserId, r.RequestId });
-        builder.Property(r => r.Response).HasColumnType("jsonb");
     }
 }

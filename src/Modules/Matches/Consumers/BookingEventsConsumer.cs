@@ -1,0 +1,44 @@
+using Bookings.Contracts;
+using Matches.Data;
+using Matches.Domain;
+using Microsoft.EntityFrameworkCore;
+using SharedKernel;
+
+namespace Matches.Consumers;
+
+/// <summary>
+/// The match follows its booking. A match that is cancelled already stays as it is: its own cancellation comes back here
+/// as <see cref="BookingCancelledV1"/>. A booking without a match is somebody's released or expired hold.
+/// </summary>
+internal sealed class BookingEventsConsumer(MatchesDbContext db, MatchStore store, TimeProvider clock)
+{
+    public Task HandleAsync(BookingCancelledV1 message, CancellationToken cancellationToken) =>
+        ChangeActiveAsync(
+            message.BookingId, lobby => lobby.Cancel(Enum.Parse<CancelReason>(message.Reason), clock.GetUtcNow()), cancellationToken);
+
+    public Task HandleAsync(BookingExpiredV1 message, CancellationToken cancellationToken) =>
+        ChangeActiveAsync(message.BookingId, lobby => lobby.Cancel(CancelReason.HoldExpired, clock.GetUtcNow()), cancellationToken);
+
+    public Task HandleAsync(BookingCompletedV1 message, CancellationToken cancellationToken) =>
+        ChangeActiveAsync(message.BookingId, lobby => lobby.Match.Finish(), cancellationToken);
+
+    private async Task ChangeActiveAsync(Guid bookingId, Action<Lobby> change, CancellationToken cancellationToken)
+    {
+        var matchId = await db.Matches.Where(m => m.BookingId == bookingId)
+            .Select(m => (Guid?)m.Id).SingleOrDefaultAsync(cancellationToken);
+        if (matchId is not { } id)
+        {
+            return;
+        }
+
+        await store.ChangeAsync(id, playerId: null, lobby =>
+        {
+            if (lobby.Match.Status == MatchStatus.Active)
+            {
+                change(lobby);
+            }
+
+            return Task.FromResult(Result.Success());
+        }, cancellationToken);
+    }
+}

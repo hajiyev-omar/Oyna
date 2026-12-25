@@ -1,8 +1,11 @@
+using System.Collections.Concurrent;
 using Api.Messaging;
 using Bookings;
 using Bookings.Features;
 using Common.Messaging;
 using Fields.Contracts;
+using Matches;
+using Matches.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -24,6 +27,12 @@ internal sealed class FakeFieldsQueries : IFieldsQueries
     public long PriceMinor { get; set; } = 6000;
 
     public SlotQuoteStatus Status { get; set; } = SlotQuoteStatus.Available;
+
+    public string Format { get; set; } = "5x5";
+
+    public double Latitude { get; set; } = 40.38;
+
+    public double Longitude { get; set; } = 49.84;
 
     public int Calls => _calls;
 
@@ -66,6 +75,10 @@ internal sealed class FakeFieldsQueries : IFieldsQueries
 
         return new FieldSlotQuote(Status, OwnerId, PriceMinor);
     }
+
+    public Task<FieldCard?> GetFieldCardAsync(Guid fieldId, CancellationToken cancellationToken) =>
+        Task.FromResult<FieldCard?>(new FieldCard(
+            "Meydança №1", "Test Arena", "Test küç. 1", "Yasamal", Latitude, Longitude, Format, Indoor: true));
 }
 
 /// <summary>Stands in for the Settings module: the defaults until a test changes them.</summary>
@@ -76,9 +89,31 @@ internal sealed class FakeSettingsQueries : ISettingsQueries
     public Task<PlatformSettings> GetCurrentAsync(CancellationToken cancellationToken) => Task.FromResult(Current);
 }
 
+/// <summary>Stands in for the Matches module: nobody plays and no booking has a match until a test says so.</summary>
+internal sealed class FakeMatchesQueries : IMatchesQueries
+{
+    private readonly ConcurrentQueue<(Guid PlayerId, ActiveMatch Match)> _active = new();
+
+    /// <summary>Bookings with a match.</summary>
+    public ConcurrentDictionary<Guid, bool> Bookings { get; } = new();
+
+    public void Add(Guid playerId, Guid bookingId, DateTimeOffset startsAt)
+    {
+        Bookings[bookingId] = true;
+        _active.Enqueue((playerId, new ActiveMatch(Guid.NewGuid(), bookingId, startsAt, startsAt.AddHours(1))));
+    }
+
+    public Task<IReadOnlyList<ActiveMatch>> GetActiveMatchesAsync(Guid playerId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ActiveMatch>>([.. _active.Where(a => a.PlayerId == playerId).Select(a => a.Match)]);
+
+    public Task<IReadOnlySet<Guid>> FindBookingsWithMatchAsync(
+        IReadOnlyCollection<Guid> bookingIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlySet<Guid>>(bookingIds.Where(Bookings.ContainsKey).ToHashSet());
+}
+
 /// <summary>
 /// The real handler pipeline (validation and logging decorators included) over real PostgreSQL, with a fake clock and a
-/// fake Fields and Settings, inside a started Wolverine host configured exactly like Api. The test assembly's
+/// fake Fields, Settings and Matches, inside a started Wolverine host configured exactly like Api. The test assembly's
 /// <see cref="BookingEventsHandler"/> subscribes to the events, so they are stored and delivered as they are to a
 /// real consumer.
 /// </summary>
@@ -101,6 +136,8 @@ internal sealed class HoldSlotHarness : IAsyncDisposable
             .AddSingleton<IFieldsQueries>(Fields)
             .AddSingleton<ISettingsQueries>(Settings)
             .AddBookings(builder.Configuration)
+            .AddMatches(builder.Configuration)   // Api's handlers of booking events belong to it
+            .AddSingleton<IMatchesQueries>(Matches)
             .AddHandlerDecorators();
         builder.UseWolverine(options =>
         {
@@ -118,6 +155,8 @@ internal sealed class HoldSlotHarness : IAsyncDisposable
     public FakeFieldsQueries Fields { get; } = new();
 
     public FakeSettingsQueries Settings { get; } = new();
+
+    public FakeMatchesQueries Matches { get; } = new();
 
     public IServiceProvider Services => _host.Services;
 

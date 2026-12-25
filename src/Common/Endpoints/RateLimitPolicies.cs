@@ -15,6 +15,9 @@ public static class RateLimitPolicies
     /// <summary>Per user: creating teams, asking to join and inviting.</summary>
     public const string TeamRequests = "team-requests";
 
+    /// <summary>Per user: creating and joining matches, inviting.</summary>
+    public const string MatchRequests = "match-requests";
+
     /// <summary>Per IP: requests for an SMS code. Per-number limits live in Identity.</summary>
     public const string AuthCodes = "auth-codes";
 

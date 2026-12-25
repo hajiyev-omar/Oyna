@@ -1,0 +1,98 @@
+using Bookings.Contracts;
+using Common.Endpoints;
+using Common.Messaging;
+using FluentValidation;
+using Matches.Consumers;
+using Matches.Contracts;
+using Matches.Data;
+using Matches.Facade;
+using Matches.Timers;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Matches;
+
+/// <summary>Matches, seats, captains and requests. Needs <c>AddBookings</c>, <c>AddFields</c>, <c>AddPlayers</c> and <c>AddSettings</c>.</summary>
+public static class MatchesModule
+{
+    internal const string Schema = "matches";
+
+    /// <summary>
+    /// Timer message, scheduled by CreateMatch. Public only because Wolverine accepts public message types, see
+    /// <c>BookingsModule.HoldExpired</c>.
+    /// </summary>
+    public sealed record GatheringEnded(Guid MatchId);
+
+    public static IServiceCollection AddMatches(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("Database")
+                               ?? throw new InvalidOperationException("ConnectionStrings:Database is not configured.");
+
+        services.AddDbContext<MatchesDbContext>(options => ConfigureDbContext(options, connectionString));
+
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddScoped<IMatchesQueries, MatchesQueries>();
+        services.AddScoped<MatchStore>();
+        services.AddScoped<GatheringEndedTimer>();
+        services.AddScoped<BookingEventsConsumer>();
+
+        services.AddModuleHandlers(typeof(MatchesModule).Assembly);
+        services.AddValidatorsFromAssembly(typeof(MatchesModule).Assembly, includeInternalTypes: true);
+
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapMatches(this IEndpointRouteBuilder app) =>
+        app.MapModuleEndpoints(typeof(MatchesModule).Assembly);
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleGatheringEndedAsync(
+        IServiceScopeFactory scopes, GatheringEnded message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<GatheringEndedTimer>().RunAsync(message.MatchId, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleBookingCancelledAsync(
+        IServiceScopeFactory scopes, BookingCancelledV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<BookingEventsConsumer>().HandleAsync(message, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleBookingExpiredAsync(
+        IServiceScopeFactory scopes, BookingExpiredV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<BookingEventsConsumer>().HandleAsync(message, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleBookingCompletedAsync(
+        IServiceScopeFactory scopes, BookingCompletedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<BookingEventsConsumer>().HandleAsync(message, cancellationToken);
+    }
+
+    /// <summary>Applies pending migrations of this module. Called only from the separate --migrate step.</summary>
+    public static async Task MigrateMatchesAsync(this IServiceProvider services, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<MatchesDbContext>();
+        await db.Database.MigrateAsync(cancellationToken);
+    }
+
+    internal static void ConfigureDbContext(DbContextOptionsBuilder options, string connectionString) =>
+        options
+            .UseNpgsql(connectionString, pg => pg
+                .MigrationsHistoryTable("__EFMigrationsHistory", Schema)
+                .UseNetTopologySuite())
+            .UseSnakeCaseNamingConvention();
+}

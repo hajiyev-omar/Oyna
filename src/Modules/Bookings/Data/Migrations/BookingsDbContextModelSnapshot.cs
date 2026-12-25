@@ -91,10 +91,6 @@ namespace Bookings.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_bookings");
 
-                    b.HasIndex(new[] { "HeldBy" }, "ix_bookings_held_by_active")
-                        .HasDatabaseName("ix_bookings_held_by_active")
-                        .HasFilter("status IN ('Held', 'Confirmed')");
-
                     b.HasIndex(new[] { "HoldExpiresAt" }, "ix_bookings_hold_expiry")
                         .HasDatabaseName("ix_bookings_hold_expiry")
                         .HasFilter("status = 'Held'");
@@ -124,7 +120,7 @@ namespace Bookings.Data.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Bookings.Domain.IdempotentRequest", b =>
+            modelBuilder.Entity("Common.Data.IdempotentRequest", b =>
                 {
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")
