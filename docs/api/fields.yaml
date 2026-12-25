@@ -20,9 +20,20 @@ info:
 
     **Not available yet**, the API does not send placeholders:
     - the tax-office check of the VÖEN, a push or SMS about the decision;
-    - rating and complaints of a complex;
+    - rating, reviews and complaints of a complex ("★ 4,8", "126 rəy");
     - changes of an approved complex (the tab "Dəyişikliklər" of A-03, screens O-07 to O-10);
-    - search by distance and free hours (M-11 to M-14).
+    - the card "Növbəti oyununuz" of M-11 (module Matches).
+
+    **Finding a field** (M-11 to M-14). `GET /fields` is the list, `GET /fields/map` the points with the same filters,
+    `GET /fields/{id}/hours` the day of one field. A location is optional: with it the list goes by distance, without it by
+    district. Send the location rounded to 3 decimals (about 100 m), nothing more exact is needed. It is not stored.
+
+    **Hours are a hint, the hold decides.** Nothing is reserved until `POST /bookings/holds`. Its answers about time:
+    - 409 `Bookings.SlotTaken` — someone was faster: say so and read the hours again;
+    - 400 `Bookings.TooCloseToStart` — the minimum lead time has passed meanwhile: read the hours again.
+
+    **A date is a working day** of the field, not a calendar one: a field open 10:00–02:00 on Friday has its 01:00 under
+    Friday, and `startsAt` then falls on Saturday. Send `startsAt` to the hold as it is, never build it from `time`.
 
     **Errors** are `application/problem+json` with a stable `code`.
 servers:
@@ -314,9 +325,27 @@ paths:
     get:
       tags: [fields]
       operationId: listFields
-      summary: Fields of visible complexes, by complex name
+      summary: Find a field (M-11, M-13)
+      description: |
+        By distance with a location, otherwise by district, then by name of the complex. All filters are optional and
+        work together. `total` is the number on the button of M-13 ("12 meydança göstər"): ask with `pageSize=1`.
+
+        With `date` only fields with a matching free hour are found: free for 60 minutes, inside `from`–`to` and
+        inside the price range, all three at once.
       security: []
       parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Date'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Format'
+        - $ref: '#/components/parameters/Indoor'
+        - $ref: '#/components/parameters/PriceFrom'
+        - $ref: '#/components/parameters/PriceTo'
+        - $ref: '#/components/parameters/Amenities'
+        - $ref: '#/components/parameters/ComplexId'
+        - $ref: '#/components/parameters/Latitude'
+        - $ref: '#/components/parameters/Longitude'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -326,6 +355,63 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/FieldPage' }
         '400': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/fields/map:
+    get:
+      tags: [fields]
+      operationId: getFieldMap
+      summary: Points for the map (M-12)
+      description: |
+        The same filters as the list, no pages. One point per complex, in the order of the list. For the card under the
+        map ask `GET /fields?complexId=…` with the same filters.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Date'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Format'
+        - $ref: '#/components/parameters/Indoor'
+        - $ref: '#/components/parameters/PriceFrom'
+        - $ref: '#/components/parameters/PriceTo'
+        - $ref: '#/components/parameters/Amenities'
+        - $ref: '#/components/parameters/ComplexId'
+        - $ref: '#/components/parameters/Latitude'
+        - $ref: '#/components/parameters/Longitude'
+      responses:
+        '200':
+          description: All points.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FieldMap' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/fields/{id}/hours:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [fields]
+      operationId: getFieldHours
+      summary: Hours of one field for a day (M-14)
+      description: |
+        A closed day, or a day with nothing left, is an empty list. Read again when the screen comes back and after a 409.
+      security: []
+      parameters:
+        - name: date
+          in: query
+          required: true
+          description: A working day, from yesterday (its night may still be open) to 60 days ahead.
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: The day.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FieldHours' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404':
+          description: '`Fields.FieldNotFound` — no such field, or it is hidden.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
   /api/v1/fields/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -385,6 +471,67 @@ components:
       name: pageSize
       in: query
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Search:
+      name: search
+      in: query
+      description: 'Part of the name of the complex or of the district. `nesimi` finds `Nəsimi`.'
+      schema: { type: string, maxLength: 100 }
+    Date:
+      name: date
+      in: query
+      description: A working day, from yesterday (its night may still be open) to 60 days ahead. Without it `hours` is null.
+      schema: { type: string, format: date }
+    From:
+      name: from
+      in: query
+      description: Together with `to` and `date`. The free 60 minutes must fit between them.
+      schema: { $ref: '#/components/schemas/Time' }
+    To:
+      name: to
+      in: query
+      description: '`24:00` is midnight. A time not after `from`, up to `06:00`, is the next day.'
+      schema: { $ref: '#/components/schemas/Time' }
+    Format:
+      name: format
+      in: query
+      schema: { $ref: '#/components/schemas/Format' }
+    Indoor:
+      name: indoor
+      in: query
+      description: Absent — both ("Hamısı").
+      schema: { type: boolean }
+    PriceFrom:
+      name: priceFromMinor
+      in: query
+      description: Price per hour in qəpik. Without `date`, any hour of the week with such a price is enough.
+      schema: { type: integer, minimum: 0 }
+    PriceTo:
+      name: priceToMinor
+      in: query
+      description: Not less than `priceFromMinor`.
+      schema: { type: integer, minimum: 0 }
+    Amenities:
+      name: amenities
+      in: query
+      description: 'The complex has all of them. Repeat the name: `amenities=Shower&amenities=Parking`.'
+      style: form
+      explode: true
+      schema:
+        type: array
+        items: { $ref: '#/components/schemas/Amenity' }
+    ComplexId:
+      name: complexId
+      in: query
+      schema: { type: string, format: uuid }
+    Latitude:
+      name: latitude
+      in: query
+      description: Where the player is. Together with `longitude`.
+      schema: { type: number, minimum: -90, maximum: 90 }
+    Longitude:
+      name: longitude
+      in: query
+      schema: { type: number, minimum: -180, maximum: 180 }
   requestBodies:
     File:
       required: true
@@ -658,10 +805,73 @@ components:
       properties:
         items:
           type: array
-          items: { $ref: '#/components/schemas/FieldItem' }
+          items: { $ref: '#/components/schemas/FoundField' }
         page: { type: integer }
         pageSize: { type: integer }
         total: { type: integer }
+    FoundField:
+      allOf:
+        - $ref: '#/components/schemas/FieldItem'
+        - type: object
+          required: [distanceMeters, hours]
+          properties:
+            distanceMeters: { type: [integer, 'null'], description: In a straight line. Null without a location. }
+            hours:
+              description: Null without `date`. The whole day, also hours outside the time and price filters.
+              oneOf:
+                - type: array
+                  items: { $ref: '#/components/schemas/HourSlot' }
+                - type: 'null'
+    HourSlot:
+      type: object
+      required: [startsAt, time, priceMinor, status]
+      properties:
+        startsAt: { type: string, format: date-time, description: The `startsAt` of the hold. }
+        time:
+          description: The same moment on the clock of the field. Midnight is `00:00`.
+          type: string
+          examples: ['18:00']
+        priceMinor: { type: integer, description: Price of 60 minutes from here. }
+        status:
+          type: string
+          enum: [Free, Taken]
+          description: |
+            `Free` — the 60 minutes from here can be held. For a longer booking the starts up to 60 minutes before its
+            end must be free too. `Taken` — some part of the 60 minutes is booked, held or blocked by the owner.
+    FieldHours:
+      type: object
+      required: [date, timeZone, serverTime, freeCancellationHours, hours]
+      properties:
+        date: { type: string, format: date }
+        timeZone: { type: string, examples: [Asia/Baku] }
+        serverTime: { type: string, format: date-time }
+        freeCancellationHours: { type: integer, description: '"Ləğv matçdan 24 saat əvvələ qədər pulsuzdur" on M-14.' }
+        hours:
+          type: array
+          description: |
+            Every possible start in steps of 30 minutes, in order. M-14 draws whole hours; the half hours are there to use.
+            Starts closer than the minimum lead time are left out.
+          items: { $ref: '#/components/schemas/HourSlot' }
+    FieldMap:
+      type: object
+      required: [points]
+      properties:
+        points:
+          type: array
+          items:
+            type: object
+            required: [complexId, name, latitude, longitude, distanceMeters, priceFromMinor, fieldIds]
+            properties:
+              complexId: { type: string, format: uuid }
+              name: { type: string }
+              latitude: { type: number }
+              longitude: { type: number }
+              distanceMeters: { type: [integer, 'null'] }
+              priceFromMinor: { type: integer, description: The lowest price per hour among what was found here. }
+              fieldIds:
+                type: array
+                description: The found fields of the complex.
+                items: { type: string, format: uuid }
     FieldCard:
       type: object
       required: [field, timeZone, slotStepMinutes, minBookingMinutes, week]
