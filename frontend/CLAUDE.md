@@ -39,7 +39,8 @@ All requests go through the api/ layer. Users in the admin (A-07, A-08):
 (A-03 to A-05, O-02, O-03) and fields for players: ../docs/api/fields.yaml. Company applications (A-06, H-01, H-02):
 ../docs/api/companies.yaml. Player profile, rating list and friends (M-05, M-09, M-10, M-35, M-36):
 ../docs/api/players.yaml. Teams, rosters and the team rating (M-29 to M-32, team tab of M-35):
-../docs/api/teams.yaml. Other endpoints have no contract yet: use mocks and do not invent final shapes.
+../docs/api/teams.yaml. Holding a slot and matches (M-15 to M-24, M-28 to M-28d):
+../docs/api/matches.yaml. Other endpoints have no contract yet: use mocks and do not invent final shapes.
 
 ## Design
 - design/SCREENS.md: list of screens. design/png/: how each looks.
