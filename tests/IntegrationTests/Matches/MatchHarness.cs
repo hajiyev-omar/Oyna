@@ -116,6 +116,24 @@ internal sealed class MatchHarness(PostgresFixture postgres) : IAsyncDisposable
     public static Task<HttpResponseMessage> JoinAsync(TestPlayer player, TestMatch match, Guid? requestId = null) =>
         player.Http.PostAsJsonAsync($"{MatchesUrl}/{match.Id}/join", new { requestId = requestId ?? Guid.NewGuid() });
 
+    public static Task<HttpResponseMessage> JoinByCodeAsync(TestPlayer player, string code, Guid? requestId = null) =>
+        player.Http.PostAsJsonAsync($"/api/v1/match-invites/{code}/join", new { requestId = requestId ?? Guid.NewGuid() });
+
+    public static Task<HttpResponseMessage> InviteAsync(TestMatch match, params TestPlayer[] friends) =>
+        match.Captain.Http.PostAsJsonAsync($"{MatchesUrl}/{match.Id}/invitations", new { playerIds = friends.Select(p => p.Id) });
+
+    public static Task<HttpResponseMessage> LeaveAsync(TestPlayer player, TestMatch match) =>
+        player.Http.PostAsync($"{MatchesUrl}/{match.Id}/leave", null);
+
+    public static Task<HttpResponseMessage> CancelAsync(TestPlayer player, TestMatch match) =>
+        player.Http.PostAsync($"{MatchesUrl}/{match.Id}/cancel", null);
+
+    public static Task<HttpResponseMessage> RemoveAsync(TestPlayer captain, TestMatch match, TestPlayer player) =>
+        captain.Http.DeleteAsync($"{MatchesUrl}/{match.Id}/seats/{player.Id}");
+
+    public static Task<HttpResponseMessage> HandOverAsync(TestPlayer captain, TestMatch match, TestPlayer player, bool leave = false) =>
+        captain.Http.PutAsJsonAsync($"{MatchesUrl}/{match.Id}/captain", new { playerId = player.Id, leave });
+
     public static Task<HttpResponseMessage> WriteInAsync(TestMatch match, TestPlayer friend, Guid? requestId = null) =>
         match.Captain.Http.PostAsJsonAsync(
             $"{MatchesUrl}/{match.Id}/seats", new { requestId = requestId ?? Guid.NewGuid(), playerId = friend.Id });
@@ -128,7 +146,7 @@ internal sealed class MatchHarness(PostgresFixture postgres) : IAsyncDisposable
         for (var taken = await TakenAsync(match); taken < upTo; taken++)
         {
             players.Add(await PlayerAsync());
-            await JsonOf(await players[^1].Http.PostAsJsonAsync($"/api/v1/match-invites/{code}/join", new { requestId = Guid.NewGuid() }));
+            await JsonOf(await JoinByCodeAsync(players[^1], code));
         }
 
         return players;

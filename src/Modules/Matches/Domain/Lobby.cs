@@ -42,6 +42,8 @@ internal sealed class Lobby(Match match, IReadOnlyCollection<Seat> seats)
     public bool HasPlaceForNew =>
         _seats.Count(s => s.IsTaken && s.WasNew && s.Source is SeatSource.Join or SeatSource.Request) < MaxNewFromList;
 
+    public bool WasEverIn(Guid playerId) => _seats.Any(s => s.PlayerId == playerId);
+
     /// <summary>The captain removed the player, or wrote them in and they left: the link and the list do not bring them back.</summary>
     public bool NeedsInvitation(Guid playerId) =>
         _seats.Where(s => s.PlayerId == playerId && !s.IsTaken).MaxBy(s => s.EndedAt) is { } last
@@ -74,6 +76,46 @@ internal sealed class Lobby(Match match, IReadOnlyCollection<Seat> seats)
         return seat;
     }
 
+    /// <summary>S2. Late when the free time is over, but never for a friend who was written in without being asked.</summary>
+    public Result<bool> Leave(Guid playerId, DateTimeOffset now)
+    {
+        if (Find(playerId) is not { } seat)
+        {
+            // Out already: a repeat hears the same as the first time.
+            return _seats.Where(s => s.PlayerId == playerId).MaxBy(s => s.EndedAt) is { IsLate: true };
+        }
+
+        if (CheckOpen(now) is { } notOpen)
+        {
+            return notOpen;
+        }
+
+        if (playerId == Match.CaptainId)
+        {
+            return MatchesErrors.CaptainCannotLeave;
+        }
+
+        var isLate = now >= Match.FreeLeaveUntil && seat.Source != SeatSource.WrittenIn;
+        GiveUp(seat, SeatStatus.Left, now, isLate);
+        return isLate;
+    }
+
+    /// <summary>S3, by the captain. Never late for the player.</summary>
+    public Result Remove(Guid playerId, DateTimeOffset now)
+    {
+        if (playerId == Match.CaptainId)
+        {
+            return MatchesErrors.IsCaptain;
+        }
+
+        if (Find(playerId) is { } seat)
+        {
+            GiveUp(seat, SeatStatus.Removed, now);
+        }
+
+        return Result.Success();
+    }
+
     /// <summary>
     /// The gathering deadline (A3). An early, repeated or late run changes nothing: the state decides, not the message.
     /// </summary>
@@ -96,6 +138,12 @@ internal sealed class Lobby(Match match, IReadOnlyCollection<Seat> seats)
     /// <summary>Too late for a match that is full, or was full after the free time: only handing over is left (M-28d).</summary>
     public bool CanBeCancelled(DateTimeOffset now) =>
         CheckOpen(now) is null && !(now >= Match.FreeLeaveUntil && (IsFull || Match.WasFullLate));
+
+    private void GiveUp(Seat seat, SeatStatus status, DateTimeOffset now, bool isLate = false)
+    {
+        NoteFull(now);
+        seat.End(status, now, isLate);
+    }
 
     /// <summary>Called when a place is taken and before one is given up: those are the ends of every full time.</summary>
     private void NoteFull(DateTimeOffset now) => Match.WasFullLate |= IsFull && now >= Match.FreeLeaveUntil;
