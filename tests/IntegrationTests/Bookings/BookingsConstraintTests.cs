@@ -57,7 +57,6 @@ public sealed class BookingsConstraintTests(PostgresFixture postgres)
     }
 
     [Theory]
-    [InlineData("Collecting")]
     [InlineData("Confirmed")]
     [InlineData("Completed")]
     public async Task Every_active_status_blocks_the_slot(string status)
@@ -125,26 +124,15 @@ public sealed class BookingsConstraintTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_second_hold_is_allowed_once_the_first_one_is_paid()
+    public async Task A_second_hold_is_allowed_once_the_first_one_is_confirmed()
     {
         var player = Guid.NewGuid();
         var first = BookingRow.Match(Guid.NewGuid(), player, startHour: 10);
         await BookingSql.InsertAsync(Db, first);
 
-        await BookingSql.SetStatusAsync(Db, first.Id, "Collecting");
+        await BookingSql.SetStatusAsync(Db, first.Id, "Confirmed");
 
         await BookingSql.InsertAsync(Db, BookingRow.Match(Guid.NewGuid(), player, startHour: 14));
-    }
-
-    [Fact]
-    public async Task Several_collecting_bookings_per_player_are_not_blocked_by_an_index_the_limit_is_counted_in_code()
-    {
-        // max_collecting_per_captain = 2 is enforced by HoldSlot under an advisory lock. The supporting index must
-        // therefore be non-unique, or a legitimate second Collecting booking would fail here.
-        var player = Guid.NewGuid();
-        await BookingSql.InsertAsync(Db, BookingRow.Match(Guid.NewGuid(), player, startHour: 10) with { Status = "Collecting" });
-        await BookingSql.InsertAsync(Db, BookingRow.Match(Guid.NewGuid(), player, startHour: 12) with { Status = "Collecting" });
-        await BookingSql.InsertAsync(Db, BookingRow.Match(Guid.NewGuid(), player, startHour: 14) with { Status = "Collecting" });
     }
 
     // ---- CHECK constraints ----
@@ -161,18 +149,9 @@ public sealed class BookingsConstraintTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Collection_deadline_must_be_before_the_start()
+    public async Task A_match_needs_the_end_of_its_hold()
     {
-        var row = BookingRow.Match(Guid.NewGuid(), Guid.NewGuid(), startHour: 10);
-        var atStart = row with { CollectionDeadline = new DateTimeOffset(2030, 1, 1, 10, 0, 0, TimeSpan.Zero) };
-
-        await AssertViolation(CheckViolation, "ck_deadline_before_start", () => BookingSql.InsertAsync(Db, atStart));
-    }
-
-    [Fact]
-    public async Task A_match_needs_all_four_timing_fields()
-    {
-        var row = BookingRow.Match(Guid.NewGuid(), Guid.NewGuid(), startHour: 10) with { FreeCancelUntil = null };
+        var row = BookingRow.Match(Guid.NewGuid(), Guid.NewGuid(), startHour: 10) with { HoldExpiresAt = null };
 
         await AssertViolation(CheckViolation, "ck_match_fields", () => BookingSql.InsertAsync(Db, row));
     }
@@ -231,16 +210,6 @@ public sealed class BookingsConstraintTests(PostgresFixture postgres)
         var row = BookingRow.Match(Guid.NewGuid(), Guid.NewGuid(), startHour: 10) with { PriceMinor = -1 };
 
         await AssertViolation(CheckViolation, "ck_price", () => BookingSql.InsertAsync(Db, row));
-    }
-
-    [Theory]
-    [InlineData(-1)]
-    [InlineData(10001)]
-    public async Task Commission_must_be_within_0_and_10000_bps(int bps)
-    {
-        var row = BookingRow.Match(Guid.NewGuid(), Guid.NewGuid(), startHour: 10) with { CommissionBps = bps };
-
-        await AssertViolation(CheckViolation, "ck_commission", () => BookingSql.InsertAsync(Db, row));
     }
 
     [Fact]

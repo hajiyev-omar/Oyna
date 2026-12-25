@@ -13,7 +13,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using Settings.Contracts;
 using SharedKernel;
 using Wolverine;
@@ -21,7 +20,7 @@ using Wolverine.EntityFrameworkCore;
 
 namespace Bookings.Features;
 
-/// <summary>T1 of the core document: a player holds a slot for <c>hold_minutes</c> while the group pays.</summary>
+/// <summary>T1 of the core document: a player holds a slot for <c>hold_minutes</c> while filling in the match.</summary>
 internal static class HoldSlot
 {
     internal sealed record Request(Guid RequestId, Guid FieldId, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
@@ -34,8 +33,6 @@ internal static class HoldSlot
         DateTimeOffset EndsAt,
         long PriceMinor,
         DateTimeOffset HoldExpiresAt,
-        DateTimeOffset CollectionDeadline,
-        DateTimeOffset FreeCancelUntil,
         DateTimeOffset ServerTime)
     {
         /// <summary>True when the response is a stored one (HTTP 200 instead of 201). Not part of the stored body.</summary>
@@ -63,8 +60,7 @@ internal static class HoldSlot
         HoldExpiry expiry,
         IFieldsQueries fields,
         ISettingsQueries settings,
-        TimeProvider clock,
-        IOptions<BookingsOptions> options) : ICommandHandler<Command, Response>
+        TimeProvider clock) : ICommandHandler<Command, Response>
     {
         private const string OverlapConstraint = "ex_bookings_no_overlap";
         private const string OneHoldConstraint = "ux_bookings_one_hold_per_player";
@@ -84,7 +80,7 @@ internal static class HoldSlot
             // 2. Platform settings: read once, before the transaction. The booking keeps what it needs from them.
             var platform = await settings.GetCurrentAsync(cancellationToken);
 
-            // Lead time: before any lock or insert, so ck_deadline_before_start never reaches a user.
+            // Lead time: before any lock or insert.
             if (Booking.CheckLeadTime(command.StartsAt, clock.GetUtcNow(), platform) is { } tooLate)
             {
                 return tooLate;
@@ -147,7 +143,6 @@ internal static class HoldSlot
             var active = await db.Bookings.CountAsync(
                 b => b.HeldBy == command.UserId
                      && (b.Status == BookingStatus.Held
-                         || b.Status == BookingStatus.Collecting
                          || (b.Status == BookingStatus.Confirmed && b.Period.UpperBound > utcNow)),
                 cancellationToken);
             if (active >= platform.ActiveMatchLimit)
@@ -157,7 +152,7 @@ internal static class HoldSlot
 
             // 8. Domain rules and the insert.
             var created = Booking.Hold(Guid.NewGuid(), command.FieldId, quote.OwnerId, command.UserId,
-                command.StartsAt, command.EndsAt, quote.PriceMinor, now, platform, options.Value);
+                command.StartsAt, command.EndsAt, quote.PriceMinor, now, platform);
             if (created.IsFailure)
             {
                 return created.Error;
@@ -230,8 +225,6 @@ internal static class HoldSlot
             booking.EndsAt,
             booking.PriceMinor,
             booking.HoldExpiresAt!.Value,
-            booking.CollectionDeadline!.Value,
-            booking.FreeCancelUntil!.Value,
             now);
 
         private static SlotHeldV1 ToSlotHeld(Booking booking, DateTimeOffset now) => new(
@@ -245,10 +238,7 @@ internal static class HoldSlot
             booking.StartsAt,
             booking.EndsAt,
             booking.PriceMinor,
-            booking.CommissionBps,
-            booking.HoldExpiresAt!.Value,
-            booking.CollectionDeadline!.Value,
-            booking.FreeCancelUntil!.Value);
+            booking.HoldExpiresAt!.Value);
     }
 
     internal sealed class Endpoint : IEndpoint

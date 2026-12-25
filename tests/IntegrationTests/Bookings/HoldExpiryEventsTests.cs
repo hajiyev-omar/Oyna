@@ -57,10 +57,7 @@ public sealed partial class HoldExpiryEventsTests(PostgresFixture postgres) : IA
         e.PeriodStart.ShouldBe(start);
         e.PeriodEnd.ShouldBe(start.AddHours(1));
         e.PriceMinor.ShouldBe(6000);
-        e.CommissionBps.ShouldBe(1000);
         e.HoldExpiresAt.ShouldBe(hold.HoldExpiresAt);
-        e.CollectionDeadline.ShouldBe(hold.CollectionDeadline);
-        e.FreeCancelUntil.ShouldBe(hold.FreeCancelUntil);
     }
 
     [Fact]
@@ -283,15 +280,15 @@ public sealed partial class HoldExpiryEventsTests(PostgresFixture postgres) : IA
     }
 
     [Fact]
-    public async Task The_timer_should_not_touch_a_booking_that_is_already_collecting()
+    public async Task The_timer_should_not_touch_a_booking_that_is_already_confirmed()
     {
         var hold = await HoldAsync();
-        await BookingSql.SetStatusAsync(Db, hold.BookingId, "Collecting");
+        await BookingSql.SetStatusAsync(Db, hold.BookingId, "Confirmed");
         _harness.Clock.Advance(TimeSpan.FromMinutes(11));
 
         await _harness.FireHoldExpiredAsync(hold.BookingId);
 
-        (await ScalarAsync<string>("SELECT status FROM bookings.bookings WHERE id = @id", hold.BookingId)).ShouldBe("Collecting");
+        (await ScalarAsync<string>("SELECT status FROM bookings.bookings WHERE id = @id", hold.BookingId)).ShouldBe("Confirmed");
         await Task.Delay(1000);
         BookingEventsHandler.For(hold.BookingId).OfType<BookingExpiredV1>().ShouldBeEmpty();
     }

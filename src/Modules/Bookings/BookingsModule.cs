@@ -1,6 +1,5 @@
 using Bookings.Contracts;
 using Bookings.Data;
-using Bookings.Domain;
 using Bookings.Facade;
 using Bookings.Timers;
 using Common.Endpoints;
@@ -11,7 +10,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Options;
 
 namespace Bookings;
 
@@ -32,10 +30,6 @@ public static class BookingsModule
 
         services.AddDbContext<BookingsDbContext>(options => ConfigureDbContext(options, connectionString));
 
-        services.AddOptions<BookingsOptions>()
-            .Bind(configuration.GetSection(BookingsOptions.SectionName))
-            .ValidateOnStart();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<BookingsOptions>, BookingsOptionsValidator>());
         services.TryAddSingleton(TimeProvider.System);
 
         services.AddScoped<IBookingsQueries, BookingsQueries>();

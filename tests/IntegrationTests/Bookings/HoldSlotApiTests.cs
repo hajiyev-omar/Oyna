@@ -179,18 +179,6 @@ public sealed class HoldSlotApiTests(PostgresFixture postgres) : IAsyncLifetime
         (await other.PostAsJsonAsync(Url, Body(Guid.NewGuid(), Guid.NewGuid(), Start))).StatusCode.ShouldBe(HttpStatusCode.Created);
     }
 
-    // ---- startup ----
-
-    [Fact]
-    public void The_host_should_refuse_to_start_when_the_late_collection_window_reaches_the_lowest_min_lead()
-    {
-        using var broken = new ApiFactory(postgres, new() { ["Bookings:LateCollectionMinutes"] = "45" });
-
-        var failure = Should.Throw<Exception>(() => broken.CreateClient());
-
-        failure.ToString().ShouldContain("LateCollectionMinutes");
-    }
-
     private static async Task AssertProblem(HttpResponseMessage response, HttpStatusCode status, string code)
     {
         response.StatusCode.ShouldBe(status);

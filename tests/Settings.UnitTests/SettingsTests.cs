@@ -9,7 +9,7 @@ public sealed class SettingsTests
 {
     private static readonly PlatformSettings Defaults = SettingsVersion.Defaults.ToValues();
 
-    private static readonly SaveSettings.Command Valid = new(Guid.NewGuid(), 1, 24, 2, 10, 60, 30, 24, 72, 3);
+    private static readonly SaveSettings.Command Valid = new(Guid.NewGuid(), 1, 24, 2, 10, 75, 30, 24, 72, 3);
 
     private static string? ErrorOf(SaveSettings.Command command) =>
         new SaveSettings.Validator().Validate(command).Errors.FirstOrDefault()?.PropertyName;
@@ -22,7 +22,7 @@ public sealed class SettingsTests
     [InlineData("FreeCancellationHours", 0, 168)]
     [InlineData("ActiveMatchLimit", 1, 10)]
     [InlineData("HoldMinutes", 5, 30)]
-    [InlineData("MinLeadMinutes", 45, 1440)]
+    [InlineData("MinLeadMinutes", 55, 1440)]
     [InlineData("EntryOpensMinutes", 10, 120)]
     [InlineData("SecondCaptainHours", 1, 72)]
     [InlineData("NoResultHours", 24, 168)]
@@ -35,6 +35,14 @@ public sealed class SettingsTests
         ErrorOf(With(name, max + 1)).ShouldBe(name);
         ErrorOf(With(name, null)).ShouldBe(name);
     }
+
+    [Theory]
+    [InlineData(5, 49, false)]
+    [InlineData(5, 50, true)]
+    [InlineData(30, 74, false)]
+    [InlineData(30, 75, true)]
+    public void The_lead_should_leave_45_minutes_after_the_hold(int hold, int lead, bool valid) =>
+        ErrorOf(Valid with { HoldMinutes = hold, MinLeadMinutes = lead }).ShouldBe(valid ? null : "MinLeadMinutes");
 
     [Fact]
     public void The_version_is_required() => ErrorOf(Valid with { Version = null }).ShouldBe("Version");

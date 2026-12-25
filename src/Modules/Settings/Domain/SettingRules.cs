@@ -8,6 +8,12 @@ internal sealed record SettingRule(string Name, int Min, int Max, int Default, F
 /// <summary>The only place with ranges and defaults: the validator, the CHECK constraints and version 1 come from it.</summary>
 internal static class SettingRules
 {
+    /// <summary>
+    /// A match created in the last minute of its hold has 30 minutes to gather players, and 15 are left before the start.
+    /// So the gathering deadline of Matches is always before the start.
+    /// </summary>
+    public const int LeadAfterHold = 45;
+
     public static readonly SettingRule FreeCancellationHours =
         new(nameof(PlatformSettings.FreeCancellationHours), 0, 168, 24, s => s.FreeCancellationHours);
 
@@ -17,7 +23,7 @@ internal static class SettingRules
     public static readonly SettingRule HoldMinutes =
         new(nameof(PlatformSettings.HoldMinutes), 5, 30, 10, s => s.HoldMinutes);
 
-    /// <summary>The minimum stays above the late collection window of Bookings (30) until that code is removed.</summary>
+    /// <summary>Also at least <see cref="HoldMinutes"/> + <see cref="LeadAfterHold"/>, which one range cannot say.</summary>
     public static readonly SettingRule MinLeadMinutes =
         new(nameof(PlatformSettings.MinLeadMinutes), 45, 1440, 60, s => s.MinLeadMinutes);
 

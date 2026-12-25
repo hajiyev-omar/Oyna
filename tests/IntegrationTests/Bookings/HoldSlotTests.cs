@@ -40,8 +40,6 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
         response.StartsAt.ShouldBe(start);
         response.EndsAt.ShouldBe(start.AddHours(1));
         response.HoldExpiresAt.ShouldBe(_harness.Now.AddMinutes(10));
-        response.CollectionDeadline.ShouldBe(start.AddHours(-3));
-        response.FreeCancelUntil.ShouldBe(start.AddHours(-24));
         response.ServerTime.ShouldBe(_harness.Now);
         response.Replayed.ShouldBeFalse();
 
@@ -50,7 +48,6 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
         row.HeldBy.ShouldBe(user);
         row.OwnerId.ShouldBe(_harness.Fields.OwnerId);
         row.Version.ShouldBe(1);
-        row.CommissionBps.ShouldBe(1000);
         row.PriceMinor.ShouldBe(6000);
         row.StartsAtUtc.ShouldBe(start.UtcDateTime);
         (await ScalarAsync("SELECT count(*) FROM bookings.requests WHERE user_id = @a AND status_code = 201", user)).ShouldBe(1);
@@ -192,7 +189,6 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
         var result = await _harness.HoldAsync(NewId(), NewId(), NewId(), _harness.Now.AddMinutes(60));
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.CollectionDeadline.ShouldBe(_harness.Now.AddMinutes(30));
     }
 
     [Fact]
@@ -277,7 +273,7 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
     // ---- limits ----
 
     [Fact]
-    public async Task A_player_with_an_unpaid_hold_cannot_hold_another_slot()
+    public async Task A_player_with_a_hold_cannot_hold_another_slot()
     {
         var user = NewId();
         await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start);
@@ -288,30 +284,15 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_player_can_hold_again_once_the_first_booking_is_collecting()
+    public async Task A_player_can_hold_again_once_the_first_booking_is_confirmed()
     {
         var user = NewId();
         var first = (await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start)).Value;
-        await BookingSql.SetStatusAsync(Db, first.BookingId, "Collecting");
+        await BookingSql.SetStatusAsync(Db, first.BookingId, "Confirmed");
 
         var second = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(5));
 
         second.IsSuccess.ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task A_player_with_two_collecting_bookings_cannot_hold_a_third()
-    {
-        var user = NewId();
-        for (var i = 0; i < 2; i++)
-        {
-            var booking = (await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(i * 5))).Value;
-            await BookingSql.SetStatusAsync(Db, booking.BookingId, "Collecting");
-        }
-
-        var third = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(10));
-
-        third.Error.ShouldBe(BookingErrors.TooManyActiveBookings);
     }
 
     [Fact]
@@ -350,15 +331,15 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Lead_time_and_free_cancellation_should_come_from_the_settings()
+    public async Task Lead_time_should_come_from_the_settings()
     {
-        _harness.Settings.Current = _harness.Settings.Current with { MinLeadMinutes = 120, FreeCancellationHours = 6 };
+        _harness.Settings.Current = _harness.Settings.Current with { MinLeadMinutes = 120 };
 
         var tooClose = await _harness.HoldAsync(NewId(), NewId(), NewId(), _harness.Now.AddMinutes(119));
         var held = await _harness.HoldAsync(NewId(), NewId(), NewId(), _harness.Start);
 
         tooClose.Error.ShouldBe(BookingErrors.TooCloseToStart);
-        held.Value.FreeCancelUntil.ShouldBe(_harness.Start.AddHours(-6));
+        held.IsSuccess.ShouldBeTrue();
     }
 
     // ---- lazy expiry ----
@@ -459,19 +440,19 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
         return Convert.ToInt64(await command.ExecuteScalarAsync());
     }
 
-    private sealed record BookingState(string Status, Guid HeldBy, Guid OwnerId, long Version, int CommissionBps, long PriceMinor, DateTime StartsAtUtc);
+    private sealed record BookingState(string Status, Guid HeldBy, Guid OwnerId, long Version, long PriceMinor, DateTime StartsAtUtc);
 
     private async Task<BookingState> ReadBookingAsync(Guid id)
     {
         await using var command = Db.CreateCommand("""
-            SELECT status, held_by, owner_id, version, commission_bps, price_minor, lower(period)
+            SELECT status, held_by, owner_id, version, price_minor, lower(period)
             FROM bookings.bookings WHERE id = @a
             """);
         command.Parameters.AddWithValue("a", id);
         await using var reader = await command.ExecuteReaderAsync();
         (await reader.ReadAsync()).ShouldBeTrue();
         return new BookingState(
-            reader.GetString(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetInt64(3), reader.GetInt32(4), reader.GetInt64(5),
-            DateTime.SpecifyKind(reader.GetDateTime(6), DateTimeKind.Utc));
+            reader.GetString(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetInt64(3), reader.GetInt64(4),
+            DateTime.SpecifyKind(reader.GetDateTime(5), DateTimeKind.Utc));
     }
 }

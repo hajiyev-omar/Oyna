@@ -79,8 +79,8 @@ internal sealed class FakeSettingsQueries : ISettingsQueries
 /// <summary>
 /// The real handler pipeline (validation and logging decorators included) over real PostgreSQL, with a fake clock and a
 /// fake Fields and Settings, inside a started Wolverine host configured exactly like Api. The test assembly's
-/// <see cref="BookingEventsHandler"/> subscribes to the events, so they are stored and delivered as they will be once
-/// Matches and Payments exist.
+/// <see cref="BookingEventsHandler"/> subscribes to the events, so they are stored and delivered as they are to a
+/// real consumer.
 /// </summary>
 internal sealed class HoldSlotHarness : IAsyncDisposable
 {
