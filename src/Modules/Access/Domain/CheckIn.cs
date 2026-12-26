@@ -68,7 +68,8 @@ internal sealed class CheckIn
 
     public DateTimeOffset? DecidedAt { get; private set; }
 
-    public static CheckIn Scan(Ticket ticket, Guid staffId, bool isRepeat, DateTimeOffset now) => new()
+    public static CheckIn Scan(
+        Ticket ticket, Guid staffId, bool isRepeat, DateTimeOffset now, bool isOffline = false) => new()
     {
         Id = Guid.NewGuid(),
         MatchId = ticket.MatchId,
@@ -79,13 +80,14 @@ internal sealed class CheckIn
         TicketId = ticket.Id,
         Method = CheckInMethod.Qr,
         IsRepeat = isRepeat,
+        IsOffline = isOffline,
         StaffId = staffId,
         ScannedAt = now,
     };
 
     public static CheckIn ByHand(
         MatchRoster match, Guid complexId, Guid playerId, Guid staffId, ManualReason reason, string? comment, bool isRepeat,
-        DateTimeOffset now) => new()
+        DateTimeOffset now, bool isOffline = false) => new()
     {
         Id = Guid.NewGuid(),
         MatchId = match.MatchId,
@@ -97,6 +99,7 @@ internal sealed class CheckIn
         ManualReason = reason,
         Comment = comment,
         IsRepeat = isRepeat,
+        IsOffline = isOffline,
         StaffId = staffId,
         ScannedAt = now,
     };

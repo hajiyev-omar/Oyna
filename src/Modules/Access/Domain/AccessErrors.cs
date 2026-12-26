@@ -61,6 +61,12 @@ internal static class AccessErrors
 
     public static readonly Error TicketUsed = Error.Conflict("Access.TicketUsed", "The player has entered already.");
 
+    // ---- S-01b ----
+
+    public static readonly Error TooOld = Error.Conflict("Access.TooOld", "Entries are taken for 24 hours.");
+
+    public static readonly Error InvalidTime = Error.Conflict("Access.InvalidTime", "The entry is in the future.");
+
     // ---- decisions ----
 
     public static readonly Error ScanExpired = Error.Conflict("Access.ScanExpired", "The scan is too old. Scan again.");

@@ -393,7 +393,7 @@ paths:
                           type: string
                           enum: [Entered, EnteredAgain, Refused]
                           description: '`EnteredAgain` — the player had entered before, e.g. at another scanner.'
-                        code: { type: [string, 'null'], description: 'Why it was refused, a code of the table above or `Access.TooOld`, `Access.InvalidTime`, `Access.RequestIdReused`.' }
+                        code: { type: [string, 'null'], description: 'Why it was refused: a code of the table above or `Access.TooOld`, `Access.InvalidTime`, `Access.MatchNotFound`, `Access.PlayerNotInMatch`, `Access.RequestIdReused`. `Access.NotReady` is not final: send this entry again.' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/NotYourComplex' }
