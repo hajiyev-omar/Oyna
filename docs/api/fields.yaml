@@ -46,6 +46,8 @@ tags:
     description: Review and visibility, role `Admin`.
   - name: fields
     description: Fields for players. No token needed.
+  - name: owner-complexes
+    description: Role `Owner`.
 security:
   - bearer: []
 paths:
@@ -431,6 +433,33 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/owner/complexes:
+    get:
+      tags: [owner-complexes]
+      operationId: listMyComplexes
+      summary: The complexes of the caller, by name (the selector of O-11)
+      description: Hidden ones too.
+      responses:
+        '200':
+          description: All of them.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, address, fieldCount]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        address: { type: string }
+                        fieldCount: { type: integer }
+        '401': { description: 'No, expired or ended access token (no body). Refresh once and retry.' }
+        '403': { description: The caller does not have the role `Owner` (no body). }
   /api/v1/fields/photos/{photoId}:
     get:
       tags: [fields]

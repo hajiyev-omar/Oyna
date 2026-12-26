@@ -1,0 +1,625 @@
+openapi: 3.1.0
+info:
+  title: Oyna — entry
+  version: 1.0.0
+  description: |
+    Staff of a complex, the ticket of a player and the scanner (O-11, M-25, M-25b, S-00 to S-04b).
+
+    **Staff.** The owner adds a person by phone to one complex, as `Scanner` or `Manager`. The person signs in with the usual
+    SMS code (`auth.yaml`); an account is created if there is none. The role `Staff` arrives a moment later: sign in, or
+    refresh once after a 401. Both roles can scan; managers get their own screens later. Removing works on the next request.
+
+    **Ticket.** Every player of a match has one. It needs a photo: until then `status` is `NoPhoto`. Load it as soon as the
+    player is in the match and keep it on the phone: from then on it works without internet. Show the QR from `opensAt` to
+    `validUntil`.
+
+    **The code** is TOTP (RFC 6238): HMAC-SHA1, `digits` 8, `period` 15 s, `secret` in base32, time in Unix seconds. Count with
+    the time of the server: remember `serverTime` minus the clock of the phone when the ticket is loaded. The QR is the text
+    `OYNA1.{ticketId}.{code}`. Print the 8 digits under it: staff type them when the camera does not work. A code is accepted
+    one period before and after its own, so a screenshot works for 30 s at most.
+
+    **Two steps.** `POST /scanner/scans` checks the code and shows the person. Nobody is in until
+    `POST /scanner/check-ins/{id}/confirm` ("Buraxıldı"), within 5 minutes. A ticket lets a player in once: of two scanners
+    that confirm together, one gets `Access.TicketUsed`.
+
+    **Refused** (S-03) is 409 with a code of its own for every reason, in this order of checks:
+
+    | Code | Text of S-03 | Extra |
+    |---|---|---|
+    | `Access.CodeInvalid` | not a ticket of Oyna, or typed wrong | |
+    | `Access.CodeExpired` | Kod köhnədir — ekranı yeniləsin | |
+    | `Access.WrongComplex` | Başqa kompleks | nothing about the player |
+    | `Access.MatchCancelled` | Matç ləğv olunub | `player` |
+    | `Access.PlayerBlocked` | Oyunçu bloklanıb: the block took the place away | `player` |
+    | `Access.TicketRevoked` | Bilet ləğv olunub — oyunçu çıxıb | `player` |
+    | `Access.WrongDay` | Başqa gün | `player`, `startsAt` |
+    | `Access.TooEarly` | Hələ tezdir | `player`, `opensAt` |
+    | `Access.MatchOver` | the match has ended | `player` |
+    | `Access.PhotoMissing` | the player has no photo (only by hand) | `player` |
+    | `Access.OwnEntry` | staff cannot let themselves in | |
+    | `Access.TicketUsed` | Bu bilet artıq istifadə olunub | `player`, `enteredAt`, `fieldName`, `checkInId` |
+
+    **Entering again.** After `Access.TicketUsed`, "Oyunçu odur, yenə burax" is `POST /scanner/check-ins/{checkInId}/readmit` with
+    the `checkInId` of the error. It writes a line with the staff member and the time and is not a second entry.
+
+    **Today** in the scanner is the working day from 06:00 to 06:00 in Baku: a match at 01:00 belongs to the evening before.
+
+    **Offline** (S-01b). Load `GET /scanner/complexes/{id}/offline-list` and the photos while there is internet. Check codes on the
+    phone with the same rules, keep the entries, and send them to `POST /scanner/offline-entries`. Safe to repeat. Delete the list,
+    the secrets and the photos when the working day ends. Without internet nobody can promise:
+    - one entry per ticket on two phones: the second one is saved as entering again;
+    - players who left, joined or were blocked, and matches that were cancelled, after the list was loaded;
+    - that a removed staff member stops: their phone learns it when it is online, and unsent entries are then refused;
+    - the right time, if the clock of the scanner is changed after the list was loaded.
+
+    **No-shows** are written 6 hours after the match for players who had a place and did not enter. Not for players who left or
+    were removed, were written in by the captain, or were blocked at the start; and not when nobody was let in at all: then the
+    field did not scan. `autoBlockNoShows` of them in 30 days block the player for 7 days (M-08b, `auth.yaml`).
+
+    **Not available yet**, the API does not send placeholders:
+    - an SMS with a link (O-11, S-00) and "Yenidən göndər" (module Notifications);
+    - the screens of managers, the entries on O-05, the no-shows on A-08;
+    - the score and the rating, which count only players who entered by QR.
+
+    **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
+servers:
+  - url: http://localhost:5010
+    description: Local development
+tags:
+  - name: staff
+    description: Role `Owner`. Only complexes of the caller.
+  - name: ticket
+    description: The player.
+  - name: scanner
+    description: Role `Staff`. Only complexes where the caller works; others are 403 `Access.NotYourComplex`.
+security:
+  - bearer: []
+paths:
+  /api/v1/owner/staff:
+    get:
+      tags: [staff]
+      operationId: listStaff
+      summary: Everybody who works at my complexes (O-11)
+      description: Newest first. The complexes for the form are in `GET /owner/complexes` (`fields.yaml`).
+      responses:
+        '200':
+          description: All of them.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/StaffMember' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: The caller does not have the role `Owner` (no body). }
+    post:
+      tags: [staff]
+      operationId: addStaff
+      summary: Add a person by phone
+      description: Safe to repeat with the same data. For another role remove the person and add them again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [complexId, phone, name, role]
+              properties:
+                complexId: { type: string, format: uuid }
+                phone: { type: string, pattern: '^\+994[0-9]{9}$' }
+                name: { type: string, minLength: 2, maxLength: 50 }
+                role: { $ref: '#/components/schemas/StaffRole' }
+            example: { complexId: 5eed0000-0000-4000-8000-000000000001, phone: '+994500000400', name: Vüqar, role: Scanner }
+      responses:
+        '201': { $ref: '#/components/responses/StaffMember' }
+        '200': { $ref: '#/components/responses/StaffMember' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: The caller does not have the role `Owner` (no body). }
+        '404':
+          description: '`Access.ComplexNotFound` — no such complex of the caller.'
+          content: &problem
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409':
+          description: '`Access.AlreadyStaff` — this number works at the complex with another name or role.'
+          content: *problem
+  /api/v1/owner/staff/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [staff]
+      operationId: removeStaff
+      summary: Remove a person from a complex ("Sil")
+      description: The next request of their scanner is refused. Safe to repeat.
+      responses:
+        '204': { description: Does not work there any more. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: The caller does not have the role `Owner` (no body). }
+        '404':
+          description: '`Access.StaffNotFound`.'
+          content: *problem
+  /api/v1/matches/{id}/ticket:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The match.
+        schema: { type: string, format: uuid }
+    get:
+      tags: [ticket]
+      operationId: getMyTicket
+      summary: My ticket (M-25, M-25b)
+      description: |
+        After an entry the ticket stays `Active` with `enteredAt`: show the QR and the time, staff need it when the player goes out
+        and comes back.
+      responses:
+        '200':
+          description: The ticket of the last place the caller had in this match.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ticket' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`Access.TicketNotFound` — the caller was never in this match.'
+          content: *problem
+        '409':
+          description: '`Access.NotReady` — the place is a moment old: retry up to 3 times, 300 ms apart.'
+          content: *problem
+  /api/v1/scanner/complexes:
+    get:
+      tags: [scanner]
+      operationId: listScannerComplexes
+      summary: Where I work (S-00)
+      responses:
+        '200':
+          description: By name. Empty when the owner has removed the caller from everywhere.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, role, fieldCount, matchesToday]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        role: { $ref: '#/components/schemas/StaffRole' }
+                        fieldCount: { type: integer }
+                        matchesToday: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoRole' }
+  /api/v1/scanner/complexes/{id}/matches:
+    parameters:
+      - $ref: '#/components/parameters/ComplexId'
+    get:
+      tags: [scanner]
+      operationId: listScannerMatches
+      summary: Matches of today with their players (S-01, S-04)
+      responses:
+        '200': { $ref: '#/components/responses/Day' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotYourComplex' }
+  /api/v1/scanner/complexes/{id}/offline-list:
+    parameters:
+      - $ref: '#/components/parameters/ComplexId'
+    get:
+      tags: [scanner]
+      operationId: getOfflineList
+      summary: The same with the ticket of every player, to check without internet (S-01b)
+      description: Load it again whenever there is internet, at least before every match. `ticket` is null for a player without a photo.
+      responses:
+        '200': { $ref: '#/components/responses/Day' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotYourComplex' }
+  /api/v1/scanner/matches/{matchId}/players/{playerId}/photo:
+    parameters:
+      - name: matchId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: playerId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [scanner]
+      operationId: getPlayerPhotoForEntry
+      summary: The photo of a player of a match of today
+      responses:
+        '200':
+          description: The file. Do not keep it after the working day.
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoRole' }
+        '404':
+          description: '`Access.PhotoNotFound` — no photo, not a player of this match, not today or not a complex of the caller.'
+          content: *problem
+  /api/v1/scanner/scans:
+    post:
+      tags: [scanner]
+      operationId: scanTicket
+      summary: Check a code (S-01, "Kodu yaz")
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, complexId, code]
+              properties:
+                requestId: { type: string, format: uuid, description: 'New for every scan, the same for a repeat.' }
+                complexId: { type: string, format: uuid, description: The complex chosen on S-00. }
+                code: { type: string, maxLength: 100, description: 'The text of the QR, or the 8 digits typed by hand.' }
+      responses:
+        '201': { $ref: '#/components/responses/CheckIn' }
+        '200': { $ref: '#/components/responses/CheckIn' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotYourComplex' }
+        '409': { $ref: '#/components/responses/Refused' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/scanner/check-ins/{id}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/CheckInId'
+    post:
+      tags: [scanner]
+      operationId: confirmEntry
+      summary: Let the player in ("Buraxıldı" of S-02)
+      description: Safe to repeat. The place is checked again.
+      responses:
+        '200': { $ref: '#/components/responses/Entry' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotYourComplex' }
+        '404': { $ref: '#/components/responses/CheckInNotFound' }
+        '409':
+          description: |
+            `Access.TicketUsed` — another scanner was faster, "yenə burax" works with its `checkInId`; `Access.ScanExpired` — older than
+            5 minutes, scan again; `Access.AlreadyDecided` — rejected before; `Access.TicketRevoked`, `Access.MatchCancelled`,
+            `Access.PlayerBlocked`, `Access.MatchOver`.
+          content: *problem
+  /api/v1/scanner/check-ins/{id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/CheckInId'
+    post:
+      tags: [scanner]
+      operationId: rejectEntry
+      summary: It is another person ("Bu o deyil" of S-02)
+      description: The ticket stays good for its owner. Safe to repeat.
+      responses:
+        '204': { description: Not let in. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotYourComplex' }
+        '404': { $ref: '#/components/responses/CheckInNotFound' }
+        '409':
+          description: '`Access.AlreadyDecided` — let in before.'
+          content: *problem
+  /api/v1/scanner/check-ins/{id}/readmit:
+    parameters:
+      - $ref: '#/components/parameters/CheckInId'
+    post:
+      tags: [scanner]
+      operationId: readmit
+      summary: Let the player in again ("Oyunçu odur, yenə burax" of S-03)
+      responses:
+        '200': { $ref: '#/components/responses/Entry' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotYourComplex' }
+        '404': { $ref: '#/components/responses/CheckInNotFound' }
+        '409':
+          description: '`Access.NotEnteredYet` — use `confirm`; `Access.ScanExpired`, `Access.AlreadyDecided`, `Access.MatchOver`.'
+          content: *problem
+  /api/v1/scanner/manual-entries:
+    post:
+      tags: [scanner]
+      operationId: enterByHand
+      summary: Let a player of the match in without a code (S-04b)
+      description: |
+        Counts at once, with `method` `Manual` in the log. Only for a player with a place, from `entryOpensAt` to the end of the
+        match. A photo is needed here too. Tell the player: the rating counts only entries by QR.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, matchId, playerId, reason]
+              properties:
+                requestId: { type: string, format: uuid }
+                matchId: { type: string, format: uuid }
+                playerId: { type: string, format: uuid }
+                reason: { $ref: '#/components/schemas/ManualReason' }
+                comment: { type: [string, 'null'], maxLength: 300, description: 'Needed for `Other`, at least 5 characters.' }
+      responses:
+        '201': { $ref: '#/components/responses/Entry' }
+        '200': { $ref: '#/components/responses/Entry' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotYourComplex' }
+        '404':
+          description: '`Access.PlayerNotInMatch` — never had a place in it; `Access.MatchNotFound`.'
+          content: *problem
+        '409': { $ref: '#/components/responses/Refused' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/scanner/offline-entries:
+    post:
+      tags: [scanner]
+      operationId: sendOfflineEntries
+      summary: Send entries that were made without internet
+      description: |
+        Every entry is saved on its own and has its own answer: one refused entry does not stop the others. Repeat the whole call
+        until all are answered. An entry is taken for 24 hours after it was made.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [complexId, entries]
+              properties:
+                complexId: { type: string, format: uuid }
+                entries:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items: { $ref: '#/components/schemas/OfflineEntry' }
+      responses:
+        '200':
+          description: In the order of the request.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required: [requestId, result, code]
+                      properties:
+                        requestId: { type: string, format: uuid }
+                        result:
+                          type: string
+                          enum: [Entered, EnteredAgain, Refused]
+                          description: '`EnteredAgain` — the player had entered before, e.g. at another scanner.'
+                        code: { type: [string, 'null'], description: 'Why it was refused, a code of the table above or `Access.TooOld`, `Access.InvalidTime`, `Access.RequestIdReused`.' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotYourComplex' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from `auth.yaml`.
+  parameters:
+    ComplexId:
+      name: id
+      in: path
+      required: true
+      description: The complex.
+      schema: { type: string, format: uuid }
+    CheckInId:
+      name: id
+      in: path
+      required: true
+      description: '`checkInId` of the scan, or of `Access.TicketUsed`.'
+      schema: { type: string, format: uuid }
+  responses:
+    StaffMember:
+      description: The person at the complex.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/StaffMember' }
+    Day:
+      description: The working day.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Day' }
+    CheckIn:
+      description: The code is right. Compare the face with the photo.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CheckIn' }
+    Entry:
+      description: The player is in.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [checkInId, enteredAt]
+            properties:
+              checkInId: { type: string, format: uuid }
+              enteredAt: { type: string, format: date-time }
+    Refused:
+      description: 'S-03: one of the codes of the table above, or `Access.RequestIdReused`.'
+      content: *problem
+    ValidationError:
+      description: '`Validation.{Property}`, e.g. `Validation.Phone`, `Validation.Code`, `Validation.Comment`.'
+      content: *problem
+    Unauthorized:
+      description: No, expired or ended access token (no body). Refresh once and retry.
+    NoRole:
+      description: The caller does not have the role `Staff` (no body).
+    NotYourComplex:
+      description: '`Access.NotYourComplex` — the owner has removed the caller, go back to S-00. No body without the role `Staff`.'
+      content: *problem
+    CheckInNotFound:
+      description: '`Access.CheckInNotFound`.'
+      content: *problem
+    TooManyRequests:
+      description: Too many requests in a minute. Wait and retry.
+  schemas:
+    StaffRole:
+      type: string
+      enum: [Scanner, Manager]
+    ManualReason:
+      type: string
+      enum: [PhoneOff, NoPhone, CodeNotRead, Other]
+      description: '"Telefonu sönüb"; no phone with them; the code cannot be read; other, with a comment.'
+    StaffMember:
+      type: object
+      required: [id, name, phone, role, complexId, complexName, addedAt, scansThisMonth, lastActiveAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string, description: 'Not masked: the owner typed it.' }
+        role: { $ref: '#/components/schemas/StaffRole' }
+        complexId: { type: string, format: uuid }
+        complexName: { type: string }
+        addedAt: { type: string, format: date-time }
+        scansThisMonth: { type: integer, description: Players let in this month. }
+        lastActiveAt: { type: [string, 'null'], format: date-time, description: 'Null until the first use of the scanner: "Gözlənilir".' }
+    Ticket:
+      type: object
+      required: [id, matchId, status, startsAt, opensAt, validUntil, complexName, fieldName, code, revoked, enteredAt, serverTime]
+      properties:
+        id: { type: string, format: uuid }
+        matchId: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [NoPhoto, Active, Revoked]
+          description: '`NoPhoto` — add a photo (`players.yaml`), without it nobody lets the player in.'
+        startsAt: { type: string, format: date-time }
+        opensAt: { type: string, format: date-time, description: '"Bilet 20:30-da açılır".' }
+        validUntil: { type: string, format: date-time, description: The end of the match. }
+        complexName: { type: string }
+        fieldName: { type: string }
+        code:
+          description: Only for `Active`.
+          oneOf:
+            - type: object
+              required: [secret, digits, period]
+              properties:
+                secret: { type: string, description: 'Base32. Keep it in the secure storage, never in a log.' }
+                digits: { type: integer, enum: [8] }
+                period: { type: integer, enum: [15], description: Seconds. }
+            - type: 'null'
+        revoked:
+          description: Only for `Revoked` (M-25b).
+          oneOf:
+            - type: object
+              required: [reason, at]
+              properties:
+                reason: { type: string, enum: [Left, Removed, Blocked, Cancelled] }
+                at: { type: string, format: date-time }
+            - type: 'null'
+        enteredAt: { type: [string, 'null'], format: date-time }
+        serverTime: { type: string, format: date-time }
+    Day:
+      type: object
+      required: [complexId, complexName, date, endsAt, fields, matches, serverTime]
+      properties:
+        complexId: { type: string, format: uuid }
+        complexName: { type: string }
+        date: { type: string, format: date }
+        endsAt: { type: string, format: date-time, description: 'The next 06:00: delete an offline list then.' }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+        matches: { type: array, items: { $ref: '#/components/schemas/DayMatch' }, description: 'Soonest first, without cancelled ones.' }
+        serverTime: { type: string, format: date-time }
+    DayMatch:
+      type: object
+      required: [id, fieldId, fieldName, format, startsAt, endsAt, entryOpensAt, captainName, takenSeats, entered, players]
+      properties:
+        id: { type: string, format: uuid }
+        fieldId: { type: string, format: uuid }
+        fieldName: { type: string }
+        format: { type: string, enum: [5x5, 6x6, 7x7, 8x8, 11x11] }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        entryOpensAt: { type: string, format: date-time }
+        captainName: { type: string }
+        takenSeats: { type: integer }
+        entered: { type: integer, description: '"7 / 10 keçib": entered of takenSeats.' }
+        players:
+          type: array
+          items:
+            type: object
+            required: [id, name, position, side, hasPhoto, enteredAt, ticket]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              position: { type: string, enum: [Goalkeeper, Defender, Midfielder, Forward] }
+              side: { $ref: '#/components/schemas/Side' }
+              hasPhoto: { type: boolean }
+              enteredAt: { type: [string, 'null'], format: date-time }
+              ticket:
+                description: Always null in `/matches`.
+                oneOf:
+                  - type: object
+                    required: [id, secret]
+                    properties:
+                      id: { type: string, format: uuid }
+                      secret: { type: string }
+                  - type: 'null'
+    Side:
+      type: [string, 'null']
+      enum: [A, B, null]
+      description: '"Ağlar" and "Qaralar". Null while the captain has not made the sides.'
+    PlayerAtGate:
+      type: object
+      required: [id, name, position, hasPhoto]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        position: { type: string, enum: [Goalkeeper, Defender, Midfielder, Forward] }
+        hasPhoto: { type: boolean }
+    CheckIn:
+      type: object
+      required: [checkInId, scannedAt, confirmUntil, player, matchId, startsAt, fieldName, side, serverTime]
+      properties:
+        checkInId: { type: string, format: uuid }
+        scannedAt: { type: string, format: date-time }
+        confirmUntil: { type: string, format: date-time }
+        player: { $ref: '#/components/schemas/PlayerAtGate' }
+        matchId: { type: string, format: uuid, description: For the photo. }
+        startsAt: { type: string, format: date-time }
+        fieldName: { type: string }
+        side: { $ref: '#/components/schemas/Side' }
+        serverTime: { type: string, format: date-time }
+    OfflineEntry:
+      type: object
+      required: [requestId, matchId, playerId, enteredAt]
+      description: With `code` it is an entry by QR, with `reason` by hand. Exactly one of them.
+      properties:
+        requestId: { type: string, format: uuid }
+        matchId: { type: string, format: uuid }
+        playerId: { type: string, format: uuid }
+        enteredAt: { type: string, format: date-time, description: When the code was scanned or the button pressed. In the time of the server. }
+        code: { type: [string, 'null'], description: 'The 8 digits that were scanned. They are checked for `enteredAt`.' }
+        reason: { oneOf: [{ $ref: '#/components/schemas/ManualReason' }, { type: 'null' }] }
+        comment: { type: [string, 'null'], maxLength: 300 }
+    Problem:
+      type: object
+      required: [title, status, code]
+      properties:
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string, description: English text for developers. }
+        code: { type: string, description: Stable; localise by it. }
+        player: { $ref: '#/components/schemas/PlayerAtGate' }
+        enteredAt: { type: string, format: date-time, description: '`Access.TicketUsed`: "20:52-də Meydança №1-ə keçib".' }
+        fieldName: { type: string }
+        checkInId: { type: string, format: uuid, description: '`Access.TicketUsed`: for `readmit`.' }
+        opensAt: { type: string, format: date-time, description: '`Access.TooEarly`.' }
+        startsAt: { type: string, format: date-time, description: '`Access.WrongDay`.' }

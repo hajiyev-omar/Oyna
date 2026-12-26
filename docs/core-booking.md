@@ -1,8 +1,8 @@
 # Oyna: ядро бронирования — состояния, события, таблицы
 
-25 дек. 2026 · онлайн-оплаты нет, бронь подтверждается созданием матча, вход — свой модуль Identity; дедлайн сбора вернулся, правила Matches уточнены (F26–F33).
+25 дек. 2026 · онлайн-оплаты нет, бронь подтверждается созданием матча, вход — свой модуль Identity; дедлайн сбора вернулся, правила Matches уточнены (F26–F33). 26 дек.: Access — билет TOTP, персонал, неявки, блокировка (F34–F41).
 
-> Источник истины для Bookings, Matches и Access. Правила кода и границ модулей — в `CLAUDE.md`. Контракты — `docs/api/matches.yaml` (hold и матч), `docs/api/auth.yaml` (вход).
+> Источник истины для Bookings, Matches и Access. Правила кода и границ модулей — в `CLAUDE.md`. Контракты — `docs/api/matches.yaml` (hold и матч), `docs/api/access.yaml` (билет, сканер, персонал), `docs/api/auth.yaml` (вход).
 
 ## Основа
 
@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | Bookings | слот, статус брони, hold, конец периода | истёк ли hold, подтверждена ли бронь, отмена |
 | Matches | матч, места, капитан, заявки, приглашения, дедлайн сбора, счёт | кому выдать место, собран ли матч, когда счёт финален |
-| Access | билеты, входы | впустить ли игрока |
+| Access | билеты, входы, персонал комплексов, неявки | впустить ли игрока, была ли неявка |
 
 Два правила:
 
@@ -33,7 +33,11 @@
 | `entry_opens_minutes` | 30 | `matches.entry_opens_at`, начало срока билета в Access |
 | `score_timeout_hours` (`secondCaptainHours`) | 24 | таймер ответа второго капитана в Matches |
 | `no_result_hours` | 72 | таймер матча без счёта в Matches |
-| `auto_block_no_shows` | 3 | неявок за 30 дней до автоматической блокировки |
+| `auto_block_no_shows` | 3 | неявок за 30 дней до автоматической блокировки; читается при каждой новой неявке |
+| `no_show_block_days` | 7 | длина автоматической блокировки (M-08b) |
+| `no_show_delay_hours` | 6 | неявки пишутся через столько часов после матча: входы без интернета успевают прийти |
+| `code_period_seconds`, `code_drift_steps` | 15, 1 | код билета: снимок экрана живёт не больше 30 с |
+| `scan_ttl_minutes` | 5 | подтвердить вход можно столько после сканирования |
 | `timer_grace_seconds` | 60 | сдвиг таймера hold |
 | `otp_ttl_minutes`, `otp_max_attempts` | 5, 5 | время жизни и попытки одного SMS-кода |
 | `otp_resend_seconds` | 60 | пауза между кодами на номер |
@@ -54,6 +58,7 @@
 | `GatheringEnded` | Matches | `gather_deadline + 60 с` | не собран → матч `Cancelled (NotGathered)` |
 | `ScoreTimeout` | Matches | первый счёт + 24 ч | счёт финален |
 | `NoResult` | Matches | конец матча + 72 ч | результата нет, рейтинг не меняется |
+| `NoShowCheck` | Access | конец матча + 6 ч | факты неявок, затем блокировка (F38) |
 
 ## A. Машина состояний
 
@@ -97,14 +102,16 @@ stateDiagram-v2
     Taken --> Left: S2 игрок вышел
     Taken --> Removed: S3 капитан удалил
     Taken --> Released: S4 бронь отменена или истекла
+    Taken --> Blocked: S5 игрок заблокирован
 ```
 
 | № | Переход | Модуль и триггер | Guard |
 | --- | --- | --- | --- |
 | S1 | — → `Taken` | Matches: `CreateMatch` (место 1 капитана), `JoinMatch` (открытый матч или приглашение), `AcceptRequest`, `JoinByInvite` (ссылка, код), `WriteInFriend` (капитан вписал друга) | у игрока нет места в матче; лимит активных матчей, нет матча в то же время; рейтинг в диапазоне и не больше двух «Yeni» (только из открытого списка); есть свободный `seat_no` (под блокировкой строки матча); до начала матча |
-| S2 | `Taken` → `Left` | Matches, команда `LeaveMatch` | не капитан; до начала матча. После `free_leave_until` место помечается `is_late`; следующий вошедший занимает его первым и пишется в `replaced_by_seat_id`. Изменение рейтинга — этап 9 |
-| S3 | `Taken` → `Removed` | Matches, команда капитана `RemovePlayer` | удаляемый не капитан; до начала матча |
+| S2 | `Taken` → `Left` | Matches, команда `LeaveMatch` | не капитан; до начала матча; ещё не вошёл на поле (`IAccessQueries`, под блокировкой игрока). После `free_leave_until` место помечается `is_late`; следующий вошедший занимает его первым и пишется в `replaced_by_seat_id`. Изменение рейтинга — вместе со счётом |
+| S3 | `Taken` → `Removed` | Matches, команда капитана `RemovePlayer` | удаляемый не капитан; до начала матча; ещё не вошёл |
 | S4 | `Taken` → `Released` | Matches: отмена капитаном, таймер `GatheringEnded`, события `BookingCancelledV1`, `BookingExpiredV1` | — |
+| S5 | `Taken` → `Blocked` | Matches, событие `UserBlockedV1` с `RemoveFromMatches` | матч начинается позже, чем сейчас, и раньше конца блокировки; игрок ещё не вошёл. Матч капитана переходит к вошедшему первым, а если больше никого нет — `Cancelled (ByAdmin)` |
 
 - **Капитан** не выходит из матча: либо `TransferCaptaincy` другому игроку с местом, затем выход, либо `CancelMatch` (T9). После `free_leave_until` полный матч или матч, который был полным в это время (`was_full_late`), отменить нельзя.
 - **Два капитана при делении на стороны:** сторона A — капитан матча, капитана стороны B назначает капитан матча (F6). Капитанство ушло игроку стороны B — деление сбрасывается.
@@ -123,6 +130,7 @@ stateDiagram-v2
 
 - Пока таймер не сработал, войти можно и после дедлайна: состояние — истина. После начала матча таймер ничего не делает.
 - Выход после дедлайна матч не отменяет.
+- В матче с `was_full_late` место, которое последним занимал удалённый капитаном игрок, пустым не считается: иначе капитан обошёл бы запрет отмены.
 - «Был полным после `free_leave_until`» — флаг `was_full_late`: ставится, когда матч заполнился после этого срока или когда после него кто-то ушёл из полного матча. Если `free_leave_until` уже прошёл при создании, считается любое заполнение.
 
 ## B. Sequence-диаграммы
@@ -224,15 +232,18 @@ sequenceDiagram
 | --- | --- | --- | --- |
 | `SlotHeldV1` | Bookings | `BookingId`, `FieldId`, `OwnerId`, `HeldBy`, `PeriodStart`, `PeriodEnd`, `PriceMinor`, `HoldExpiresAt` | Пока никто: `CreateMatch` читает бронь через `IBookingsQueries` |
 | `BookingExpiredV1` | Bookings | `BookingId` | Matches: S4, если матч есть |
-| `BookingCancelledV1` | Bookings | `BookingId`, `Reason` | Matches: S4, матч `Cancelled`. Access: отзывает билеты |
-| `BookingCompletedV1` | Bookings | `BookingId`, `OwnerId` | Matches: матч `Finished`, ждёт счёт |
+| `BookingCancelledV1` | Bookings | `BookingId`, `Reason` | Matches: S4, матч `Cancelled`; билеты отзывает `SeatReleasedV1` каждого места |
+| `BookingCompletedV1` | Bookings | `BookingId`, `OwnerId` | Matches: матч `Finished`, ждёт счёт. Access: таймер `NoShowCheck` |
 | `MatchCreatedV1` | Matches | `MatchId`, `BookingId`, `CaptainId` | Bookings: T2 |
-| `SeatTakenV1` | Matches | `SeatId`, `MatchId`, `BookingId`, `PlayerId`, `Source` (Captain, Join, Request, Invite, WrittenIn) | Access: выпускает билет. Появится вместе с Access |
-| `SeatReleasedV1` | Matches | `SeatId`, `BookingId`, `PlayerId`, `Reason` (Left, Removed, Cancelled) | Access: отзывает билет. Появится вместе с Access |
+| `SeatTakenV1` | Matches | `SeatId`, `MatchId`, `BookingId`, `PlayerId`, `Source` (Captain, Join, Request, Invite, WrittenIn), `FieldId`, `StartsAt`, `EndsAt`, `EntryOpensAt` | Access: выпускает билет |
+| `SeatReleasedV1` | Matches | те же без `Source`, `Reason` (Left, Removed, Blocked, Cancelled) | Access: отзывает билет, при любой причине. Может прийти раньше `SeatTakenV1` |
 | `MatchCancelledV1` | Matches | `MatchId`, `BookingId`, `Reason` (ByCaptain, NotGathered) | Bookings: T9 |
 | `MatchResultFinalizedV1` | Matches | `MatchId`, `BookingId`, `ScoreA`, `ScoreB`, `SideA[]`, `SideB[]`, `Source` (Agreed, Timeout, Admin, NoResult), `FinalizedAt` | Players: Elo (F21). Teams: опционально |
-| `CheckInConfirmedV1` | Access | `CheckInId`, `BookingId`, `PlayerId`, `Method` (Qr, Manual), `ConfirmedAt` | Matches: отметка явки. Players: вход по QR для рейтинга |
+| `CheckInConfirmedV1` | Access | `CheckInId`, `BookingId`, `PlayerId`, `Method` (Qr, Manual), `ConfirmedAt` | Появится вместе со счётом. До него кто вошёл, спрашивают у `IAccessQueries` |
 | `PlayerSelfieAcceptedV1` | Players | `PlayerId`, `Status` (AutoChecked, ManualReview) | Access: выпускает отложенный билет |
+| `StaffChangedV1` | Access | `StaffId`, `Phone`, `UserId`, `ChangedBy` | Identity: спрашивает `IAccessQueries` и выдаёт или снимает `Staff`; аккаунта нет — создаёт |
+| `NoShowLimitReachedV1` | Access | `PlayerId`, `NoShows` | Identity: блокирует на 7 дней, запись в журнал без админа |
+| `UserBlockedV1` | Identity | `UserId`, `BlockedUntil`, `RemoveFromMatches` | Matches: S5 |
 
 **Билет и селфи (F20).** Access выпускает билет по `SeatTakenV1`, только если у игрока статус селфи `AutoChecked` или `ManualReview`. Иначе билет `Pending` и становится `Issued` по `PlayerSelfieAcceptedV1`.
 
@@ -243,7 +254,9 @@ Inbox Wolverine ловит повтор одного сообщения в ко�
 | Consumer | Чем защищён |
 | --- | --- |
 | Bookings и Matches, переходы | условный `UPDATE ... WHERE status = <ожидаемый>`; 0 строк — переход уже сделан |
-| Access, выпуск билета | `tickets.seat_id` UNIQUE |
+| Access, выпуск и отзыв билета | `tickets.seat_id` UNIQUE: отзыв, пришедший первым, сразу пишет отозванный билет |
+| Access, неявки | `no_shows (match_id, player_id)` |
+| Identity, роли и автоблокировка | строка журнала с id события |
 | Players, Elo | `rating_changes (player_id, match_id)` UNIQUE |
 
 ## E. Таблицы и ограничения
@@ -381,66 +394,97 @@ CREATE TABLE matches.open_joins (
 
 **Блокировки.** Порядок один у всех: игрок → поле → строка матча. Игрока блокирует всё, что даёт ему место или hold: иначе два параллельных входа в разные матчи обходят лимит. Игрока и поле блокирует `CreateMatch`, поэтому он не пересекается с ленивым гашением. Таймер, выход и отмена берут только строку матча.
 
-### E3. Access: билеты и check-ins
+### E3. Access: персонал, билеты, входы, неявки
 
 ```sql
-CREATE TABLE access.tickets (
-    id          uuid        PRIMARY KEY,
-    seat_id     uuid        NOT NULL,
-    booking_id  uuid        NOT NULL,
-    field_id    uuid        NOT NULL,
-    player_id   uuid        NOT NULL,
-    status      text        NOT NULL CHECK (status IN ('Pending', 'Issued', 'Revoked')),
-    valid_from  timestamptz NOT NULL,
-    valid_until timestamptz NOT NULL,
-    key_id      smallint,               -- каким ключом подписан QR; пуст, пока билет Pending
-    CONSTRAINT ck_validity CHECK (valid_from < valid_until),
-    CONSTRAINT ck_ticket_key CHECK (CASE status WHEN 'Issued' THEN key_id IS NOT NULL WHEN 'Pending' THEN key_id IS NULL ELSE true END)
+-- кто работает в комплексе; строка не удаляется. user_id заполняется при первом запросе сканера по номеру телефона
+CREATE TABLE access.staff (
+    id             uuid        PRIMARY KEY,
+    complex_id     uuid        NOT NULL,
+    phone          text        NOT NULL,
+    name           text        NOT NULL,
+    role           text        NOT NULL CHECK (role IN ('Scanner', 'Manager')),
+    user_id        uuid,
+    added_at       timestamptz NOT NULL,
+    removed_at     timestamptz,
+    last_active_at timestamptz,
+    version        int         NOT NULL
 );
-CREATE UNIQUE INDEX ux_tickets_active ON access.tickets (booking_id, player_id) WHERE status IN ('Pending', 'Issued');
-CREATE UNIQUE INDEX ux_tickets_one_per_seat ON access.tickets (seat_id) WHERE status IN ('Pending', 'Issued');
+CREATE UNIQUE INDEX ux_staff_active ON access.staff (complex_id, phone) WHERE removed_at IS NULL;
+-- access.staff_actions: журнал владельца, только добавление (триггер)
+
+CREATE TABLE access.tickets (
+    id             uuid        PRIMARY KEY,
+    seat_id        uuid        NOT NULL UNIQUE,   -- и для отозванных: события приходят в любом порядке
+    match_id       uuid        NOT NULL,
+    booking_id     uuid        NOT NULL,
+    field_id       uuid        NOT NULL,
+    complex_id     uuid        NOT NULL,
+    player_id      uuid        NOT NULL,
+    status         text        NOT NULL CHECK (status IN ('Pending', 'Issued', 'Revoked')),
+    starts_at      timestamptz NOT NULL,
+    valid_from     timestamptz NOT NULL,
+    valid_until    timestamptz NOT NULL,
+    key_id         smallint,                       -- ключ, из которого выведен секрет; пуст, пока билет Pending
+    revoke_reason  text        CHECK (revoke_reason IN ('Left', 'Removed', 'Blocked', 'Cancelled')),
+    revoked_at     timestamptz,
+    created_at     timestamptz NOT NULL,
+    CONSTRAINT ck_validity CHECK (valid_from < valid_until),
+    CONSTRAINT ck_ticket_key CHECK (CASE status WHEN 'Issued' THEN key_id IS NOT NULL WHEN 'Pending' THEN key_id IS NULL ELSE true END),
+    CONSTRAINT ck_revoked CHECK ((status = 'Revoked') = (revoked_at IS NOT NULL) AND (status = 'Revoked') = (revoke_reason IS NOT NULL))
+);
 
 CREATE TABLE access.check_ins (
     id            uuid        PRIMARY KEY,
+    match_id      uuid        NOT NULL,
     booking_id    uuid        NOT NULL,
+    complex_id    uuid        NOT NULL,
     field_id      uuid        NOT NULL,
     player_id     uuid        NOT NULL,
     ticket_id     uuid        REFERENCES access.tickets (id),
     method        text        NOT NULL CHECK (method IN ('Qr', 'Manual')),
     status        text        NOT NULL CHECK (status IN ('Scanned', 'Confirmed', 'Rejected')),
-    manual_reason text,
-    staff_id      uuid        NOT NULL,
-    request_id    uuid        NOT NULL,
+    is_repeat     boolean     NOT NULL,            -- «yenə burax»: только запись, не второй вход
+    is_offline    boolean     NOT NULL,
+    manual_reason text        CHECK (manual_reason IN ('PhoneOff', 'NoPhone', 'CodeNotRead', 'Other')),
+    comment       text,
+    staff_id      uuid        NOT NULL REFERENCES access.staff (id),
     scanned_at    timestamptz NOT NULL,
     decided_at    timestamptz,
-    UNIQUE (staff_id, request_id),
     CONSTRAINT ck_qr_has_ticket CHECK ((method = 'Qr') = (ticket_id IS NOT NULL)),
-    CONSTRAINT ck_manual_reason CHECK (CASE method WHEN 'Manual'
-        THEN COALESCE(char_length(manual_reason), 0) >= 5 ELSE manual_reason IS NULL END),
+    CONSTRAINT ck_manual_reason CHECK ((method = 'Manual') = (manual_reason IS NOT NULL)),
+    CONSTRAINT ck_comment CHECK (manual_reason <> 'Other' OR char_length(comment) >= 5),
     CONSTRAINT ck_decided CHECK ((status = 'Scanned') = (decided_at IS NULL))
 );
-
--- к каким комплексам допущен сотрудник; заполняется по событиям Fields
-CREATE TABLE access.staff_assignments (
-    staff_id   uuid NOT NULL,
-    complex_id uuid NOT NULL,
-    PRIMARY KEY (staff_id, complex_id)
-);
-
 -- вход засчитывается один раз и только после подтверждения сотрудником
-CREATE UNIQUE INDEX ux_check_ins_one_entry ON access.check_ins (booking_id, player_id) WHERE status = 'Confirmed';
+CREATE UNIQUE INDEX ux_check_ins_one_entry ON access.check_ins (booking_id, player_id) WHERE status = 'Confirmed' AND NOT is_repeat;
+
+CREATE TABLE access.no_shows (
+    match_id    uuid        NOT NULL,
+    player_id   uuid        NOT NULL,
+    starts_at   timestamptz NOT NULL,
+    recorded_at timestamptz NOT NULL,
+    voided_at   timestamptz,                       -- вход без интернета пришёл позже
+    block_id    uuid,                              -- событие блокировки, в которое неявка уже засчитана
+    PRIMARY KEY (match_id, player_id)
+);
 ```
 
-Сканирование создаёт строку `Scanned`, входом она не считается. Сотрудник сверяет человека и переводит её в `Confirmed` или `Rejected`. Ручной впуск — только игрока с местом `Taken` в матче, строка сразу `Confirmed` с `method = 'Manual'` и причиной не короче 5 символов. При билете `Pending` (нет селфи) вход невозможен ни по QR, ни вручную.
+**Сканирование** создаёт строку `Scanned`, входом она не считается. Сотрудник сверяет человека и переводит её в `Confirmed` или `Rejected`. Ручной впуск — только игрока с местом `Taken`, строка сразу `Confirmed` с причиной. Без фото вход невозможен ни по QR, ни вручную.
+
+**Код билета.** TOTP (RFC 6238), 8 цифр, 15 с. Секрет = HMAC-SHA256(`Access:TicketKeys:{key_id}`, id билета), в базе его нет.
+
+**Блокировки.** Подтверждение входа, ручной и офлайн-вход берут блокировку игрока (`Locks.LockPlayerAsync`) и под ней спрашивают Matches о месте. Выход, удаление и S5 берут ту же блокировку и под ней спрашивают Access о входе. Поэтому «вошёл» и «ушёл» одновременно невозможны, и билет, который ещё не отозван событием, никого не впустит.
+
+**Права персонала** читаются из `access.staff` на каждом запросе. Роль `Staff` в токене открывает только сами адреса сканера.
 
 ### E4. Players: поля, нужные правилам F20, F21
 
-Профиль создаётся после первого входа (экран M-05), контракт — `docs/api/players.yaml`. Уже в базе: поля профиля, `selfie_status`, `selfie_updated_at`, `rating_changes`. Ждут Matches и Access: `selfie_entry_confirmations`, `qr_entries`.
+Профиль создаётся после первого входа (экран M-05), контракт — `docs/api/players.yaml`. Уже в базе: поля профиля, `selfie_status`, `selfie_updated_at`, `rating_changes`. Ждёт рейтинга: `selfie_entry_confirmations`. `qr_entries` не нужен: входы хранит Access (`method`).
 
 - `experience` (`Rare`, `Regular`, `Club`), `rating` int, `rated_matches` int;
 - `selfie_status` (`None`, `AutoChecked`, `ManualReview`, `Rejected`), `selfie_updated_at`, `selfie_entry_confirmations` int;
 - `rating_changes.k_factor smallint` рядом с уникальным ключом `(player_id, match_id)`;
-- `players.qr_entries (booking_id, player_id)`: входы по QR из `CheckInConfirmedV1` для рейтинга.
 
 ## F. Решения
 
@@ -466,6 +510,14 @@ CREATE UNIQUE INDEX ux_check_ins_one_entry ON access.check_ins (booking_id, play
 | F31 | Удалённый игрок | Возвращается только по личному приглашению капитана |
 | F32 | Деление на стороны | Когда матч полон или дедлайн прошёл. Разница не больше одного игрока. Вошедший позже попадает на меньшую сторону |
 | F33 | Заявки | Матч заполнился — заявки закрыты (M-21c); когда место освободится, можно попросить снова |
+| F34 | Код билета (26 дек.) | TOTP вместо подписи сервером: код меняется на телефоне без интернета. Снимок экрана живёт не больше 30 с, прямую трансляцию экрана ловит только сверка с фото. Офлайн-сканер держит секреты дня: впускать вручную сотрудник может и так |
+| F35 | Персонал | Владеет Access, а не Fields: удаление действует со следующего запроса. Добавляет владелец по номеру, вход обычный по SMS. `Manager` тоже сканирует. Себя впустить нельзя |
+| F36 | Повторный вход | После входа билет остаётся действующим; «yenə burax» пишет строку `is_repeat`, входом не считается |
+| F37 | Офлайн-сканер | Входы отправляются позже, каждый со своим `RequestId`, до 24 ч. Второй вход того же игрока сохраняется как повторный. Уход, отмена и блокировка после загрузки списка офлайн не видны. Неотправленные входы удалённого сотрудника не принимаются |
+| F38 | Неявка | Место `Taken` на конец матча и нет входа. Не считается: ушёл до начала (поздний уход наказывает рейтинг), удалён, вписан капитаном, заблокирован на начало; и если не впущен никто — поле не сканирует. Опоздавший офлайн-вход снимает неявку, блокировку снимает админ |
+| F39 | Автоблокировка | `auto_block_no_shows` неявок за 30 дней → 7 дней. Считает Access, блокирует Identity. Засчитанные неявки второй раз не считаются. Более долгую блокировку не сокращает; админов не трогает |
+| F40 | Блокировка и матчи | Освобождает места только в матчах, которые начинаются до её конца. Админ выбирает на A-08: убрать или оставить; оставленного можно впустить. Автоблокировка всегда убирает. Заблокированного нельзя принять или вписать |
+| F41 | Вошёл — не уходит | После входа нельзя выйти, удалить игрока или передать матч с выходом |
 
 ### Не в первой версии
 

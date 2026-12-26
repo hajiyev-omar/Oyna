@@ -14,14 +14,15 @@ info:
     **New players.** Until 10 rated matches `rating` is null and `isNew` is true: show "Yeni". This is the same for
     everyone, the player and admins included. New players are not in the rating list.
 
-    **Photo** is the one staff compare at the entry. Only the player and admins can open it for now; other players see
-    the first letter of the name.
+    **Photo** is the one staff compare at the entry. The player and admins can open it, and staff for players of the matches of today
+    at their complex (`access.yaml`); other players see the first letter of the name. A photo cannot be replaced from 2 hours
+    before a match of the player until its end; the first photo can always be added.
 
     **Lists** return `nextCursor`. Send it back as `cursor` for the next page; null means the end.
 
     **Not available yet**, the API does not send placeholders. Hide it or show "—":
-    - matches, no-shows, last matches, "my games", and the rating change after a match (modules Matches and Access);
-    - the photo check and the closed retake before a match (modules Matches and Access);
+    - matches, no-shows, last matches, "my games", and the rating change after a match;
+    - the automatic check of the photo;
     - reviews and the message button of M-09; the filter "Korporativ" of M-35 (module Companies; the tab "Komandalar" is in
       `teams.yaml`); "Şirkətim" and "Çempionatlar" of M-36;
     - a push about a friend request (module Notifications); taking back a request you sent;
@@ -115,6 +116,11 @@ paths:
               schema: { $ref: '#/components/schemas/Problem' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/ProfileNotFound' }
+        '409':
+          description: '`Players.PhotoLocked` — a match starts in less than 2 hours or is being played.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         '413': { description: The request is over 20 MB (no body). }
         '429': { $ref: '#/components/responses/TooManyRequests' }
     get:

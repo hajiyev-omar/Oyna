@@ -8,7 +8,8 @@ Match these conventions so generated code looks hand-written. Keep explanations 
 diagrams, integration events and DDL. Read it before touching Bookings, Matches or Access.
 If code and that document disagree, stop and ask. The API contracts are
 `docs/api/auth.yaml`, `docs/api/admin-users.yaml`, `docs/api/fields.yaml`, `docs/api/companies.yaml`,
-`docs/api/settings.yaml`, `docs/api/players.yaml`, `docs/api/teams.yaml` and `docs/api/matches.yaml` (with `/bookings/holds`).
+`docs/api/settings.yaml`, `docs/api/players.yaml`, `docs/api/teams.yaml`, `docs/api/matches.yaml` (with `/bookings/holds`) and
+`docs/api/access.yaml` (staff, tickets, scanner).
 
 **No online payment.** The price is information only and is paid at the field. There is no Payments module,
 no ledger, no refunds and no group payment.
@@ -36,7 +37,7 @@ tests/
   {Module}.UnitTests/          Pure domain logic, validators.
 docs/
   core-booking.md              Core flow specification (source of truth for Bookings, Matches, Access).
-  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml, matches.yaml).
+  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml, matches.yaml, access.yaml).
 frontend/                      Clients. Has its own CLAUDE.md; backend rules do not apply there.
 ```
 
@@ -49,7 +50,7 @@ frontend/                      Clients. Has its own CLAUDE.md; backend rules do 
 | Bookings | Slots and **the booking process and its timers**: hold, booking end, owner blocks | `bookings` | core |
 | Matches | Matches, seats, captains, requests, invitations, team split, gathering deadline, the limit of active matches; score later. Every change of a match runs in `MatchStore.ChangeAsync`, under the lock of its row, and every rule about places is in `Lobby` | `matches` | core |
 | Players | Profile, Elo rating log, friends, reputation. Others read names and ratings through `IPlayersQueries` | `players` | thin |
-| Access | Signed QR tickets, check-ins (scan → staff confirm), manual entry | `access` | thin |
+| Access | Staff of a complex, tickets with a TOTP code, check-ins (scan → staff confirm), manual and offline entry, no-shows. Others ask `IAccessQueries` | `access` | thin |
 | Companies | Legal entities, HR users, corporate teams and leagues. No money | `companies` | thin |
 | Settings | Platform settings of A-16, typed, append-only versions. Others read `ISettingsQueries` once per command and store what they need | `settings` | thin |
 | Notifications | Push, SMS, SignalR; delivery records are the source of truth, unique `(event_id, channel, recipient)`; clients re-read state after reconnect | `notifications` | thin |
@@ -99,7 +100,7 @@ A module is a business area, not a table. Add new modules with `/add-module`.
 11. **`CancellationToken` everywhere**, `AsNoTracking` + `.Select(...)` projection for reads, keyset pagination
     for feeds (forum, open matches), `PagedList<T>` with offset only for small admin tables.
 12. **Secrets never go into the repo** (it is public): `Jwt:SigningKey`, `Identity:CodePepper`,
-    `Identity:AdminPhones` and real phone numbers come from user-secrets or environment variables.
+    `Identity:AdminPhones`, `Access:TicketKeys` and real phone numbers come from user-secrets or environment variables.
     Tests generate their own values and use fake `+99450000xxxx` numbers.
 
 ## Inside a module
@@ -166,10 +167,14 @@ in `appsettings.Development.json` are refused outside Development.
 
 ## QR tickets and entry
 
-Ticket payload is signed (HMAC with key rotation) and carries ticket id, match id and validity window.
+The QR is `OYNA1.{ticketId}.{code}`, the code is TOTP (8 digits, 15 s, one step of drift). The secret of a ticket is derived from
+`Access:TicketKeys:{keyId}` and the ticket id and never stored; a new key gets a higher id, the old one goes when its tickets are over.
+A ticket is issued by `SeatTakenV1` and revoked by `SeatReleasedV1`, but scan and confirm also ask Matches for the seat.
+Whatever lets a player in, or takes a place from a player who may be in, holds the lock of the player (`Common.Data.Locks`).
 Scanning creates a `Scanned` check-in; entry counts only when staff **confirms** the person. Manual entry is
 allowed only for a player with a seat in the match and needs a reason.
-A unique index allows one confirmed entry per player per booking. Leaving the match revokes the ticket.
+A unique index allows one confirmed entry per player per booking; entering again is a row with `is_repeat`. Leaving the match
+revokes the ticket. Staff rights come from `access.staff` on every request, not from the token.
 
 ## Caching
 

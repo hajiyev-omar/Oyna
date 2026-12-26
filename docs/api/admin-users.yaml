@@ -20,9 +20,8 @@ info:
 
     **Not available yet.** These parts of the screens have no data, and the API does not send placeholders. Hide them
     or show "—":
-    - matches, no-shows, complaints and the event history of A-08 (modules Matches and Access);
+    - played matches, no-shows, complaints and the event history of A-08;
     - "captain" and "manager" next to the role (modules Matches and Fields);
-    - "remove from the match / keep in the match" when blocking (module Matches);
     - a push or SMS about a warning or a block (module Notifications).
 
     **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
@@ -122,12 +121,17 @@ paths:
       description: |
         Ends every session of the user at once. The user sees the reason and the date (M-08b). A timed block ends by
         itself. Blocking a blocked user replaces the date and the reason.
+
+        `matches` is the choice of A-08 about `upcomingMatches` of the card that start before the block ends; later ones stay.
+        `Remove` ("Matçdan çıxar"): the player loses the places a moment later, a match of a captain goes to the player who joined
+        first or is cancelled. `Keep` ("Matçda saxla"): the places stay and staff can let the player in; a ticket that the phone has
+        not loaded yet cannot be loaded, so staff may need to do it by hand. A match the player has already entered is not touched.
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/BlockRequest' }
-            example: { reason: Missed 2 matches in 30 days., days: 7 }
+            example: { reason: Missed 2 matches in 30 days., days: 7, matches: Remove }
       responses:
         '204': { $ref: '#/components/responses/Done' }
         '400': { $ref: '#/components/responses/ValidationError' }
@@ -336,6 +340,7 @@ components:
           minimum: 1
           maximum: 3650
           description: Null or absent — permanent.
+        matches: { type: string, enum: [Remove, Keep], default: Remove }
     ChangePhoneRequest:
       type: object
       required: [phone, reason]
@@ -381,7 +386,7 @@ components:
         total: { type: integer, description: Users that match the filters. }
     UserCard:
       type: object
-      required: [id, number, phone, roles, status, createdAt, block, warning, loginLockedUntil, phoneHistory, serverTime, player]
+      required: [id, number, phone, roles, status, createdAt, block, warning, loginLockedUntil, phoneHistory, serverTime, player, upcomingMatches]
       properties:
         id: { type: string, format: uuid }
         number: { type: integer }
@@ -410,13 +415,26 @@ components:
           items: { $ref: '#/components/schemas/PhoneRecord' }
         serverTime: { type: string, format: date-time, description: Count down from it. }
         player: { $ref: '#/components/schemas/Player' }
+        upcomingMatches:
+          type: array
+          description: '"Qarşıdakı 1 matç": where the user has a place, soonest first. Also a match that is being played.'
+          items:
+            type: object
+            required: [id, startsAt, complexName, fieldName, isCaptain]
+            properties:
+              id: { type: string, format: uuid }
+              startsAt: { type: string, format: date-time }
+              complexName: { type: string }
+              fieldName: { type: string }
+              isCaptain: { type: boolean }
     Block:
       type: object
-      required: [reason, since, until]
+      required: [reason, since, until, noShows]
       properties:
         reason: { type: [string, 'null'] }
         since: { type: [string, 'null'], format: date-time }
         until: { type: [string, 'null'], format: date-time, description: Null — permanent. }
+        noShows: { type: [integer, 'null'], description: 'Not null: blocked automatically for this many no-shows in 30 days.' }
     Warning:
       type: object
       required: [reason, since]
@@ -440,12 +458,15 @@ components:
           enum: [Blocked, Unblocked, Warned, WarningCleared, PhoneChanged, LoginLockCleared, RoleGranted, RoleRevoked]
         reason: { type: string }
         admin:
-          type: object
-          required: [id, number, phone]
-          properties:
-            id: { type: string, format: uuid }
-            number: { type: integer }
-            phone: { $ref: '#/components/schemas/MaskedPhone' }
+          description: 'Who did it: an admin, or the owner who added or removed a staff member. Null: the platform itself ("Sistem").'
+          oneOf:
+            - type: object
+              required: [id, number, phone]
+              properties:
+                id: { type: string, format: uuid }
+                number: { type: integer }
+                phone: { $ref: '#/components/schemas/MaskedPhone' }
+            - type: 'null'
         at: { type: string, format: date-time }
         role:
           description: Only for `RoleGranted` and `RoleRevoked`, otherwise null.

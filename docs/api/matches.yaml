@@ -11,7 +11,8 @@ info:
 
     **Gathering.** A match must be full by `gathering.deadline`: 3 hours before the start, or 30 minutes after creation if
     that is later. If it is not, it is cancelled with `NotGathered` and the slot is free again. One exception: a match that
-    was full at any time after `freeLeaveUntil` goes on with at most 2 empty places, and they stay open for replacements.
+    was full at any time after `freeLeaveUntil` goes on with at most 2 empty places, and they stay open for replacements. In such a
+    match a place that the captain freed by removing a player does not count as empty.
     The check runs up to a minute after the deadline; until then players can still join.
 
     **Who can join.** `Open`: at once. `OpenByRequest`: the captain accepts. `Closed`: only by invitation or link. An
@@ -32,17 +33,23 @@ info:
     **The caller needs a profile** (`players.yaml`): 404 `Matches.ProfileNotFound`. The captain can do what is marked
     (captain); others get 403 `Matches.NotAllowed`.
 
+    **Entry.** Tickets are in `access.yaml`; `entryOpensAt` is there for "Bilet 20:30-da açılır". A player who has entered cannot
+    leave or be removed any more: 409 `Matches.AlreadyEntered`.
+
+    **A block** by an admin or for no-shows takes the player out of the matches that start before it ends, unless the admin keeps
+    them (`admin-users.yaml`). A match of a blocked captain goes to the player who joined first, and is cancelled with `ByAdmin` if
+    there is nobody else. A blocked player cannot be accepted or written in: 409 `Matches.PlayerBlocked`.
+
     **`requestId`** is new for every form or tap and the same for a repeat of it. A repeat answers with the first result and
     200; with other data it is 409 `RequestIdReused`.
 
     **Money** is in qəpik and is information only: it is paid at the field. Show `priceMinor / capacity` as "təxminən".
 
     **Not available yet**, the API does not send placeholders. Hide it or show "—":
-    - tickets and QR codes, check-ins, no-shows (module Access). `entryOpensAt` is there for "Bilet 20:30-da açılır";
     - the score, disputes, the change of the rating after a match and for a late leave;
     - matches of teams against teams (M-33 to M-34b), stars and reviews, the number of played matches;
     - every notification, also "Xatırlat" of M-18: players see changes when they open the app;
-    - cancelling by the owner of the field, and removing a blocked player from a match (A-08).
+    - cancelling by the owner of the field.
 
     **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
 servers:
@@ -327,7 +334,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/MatchNotFound' }
         '409':
-          description: '`Matches.CaptainCannotLeave` (M-28c), `Matches.NotActive`, `Matches.Started`.'
+          description: '`Matches.CaptainCannotLeave` (M-28c), `Matches.AlreadyEntered`, `Matches.NotActive`, `Matches.Started`.'
           content: *problem
   /api/v1/matches/{id}/invitation/decline:
     parameters:
@@ -386,7 +393,7 @@ paths:
         '409':
           description: |
             `Matches.MatchFull`, `Matches.TooManyNewPlayers`; about the player: `Matches.TooManyActiveMatches`,
-            `Matches.TimeOverlap`; `Matches.NotActive`, `Matches.Started`.
+            `Matches.TimeOverlap`, `Matches.PlayerBlocked`; `Matches.NotActive`, `Matches.Started`.
           content: *problem
   /api/v1/matches/{id}/requests/{playerId}/decline:
     parameters:
@@ -545,7 +552,8 @@ paths:
         '409':
           description: |
             `Matches.NotAFriend`, `Matches.MatchFull`, `Matches.InvitationNeeded` — they left or were removed; about the friend:
-            `Matches.TooManyActiveMatches`, `Matches.TimeOverlap`; `Matches.NotActive`, `Matches.Started`, `Matches.RequestIdReused`.
+            `Matches.TooManyActiveMatches`, `Matches.TimeOverlap`, `Matches.PlayerBlocked`; `Matches.NotActive`, `Matches.Started`,
+            `Matches.RequestIdReused`.
           content: *problem
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/v1/matches/{id}/seats/{playerId}:
@@ -563,7 +571,7 @@ paths:
         '403': { $ref: '#/components/responses/NotAllowed' }
         '404': { $ref: '#/components/responses/MatchNotFound' }
         '409':
-          description: '`Matches.IsCaptain`, `Matches.NotActive`, `Matches.Started`.'
+          description: '`Matches.IsCaptain`, `Matches.AlreadyEntered`, `Matches.NotActive`, `Matches.Started`.'
           content: *problem
   /api/v1/matches/{id}/captain:
     parameters:
@@ -592,7 +600,9 @@ paths:
         '404':
           description: '`Matches.PlayerNotInMatch`, `Matches.MatchNotFound`.'
           content: *problem
-        '409': { $ref: '#/components/responses/NotOpenAnyMore' }
+        '409':
+          description: '`Matches.AlreadyEntered` — with `leave`, hand over without it; `Matches.NotActive`, `Matches.Started`.'
+          content: *problem
   /api/v1/matches/{id}/cancel:
     parameters:
       - $ref: '#/components/parameters/MatchId'
