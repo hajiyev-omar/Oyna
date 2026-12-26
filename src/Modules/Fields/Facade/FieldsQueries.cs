@@ -32,9 +32,24 @@ internal sealed class FieldsQueries(FieldsDbContext db, TimeProvider clock) : IF
         var row = await (from field in db.Fields.AsNoTracking()
                          join complex in db.Complexes on field.ComplexId equals complex.Id
                          where field.Id == fieldId
-                         select new { field.Name, ComplexName = complex.Name, complex.Address, complex.District, complex.Location, field.Format, field.Indoor })
+                         select new { complex.Id, field.Name, ComplexName = complex.Name, complex.Address, complex.District, complex.Location, field.Format, field.Indoor })
             .SingleOrDefaultAsync(cancellationToken);
         return row is null ? null : new FieldCard(
-            row.Name, row.ComplexName, row.Address, row.District, row.Location.Y, row.Location.X, row.Format, row.Indoor);
+            row.Id, row.Name, row.ComplexName, row.Address, row.District, row.Location.Y, row.Location.X, row.Format, row.Indoor);
     }
+
+    public Task<IReadOnlyList<ComplexCard>> GetComplexesOfOwnerAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        CardsAsync(db.Complexes.Where(c => c.OwnerId == ownerId), cancellationToken);
+
+    public Task<IReadOnlyList<ComplexCard>> GetComplexesAsync(
+        IReadOnlyCollection<Guid> complexIds, CancellationToken cancellationToken) =>
+        CardsAsync(db.Complexes.Where(c => complexIds.Contains(c.Id)), cancellationToken);
+
+    private static async Task<IReadOnlyList<ComplexCard>> CardsAsync(
+        IQueryable<Complex> complexes, CancellationToken cancellationToken) =>
+        await complexes.AsNoTracking()
+            .OrderBy(c => c.Name).ThenBy(c => c.Id)
+            .Select(c => new ComplexCard(
+                c.Id, c.Name, c.Address, c.Fields.OrderBy(f => f.Name).Select(f => new ComplexField(f.Id, f.Name)).ToList()))
+            .ToListAsync(cancellationToken);
 }

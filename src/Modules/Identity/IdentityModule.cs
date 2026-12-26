@@ -1,3 +1,4 @@
+using Access.Contracts;
 using Common.Endpoints;
 using Common.Identity;
 using Common.Messaging;
@@ -52,6 +53,7 @@ public static class IdentityModule
         services.AddScoped<SessionIssuer>();
         services.AddScoped<AdminActions>();
         services.AddScoped<RoleGrant>();
+        services.AddScoped<StaffRole>();
         services.AddScoped<IIdentityQueries, IdentityQueries>();
         services.TryAddSingleton<ISmsSender, LoggingSmsSender>();
 
@@ -78,6 +80,14 @@ public static class IdentityModule
     {
         await using var scope = scopes.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<RoleGrant>().HandleAsync(message, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleStaffChangedAsync(
+        IServiceScopeFactory scopes, StaffChangedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<StaffRole>().HandleAsync(message, cancellationToken);
     }
 
     /// <summary>Part of the --seed step, Development only (checked in Api). Returns the ids of the test users.</summary>

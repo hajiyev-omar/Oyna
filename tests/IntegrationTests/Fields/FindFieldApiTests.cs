@@ -38,6 +38,22 @@ public sealed class FindFieldApiTests : IAsyncLifetime
 
     public async Task DisposeAsync() => await _factory.DisposeAsync();
 
+    // ---- the owner ----
+
+    [Fact]
+    public async Task An_owner_should_see_only_their_complexes_also_hidden_ones()
+    {
+        var arena = await AddAsync("Arena", "Nəsimi", fields: [Field("5x5", indoor: true, price: 6000), Field("7x7", indoor: false, price: 9000)],
+            hiddenUntil: At(20, 12));
+        await AddAsync("Bağ", "Xətai");
+        var items = (await (await _factory.ClientFor(arena.OwnerId, Roles.Owner).GetAsync("/api/v1/owner/complexes"))
+            .Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray().ToList();
+
+        items.ShouldHaveSingleItem().GetProperty("id").GetGuid().ShouldBe(arena.Id);
+        items[0].GetProperty("fieldCount").GetInt32().ShouldBe(2);
+        (await _factory.ClientFor(arena.OwnerId, Roles.Player).GetAsync("/api/v1/owner/complexes")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
     // ---- search and filters ----
 
     [Fact]

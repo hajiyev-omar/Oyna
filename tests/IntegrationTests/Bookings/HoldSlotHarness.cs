@@ -78,7 +78,21 @@ internal sealed class FakeFieldsQueries : IFieldsQueries
 
     public Task<FieldCard?> GetFieldCardAsync(Guid fieldId, CancellationToken cancellationToken) =>
         Task.FromResult<FieldCard?>(new FieldCard(
-            "Meydança №1", "Test Arena", "Test küç. 1", "Yasamal", Latitude, Longitude, Format, Indoor: true));
+            Complex.Id, "Meydança №1", "Test Arena", "Test küç. 1", "Yasamal", Latitude, Longitude, Format, Indoor: true));
+
+    /// <summary>All fields belong to it.</summary>
+    public ComplexCard Complex { get; } = new(Guid.NewGuid(), "Test Arena", "Test küç. 1", []);
+
+    /// <summary>More complexes, by owner. The fake one above belongs to nobody.</summary>
+    public ConcurrentDictionary<Guid, List<ComplexCard>> Owned { get; } = new();
+
+    public Task<IReadOnlyList<ComplexCard>> GetComplexesOfOwnerAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ComplexCard>>([.. Owned.GetValueOrDefault(ownerId, [])]);
+
+    public Task<IReadOnlyList<ComplexCard>> GetComplexesAsync(
+        IReadOnlyCollection<Guid> complexIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ComplexCard>>(
+            [.. Owned.Values.SelectMany(c => c).Append(Complex).Where(c => complexIds.Contains(c.Id))]);
 }
 
 /// <summary>Stands in for the Settings module: the defaults until a test changes them.</summary>

@@ -1,3 +1,4 @@
+using Access;
 using Api.Database;
 using Api.Messaging;
 using Bookings;
@@ -61,7 +62,8 @@ public sealed class PostgresFixture : IAsyncLifetime
             .AddTeams(builder.Configuration)
             .AddSettings(builder.Configuration)
             .AddBookings(builder.Configuration)
-            .AddMatches(builder.Configuration);
+            .AddMatches(builder.Configuration)
+            .AddAccess(builder.Configuration);
         builder.UseWolverine(options => Messaging.Configure(options, connectionString));
         _host = builder.Build();
 

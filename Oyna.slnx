@@ -5,6 +5,8 @@
     <Project Path="src/SharedKernel/SharedKernel.csproj" />
   </Folder>
   <Folder Name="/src/Modules/">
+    <Project Path="src/Modules/Access.Contracts/Access.Contracts.csproj" />
+    <Project Path="src/Modules/Access/Access.csproj" />
     <Project Path="src/Modules/Bookings.Contracts/Bookings.Contracts.csproj" />
     <Project Path="src/Modules/Bookings/Bookings.csproj" />
     <Project Path="src/Modules/Companies.Contracts/Companies.Contracts.csproj" />

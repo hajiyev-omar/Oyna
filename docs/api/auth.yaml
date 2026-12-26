@@ -296,7 +296,9 @@ components:
         user: { $ref: '#/components/schemas/User' }
         isNewUser:
           type: boolean
-          description: True only on the first sign-in of this number → profile screen (M-05).
+          description: |
+            True only on the first sign-in of this number → profile screen (M-05). False also for an account that an owner made by
+            adding a staff member: open M-05 whenever `GET /players/me` is 404.
       example:
         accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
         accessTokenExpiresAt: '2026-12-24T10:15:00Z'

@@ -8,6 +8,8 @@
   <ItemGroup>
     <ProjectReference Include="..\SharedKernel\SharedKernel.csproj" />
     <ProjectReference Include="..\Common\Common.csproj" />
+    <ProjectReference Include="..\Modules\Access\Access.csproj" />
+    <ProjectReference Include="..\Modules\Access.Contracts\Access.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Bookings\Bookings.csproj" />
     <ProjectReference Include="..\Modules\Bookings.Contracts\Bookings.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Companies\Companies.csproj" />

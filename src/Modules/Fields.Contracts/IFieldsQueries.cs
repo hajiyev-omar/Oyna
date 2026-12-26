@@ -15,10 +15,22 @@ public interface IFieldsQueries
 
     /// <summary>What a match copies to show the field later, also when the complex is hidden. Null when there is no such field.</summary>
     Task<FieldCard?> GetFieldCardAsync(Guid fieldId, CancellationToken cancellationToken);
+
+    /// <summary>By name, hidden ones too: their staff still let in the players of matches that were made before.</summary>
+    Task<IReadOnlyList<ComplexCard>> GetComplexesOfOwnerAsync(Guid ownerId, CancellationToken cancellationToken);
+
+    /// <summary>By name, hidden ones too.</summary>
+    Task<IReadOnlyList<ComplexCard>> GetComplexesAsync(IReadOnlyCollection<Guid> complexIds, CancellationToken cancellationToken);
 }
+
+/// <param name="Fields">By name.</param>
+public sealed record ComplexCard(Guid Id, string Name, string Address, IReadOnlyList<ComplexField> Fields);
+
+public sealed record ComplexField(Guid Id, string Name);
 
 /// <param name="Format">5x5, 6x6, 7x7, 8x8 or 11x11.</param>
 public sealed record FieldCard(
+    Guid ComplexId,
     string Name,
     string ComplexName,
     string Address,
