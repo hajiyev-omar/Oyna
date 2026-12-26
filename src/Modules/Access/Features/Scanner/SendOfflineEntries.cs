@@ -127,6 +127,9 @@ internal static class SendOfflineEntries
                 : CheckIn.Scan((await TicketAsync(entry, cancellationToken))!, staffId, isRepeat, entry.At, isOffline: true);
             checkIn.Confirm(staffId, entry.At);
             db.CheckIns.Add(checkIn);
+            await db.NoShows
+                .Where(n => n.MatchId == entry.MatchId && n.PlayerId == entry.PlayerId && n.VoidedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(n => n.VoidedAt, now), cancellationToken);
             var answer = isRepeat ? "EnteredAgain" : "Entered";
             db.Requests.Store(command.UserId, entry.RequestId, hash, StatusCodes.Status200OK, answer, now);
             try

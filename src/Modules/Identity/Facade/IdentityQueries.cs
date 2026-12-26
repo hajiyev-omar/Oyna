@@ -14,4 +14,12 @@ internal sealed class IdentityQueries(IdentityDbContext db, TimeProvider clock) 
 
     public Task<string?> GetPhoneAsync(Guid userId, CancellationToken cancellationToken) =>
         db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Phone).SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlySet<Guid>> FindBlockedAtAsync(
+        IReadOnlyCollection<Guid> userIds, DateTimeOffset at, CancellationToken cancellationToken) =>
+        await db.Users.AsNoTracking()
+            .Where(User.BlockedAtTime(at))
+            .Where(u => userIds.Contains(u.Id) && u.BlockedAt <= at)
+            .Select(u => u.Id)
+            .ToHashSetAsync(cancellationToken);
 }

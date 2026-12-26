@@ -46,6 +46,8 @@ internal static class DevelopmentSeed
         [1] = new(Open, [6, 0, 5, 10, 11, 12, 1, 2, 3, 16]) { HasSplit = true },
         [2] = new(Closed, [5, 13, 14]) { Invitations = [0, 10] },
         [3] = new(Open, [1, 4, 13, 17]),
+        // Open for entry now; the player without a photo is in it.
+        [50] = new(Open, [0, 1, 5, 6, 7, 9, 10, 11, 12, 18]) { HasSplit = true },
         [100] = new(Open, [0, 5, 6, 7, 8, 9, 10, 11, 12, 15]) { HasSplit = true, Status = MatchStatus.Finished },
         [101] = new(Open, [0, 8, 12, 14, 15, 18]) { Status = MatchStatus.Cancelled },
     };
@@ -94,7 +96,8 @@ internal static class DevelopmentSeed
         IReadOnlyDictionary<Guid, PlayerSummary> summaries,
         DateTimeOffset now)
     {
-        var createdAt = spec.Status == MatchStatus.Active ? now.AddHours(-1) : booking.StartsAt.AddDays(-5);
+        var isLater = booking.StartsAt > now.AddDays(1);
+        var createdAt = isLater ? now.AddHours(-1) : booking.StartsAt.AddDays(spec.Status == MatchStatus.Active ? -2 : -5);
         var match = Match.Create(
             Guid.NewGuid(), booking.BookingId, playerIds[spec.Players[0]], booking.StartsAt, booking.EndsAt, booking.PriceMinor,
             new MatchField(

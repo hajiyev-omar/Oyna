@@ -30,7 +30,7 @@ internal static class GetMe
 
             if (user.IsBlockedAt(clock.GetUtcNow()))
             {
-                return IdentityErrors.UserBlocked(user.BlockedUntil, user.BlockReason);
+                return IdentityErrors.UserBlocked(user);
             }
 
             return new UserDto(user.Id, user.Phone, await UserRoles.OfAsync(db, user.Id, cancellationToken));

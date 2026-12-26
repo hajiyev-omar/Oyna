@@ -20,7 +20,8 @@ internal sealed class AdminAction
 {
     public Guid Id { get; init; }
 
-    public Guid AdminId { get; init; }
+    /// <summary>Null: the platform itself, only for Blocked.</summary>
+    public Guid? AdminId { get; init; }
 
     public Guid UserId { get; init; }
 

@@ -213,8 +213,9 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
 - Test data: `dotnet run --project src/Api -- --seed` (Development only, safe to repeat): 3 complexes, 6 fields,
   owner `+994500000100`; a company application to review, applicant `+994500000200`;
   20 players with ratings and friends, `+994500000300` to `…0319`; 6 teams of these players; 6 matches of the first player and
-  their friends (requests, full with sides, closed, open, played, not gathered). When the coming matches are over, another
-  `--seed` adds new ones. Needs the file storage running.
+  their friends (requests, full with sides, closed, open, played, not gathered) and one that is open for entry now (three are in,
+  `…0318` has no photo); a scanner `+994500000400` and a manager `+994500000401`. When the coming matches or the open one are
+  over, another `--seed` adds new ones. Needs the file storage running.
 - Local secrets: `dotnet user-secrets set ... --project src/Api` (see `docs/devlog.md` for the list).
 
 ## Skills

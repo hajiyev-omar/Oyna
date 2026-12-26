@@ -21,7 +21,7 @@ internal sealed record AdminEntry(AdminActionType Action, string? Role = null, D
 /// Runs one admin action on a user: the change and its log line in one transaction. Actions run one at a time under an
 /// advisory lock, and the caller's role is read again under it, so two admins cannot remove each other in parallel.
 /// </summary>
-internal sealed class AdminActions(IdentityDbContext db, IUserContext caller, TimeProvider clock)
+internal sealed class AdminActions(IdentityDbContext db, UserBlocks blocks, IUserContext caller, TimeProvider clock)
 {
     public Guid AdminId => caller.UserId;
 
@@ -81,6 +81,7 @@ internal sealed class AdminActions(IdentityDbContext db, IUserContext caller, Ti
         });
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await blocks.FlushAsync();
         return Result.Success();
     }
 
@@ -88,12 +89,6 @@ internal sealed class AdminActions(IdentityDbContext db, IUserContext caller, Ti
         db.Users.AsNoTracking()
             .Where(User.NotBlockedAt(now))
             .Where(u => db.UserRoles.Any(r => r.UserId == u.Id && r.Role == Roles.Admin));
-
-    /// <summary>Ends the refresh tokens. The access tokens end with <see cref="User.SessionVersion"/>.</summary>
-    public Task RevokeSessionsAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>
-        db.RefreshTokens
-            .Where(t => t.UserId == userId && t.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
 
     public Task CloseCodesAsync(string phone, DateTimeOffset now, CancellationToken cancellationToken) =>
         db.OtpCodes

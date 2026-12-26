@@ -11,11 +11,21 @@ namespace Bookings.Data;
 
 /// <summary>
 /// Slots of the seeded matches. The coming ones are added again when all of the last time are over, so a demo never shows
-/// only the past; the past ones are added once. A slot that is busy is skipped.
+/// only the past; the past ones are added once. A slot that is busy is skipped. One more match is open for entry now, at any hour.
 /// </summary>
 internal static class DevelopmentSeed
 {
     private const string IdPrefix = "5eed0000-0000-4000-c000-";
+
+    /// <summary>The match that is open for entry now, on the first of these fields that is free.</summary>
+    private const int Now = 50;
+
+    private const long NowPriceMinor = 6000;
+
+    private static readonly string[] NowFields =
+    [
+        "5eed0000-0000-4000-8000-000000000102", "5eed0000-0000-4000-8000-000000000103", "5eed0000-0000-4000-8000-000000000101",
+    ];
 
     /// <summary>Specs from this index on are in the past.</summary>
     private const int FirstPast = 100;
@@ -41,6 +51,7 @@ internal static class DevelopmentSeed
         IDbContextOutbox<BookingsDbContext> outbox,
         IFieldsQueries fields,
         PlatformSettings platform,
+        Guid ownerId,
         IReadOnlyList<Guid> playerIds,
         DateTimeOffset now,
         CancellationToken cancellationToken)
@@ -50,7 +61,7 @@ internal static class DevelopmentSeed
         var present = await db.Bookings.FromSql($"SELECT *, xmin FROM bookings.bookings WHERE id::text LIKE {IdPrefix + "%"}")
             .Select(b => new { b.Id, IsOver = b.Period.UpperBound <= utcNow })
             .ToListAsync(cancellationToken);
-        var hasComing = present.Any(b => !b.IsOver);
+        var hasComing = present.Any(b => !b.IsOver && IndexOf(b.Id) < Now);
         var hasPast = present.Any(b => IndexOf(b.Id) >= FirstPast);
 
         var seeded = present.Select(b => (IndexOf(b.Id), b.Id)).ToList();
@@ -60,6 +71,12 @@ internal static class DevelopmentSeed
             {
                 seeded.Add((spec.Index, id));
             }
+        }
+
+        if (!present.Any(b => !b.IsOver && IndexOf(b.Id) == Now)
+            && await AddNowAsync(db, outbox, platform, ownerId, playerIds[0], now, cancellationToken) is { } open)
+        {
+            seeded.Add((Now, open));
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -84,12 +101,7 @@ internal static class DevelopmentSeed
         var startsAt = BakuTime.DayStart(day).AddHours(spec.Hour);
         var endsAt = startsAt.AddHours(1);
         var quote = await fields.GetSlotQuoteAsync(fieldId, startsAt, endsAt, cancellationToken);
-        var period = new NpgsqlRange<DateTime>(startsAt.UtcDateTime, true, endsAt.UtcDateTime, false);
-        if (quote.Status != SlotQuoteStatus.Available
-            || await db.Bookings.AnyAsync(
-                b => b.FieldId == fieldId && b.Period.Overlaps(period)
-                    && b.Status != BookingStatus.Cancelled && b.Status != BookingStatus.Expired,
-                cancellationToken))
+        if (quote.Status != SlotQuoteStatus.Available || await IsBusyAsync(db, fieldId, startsAt, endsAt, cancellationToken))
         {
             return null;
         }
@@ -97,16 +109,64 @@ internal static class DevelopmentSeed
         var id = Guid.Parse($"{IdPrefix}{spec.Index:D4}{day:yyyyMMdd}");
         var heldAt = spec.Index >= FirstPast ? startsAt.AddDays(-5) : now.AddHours(-1);
         var booking = Booking.Hold(id, fieldId, quote.OwnerId, captainId, startsAt, endsAt, quote.PriceMinor, heldAt, platform).Value;
-        var entry = db.Bookings.Add(booking);
-        entry.Property(b => b.Status).CurrentValue = spec.Status;
-        entry.Property(b => b.CancelReason).CurrentValue = spec.Status == BookingStatus.Cancelled ? CancelReason.NotGathered : null;
-        entry.Property(b => b.Version).CurrentValue = spec.Status == BookingStatus.Confirmed ? 2 : 3;
-        await db.SaveChangesAsync(cancellationToken);
-        if (spec.Status == BookingStatus.Confirmed)
+        await SaveAsync(db, outbox, booking, spec.Status, endsAt, cancellationToken);
+        return id;
+    }
+
+    /// <summary>
+    /// Starts at the next half hour when its entry is open by now, otherwise at the last one. Opening hours are not asked: a demo
+    /// may be at night.
+    /// </summary>
+    private static async Task<Guid?> AddNowAsync(
+        BookingsDbContext db,
+        IDbContextOutbox<BookingsDbContext> outbox,
+        PlatformSettings platform,
+        Guid ownerId,
+        Guid captainId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var last = now.AddTicks(-(now.Ticks % TimeSpan.FromMinutes(30).Ticks));
+        var next = last.AddMinutes(30);
+        var startsAt = next.AddMinutes(-platform.EntryOpensMinutes) <= now ? next : last;
+        var endsAt = startsAt.AddHours(1);
+        foreach (var fieldId in NowFields.Select(Guid.Parse))
         {
-            await outbox.ScheduleAsync(new BookingsModule.BookingEnded(id), endsAt + Booking.TimerDelay);
+            if (!await IsBusyAsync(db, fieldId, startsAt, endsAt, cancellationToken))
+            {
+                var id = Guid.Parse($"{IdPrefix}{Now:D4}{startsAt.UtcDateTime:MMddHHmm}");
+                var booking = Booking.Hold(
+                    id, fieldId, ownerId, captainId, startsAt, endsAt, NowPriceMinor, startsAt.AddDays(-2), platform).Value;
+                await SaveAsync(db, outbox, booking, BookingStatus.Confirmed, endsAt, cancellationToken);
+                return id;
+            }
         }
 
-        return id;
+        return null;
+    }
+
+    private static Task<bool> IsBusyAsync(
+        BookingsDbContext db, Guid fieldId, DateTimeOffset startsAt, DateTimeOffset endsAt, CancellationToken cancellationToken)
+    {
+        var period = new NpgsqlRange<DateTime>(startsAt.UtcDateTime, true, endsAt.UtcDateTime, false);
+        return db.Bookings.AnyAsync(
+            b => b.FieldId == fieldId && b.Period.Overlaps(period)
+                && b.Status != BookingStatus.Cancelled && b.Status != BookingStatus.Expired,
+            cancellationToken);
+    }
+
+    private static async Task SaveAsync(
+        BookingsDbContext db, IDbContextOutbox<BookingsDbContext> outbox, Booking booking, BookingStatus status, DateTimeOffset endsAt,
+        CancellationToken cancellationToken)
+    {
+        var entry = db.Bookings.Add(booking);
+        entry.Property(b => b.Status).CurrentValue = status;
+        entry.Property(b => b.CancelReason).CurrentValue = status == BookingStatus.Cancelled ? CancelReason.NotGathered : null;
+        entry.Property(b => b.Version).CurrentValue = status == BookingStatus.Confirmed ? 2 : 3;
+        await db.SaveChangesAsync(cancellationToken);
+        if (status == BookingStatus.Confirmed)
+        {
+            await outbox.ScheduleAsync(new BookingsModule.BookingEnded(booking.Id), endsAt + Booking.TimerDelay);
+        }
     }
 }

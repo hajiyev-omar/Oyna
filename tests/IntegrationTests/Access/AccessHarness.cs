@@ -175,7 +175,7 @@ internal sealed class AccessHarness(PostgresFixture postgres, Dictionary<string,
 
     // ---- users ----
 
-    private async Task<(Guid Id, string Phone)> UserAsync(Guid? id = null)
+    public async Task<(Guid Id, string Phone)> UserAsync(Guid? id = null)
     {
         var userId = id ?? Guid.NewGuid();
         var phone = TestSecrets.NewPhone();

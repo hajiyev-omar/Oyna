@@ -133,7 +133,7 @@ internal static class VerifyCode
             {
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);   // the code is used up either way
-                return IdentityErrors.UserBlocked(user.BlockedUntil, user.BlockReason);
+                return IdentityErrors.UserBlocked(user);
             }
 
             roles.Sort(StringComparer.Ordinal);

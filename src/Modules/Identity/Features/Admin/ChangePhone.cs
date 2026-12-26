@@ -32,7 +32,7 @@ internal static class ChangePhone
         }
     }
 
-    internal sealed class Handler(AdminActions actions, IdentityDbContext db) : ICommandHandler<Command>
+    internal sealed class Handler(AdminActions actions, UserBlocks blocks, IdentityDbContext db) : ICommandHandler<Command>
     {
         public Task<Result> Handle(Command command, CancellationToken cancellationToken) =>
             actions.RunAsync(command.UserId, command.Reason, async (user, now) =>
@@ -58,7 +58,7 @@ internal static class ChangePhone
                 });
                 await actions.CloseCodesAsync(user.Phone, now, cancellationToken);
                 await actions.CloseCodesAsync(command.Phone, now, cancellationToken);
-                await actions.RevokeSessionsAsync(user.Id, now, cancellationToken);
+                await blocks.RevokeSessionsAsync(user.Id, now, cancellationToken);
                 user.ChangePhone(command.Phone);
                 return new AdminEntry(AdminActionType.PhoneChanged);
             }, cancellationToken, command.Phone);

@@ -10,6 +10,7 @@
     <ProjectReference Include="..\Access.Contracts\Access.Contracts.csproj" />
     <ProjectReference Include="..\Companies.Contracts\Companies.Contracts.csproj" />
     <ProjectReference Include="..\Fields.Contracts\Fields.Contracts.csproj" />
+    <ProjectReference Include="..\Matches.Contracts\Matches.Contracts.csproj" />
     <ProjectReference Include="..\Players.Contracts\Players.Contracts.csproj" />
     <ProjectReference Include="..\Identity.Contracts\Identity.Contracts.csproj" />
   </ItemGroup>
@@ -30,5 +31,6 @@
     <!-- CVE-2026-128145: JsonWebTokens 8.19.2 brings 10.0.2 transitively. -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+    <PackageReference Include="WolverineFx.EntityFrameworkCore" Version="6.61.0" />
   </ItemGroup>
 </Project>

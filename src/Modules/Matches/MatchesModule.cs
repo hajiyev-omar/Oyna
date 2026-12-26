@@ -3,6 +3,7 @@ using Common.Endpoints;
 using Common.Messaging;
 using Fields.Contracts;
 using FluentValidation;
+using Identity.Contracts;
 using Matches.Consumers;
 using Matches.Contracts;
 using Matches.Data;
@@ -52,6 +53,7 @@ public static class MatchesModule
         services.AddScoped<Admission>();
         services.AddScoped<GatheringEndedTimer>();
         services.AddScoped<BookingEventsConsumer>();
+        services.AddScoped<UserBlockedConsumer>();
 
         services.AddModuleHandlers(typeof(MatchesModule).Assembly);
         services.AddValidatorsFromAssembly(typeof(MatchesModule).Assembly, includeInternalTypes: true);
@@ -100,6 +102,14 @@ public static class MatchesModule
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<MatchesDbContext>();
         await db.Database.MigrateAsync(cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleUserBlockedAsync(
+        IServiceScopeFactory scopes, UserBlockedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<UserBlockedConsumer>().HandleAsync(message, cancellationToken);
     }
 
     /// <summary>Matches on the seeded bookings. Called only from the separate --seed step.</summary>

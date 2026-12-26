@@ -1,4 +1,5 @@
 using Common.Endpoints;
+using Common.Files;
 using Common.Messaging;
 using FluentValidation;
 using Microsoft.AspNetCore.Routing;
@@ -57,6 +58,7 @@ public static class PlayersModule
         await using var scope = services.CreateAsyncScope();
         await DevelopmentSeed.RunAsync(
             scope.ServiceProvider.GetRequiredService<PlayersDbContext>(),
+            scope.ServiceProvider.GetRequiredService<IFileStorage>(),
             userIds,
             scope.ServiceProvider.GetRequiredService<IOptions<PlayersOptions>>().Value,
             scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),

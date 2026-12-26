@@ -2,6 +2,7 @@ using Common.Endpoints;
 using Common.Messaging;
 using Identity.Data;
 using Identity.Domain;
+using Matches.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -15,11 +16,13 @@ namespace Identity.Features.Admin;
 /// <summary>GET /admin/users/{id}: the card of screens A-07 and A-08: what Identity knows, and the profile from Players.</summary>
 internal static class GetUser
 {
-    internal sealed record Block(string? Reason, DateTimeOffset? Since, DateTimeOffset? Until);
+    internal sealed record Block(string? Reason, DateTimeOffset? Since, DateTimeOffset? Until, int? NoShows);
 
     internal sealed record Warning(string Reason, DateTimeOffset Since);
 
     internal sealed record PhoneRecord(string Phone, DateTimeOffset Since, DateTimeOffset? Until);
+
+    internal sealed record UpcomingMatch(Guid Id, DateTimeOffset StartsAt, string ComplexName, string FieldName, bool IsCaptain);
 
     internal sealed record Card(
         Guid Id,
@@ -33,12 +36,13 @@ internal static class GetUser
         DateTimeOffset? LoginLockedUntil,
         IReadOnlyList<PhoneRecord> PhoneHistory,
         DateTimeOffset ServerTime,
-        AdminPlayer? Player);
+        AdminPlayer? Player,
+        IReadOnlyList<UpcomingMatch> UpcomingMatches);
 
     internal sealed record Query(Guid UserId) : IQuery<Card>;
 
     internal sealed class Handler(
-        IdentityDbContext db, IPlayersQueries players, TimeProvider clock, IOptions<IdentityOptions> options)
+        IdentityDbContext db, IPlayersQueries players, IMatchesQueries matches, TimeProvider clock, IOptions<IdentityOptions> options)
         : IQueryHandler<Query, Card>
     {
         public async Task<Result<Card>> Handle(Query query, CancellationToken cancellationToken)
@@ -78,12 +82,16 @@ internal static class GetUser
                 await UserRoles.OfAsync(db, user.Id, cancellationToken),
                 AdminStatus.Of(user, now),
                 user.CreatedAt,
-                user.IsBlockedAt(now) ? new Block(user.BlockReason, user.BlockedAt, user.BlockedUntil) : null,
+                user.IsBlockedAt(now) ? new Block(user.BlockReason, user.BlockedAt, user.BlockedUntil, user.BlockNoShows) : null,
                 user.WarnedAt is { } warnedAt ? new Warning(user.WarningReason!, warnedAt) : null,
                 lockedUntil,
                 history,
                 now,
-                AdminPlayer.Of(profiles.GetValueOrDefault(user.Id)));
+                AdminPlayer.Of(profiles.GetValueOrDefault(user.Id)),
+                [
+                    .. (await matches.GetActiveMatchesAsync(user.Id, cancellationToken))
+                        .Select(m => new UpcomingMatch(m.MatchId, m.StartsAt, m.ComplexName, m.FieldName, m.IsCaptain)),
+                ]);
         }
     }
 

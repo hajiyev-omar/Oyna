@@ -52,7 +52,7 @@ internal sealed class SeatConfiguration : IEntityTypeConfiguration<Seat>
         builder.ToTable("seats", table =>
         {
             table.HasCheckConstraint("ck_seat_no", "seat_no BETWEEN 1 AND match_capacity");
-            table.HasCheckConstraint("ck_status", "status IN ('Taken', 'Left', 'Removed', 'Released')");
+            table.HasCheckConstraint("ck_status", "status IN ('Taken', 'Left', 'Removed', 'Blocked', 'Released')");
             table.HasCheckConstraint("ck_source", "source IN ('Captain', 'Join', 'Request', 'Invite', 'WrittenIn')");
             table.HasCheckConstraint("ck_side", "side IN ('A', 'B')");
             table.HasCheckConstraint("ck_ended", "(status = 'Taken') = (ended_at IS NULL)");

@@ -1,4 +1,5 @@
 using Bookings.Contracts;
+using Identity.Contracts;
 using Matches.Domain;
 using Matches.Facade;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,8 @@ namespace Matches.Data;
 /// S1: every way into a match ends here, whoever asked. Runs inside <see cref="MatchStore.ChangeAsync"/> with the player
 /// locked, so a player who joins several matches at the same moment cannot pass the limit.
 /// </summary>
-internal sealed class Admission(MatchesDbContext db, IBookingsQueries bookings, ISettingsQueries settings, TimeProvider clock)
+internal sealed class Admission(
+    MatchesDbContext db, IBookingsQueries bookings, IIdentityQueries identity, ISettingsQueries settings, TimeProvider clock)
 {
     /// <summary>The player takes a place; their request or invitation is over.</summary>
     public async Task<Result> AdmitAsync(
@@ -51,6 +53,12 @@ internal sealed class Admission(MatchesDbContext db, IBookingsQueries bookings, 
         if (lobby.IsFull)
         {
             return MatchesErrors.MatchFull;
+        }
+
+        // Somebody else may be giving the place: the captain accepts an old request or writes in a friend.
+        if ((await identity.FindBlockedAtAsync([playerId], lobby.Match.StartsAt, cancellationToken)).Count > 0)
+        {
+            return MatchesErrors.PlayerBlocked;
         }
 
         var platform = await settings.GetCurrentAsync(cancellationToken);

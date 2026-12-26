@@ -97,6 +97,7 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
             """;
         const string coming =
             "Closed14Active/Confirmed:3+2 Open10Active/Confirmed:10+0split Open22Active/Confirmed:4+0 OpenByRequest10Active/Confirmed:3+3";
+        const string open = "Open10Active/Confirmed:10+0split";
         const string past = "Open10Cancelled/Cancelled:6+0 Open10Finished/Completed:10+0split";
         await using var factory = new DevelopmentFactory(postgres, files.Settings);
         _ = factory.Services;   // starting a host clears the stored messages, also those of a seed from another test
@@ -113,8 +114,8 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
         await factory.Services.SeedAllAsync(CancellationToken.None);
         await factory.Services.SeedAllAsync(CancellationToken.None);
 
-        (await ScalarAsync(states)).ShouldBe(Sorted($"{coming} {past}"));
-        (await ScalarAsync(timers)).ShouldBe(8L);
+        (await ScalarAsync(states)).ShouldBe(Sorted($"{coming} {open} {past}"));
+        (await ScalarAsync(timers)).ShouldBeOneOf(9L, 10L);   // the gathering of the open match is over and may have run
 
         // Eleven days later: all of them are over.
         await ScalarAsync("""
@@ -135,7 +136,7 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
             """);
         await factory.Services.SeedAllAsync(CancellationToken.None);
 
-        (await ScalarAsync(states)).ShouldBe(Sorted($"{coming} {coming} {past}"));
+        (await ScalarAsync(states)).ShouldBe(Sorted($"{coming} {coming} {open} {past}"));
 
         static string Sorted(string lines) => string.Join(' ', lines.Split(' ').Order(StringComparer.Ordinal));
 
@@ -144,6 +145,33 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
             await using var command = postgres.DataSource.CreateCommand(sql);
             return await command.ExecuteScalarAsync();
         }
+    }
+
+    [Fact]
+    public async Task The_seed_step_should_add_staff_photos_and_a_match_that_can_be_scanned_now()
+    {
+        const string read = """
+            WITH open AS (
+                SELECT m.* FROM matches.matches m
+                WHERE m.booking_id::text LIKE '5eed0000-0000-4000-c000-0050%' AND m.entry_opens_at <= now() AND m.ends_at > now())
+            SELECT concat_ws(' ',
+                (SELECT string_agg(role, ',' ORDER BY role, complex_id) FROM access.staff WHERE phone LIKE '+99450000040_' AND removed_at IS NULL),
+                (SELECT count(*) FROM players.players p JOIN identity.users u ON u.id = p.id WHERE u.phone LIKE '+9945000003__' AND p.photo_key IS NOT NULL),
+                (SELECT count(*) FROM open),
+                (SELECT string_agg(status || n, ',' ORDER BY status) FROM (
+                    SELECT status, count(*) AS n FROM access.tickets WHERE match_id IN (SELECT id FROM open) GROUP BY status) t),
+                (SELECT count(*) FROM access.check_ins WHERE match_id IN (SELECT id FROM open) AND status = 'Confirmed'),
+                (SELECT count(*) FROM matches.seats s JOIN matches.matches m ON m.id = s.match_id
+                 WHERE m.booking_id::text LIKE '5eed0000-0000-4000-c000-%' AND m.ends_at > now() AND s.status = 'Taken'
+                   AND NOT EXISTS (SELECT 1 FROM access.tickets t WHERE t.seat_id = s.id)))
+            """;
+        await using var factory = new DevelopmentFactory(postgres, files.Settings);
+
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+
+        await using var command = postgres.DataSource.CreateCommand(read);
+        (await command.ExecuteScalarAsync()).ShouldBe("Manager,Scanner,Scanner,Scanner 19 1 Issued9,Pending1 3 0");
     }
 
     [Fact]

@@ -24,8 +24,10 @@ internal static class IdentityErrors
     private static readonly Error Blocked = Error.Forbidden("Identity.UserBlocked", "The account is blocked.");
 
     /// <summary>The date and the reason are for the user: screen M-08b.</summary>
-    public static Error UserBlocked(DateTimeOffset? until, string? reason) =>
-        Blocked.WithDetail("blockedUntil", until).WithDetail("blockReason", reason);
+    public static Error UserBlocked(User user) =>
+        Blocked.WithDetail("blockedUntil", user.BlockedUntil)
+            .WithDetail("blockReason", user.BlockReason)
+            .WithDetail("noShows", user.BlockNoShows);
 
     public static readonly Error UserNotFound = Error.Unauthorized("Identity.UserNotFound", "Sign in again.");
 

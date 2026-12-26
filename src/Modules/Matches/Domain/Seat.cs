@@ -6,6 +6,9 @@ internal enum SeatStatus
     Left,
     Removed,
 
+    /// <summary>The player was blocked, and the match starts before the block ends.</summary>
+    Blocked,
+
     /// <summary>The match was cancelled while the player was in it.</summary>
     Released,
 }

@@ -1,14 +1,18 @@
+using Common.Files;
 using Microsoft.EntityFrameworkCore;
 using Players.Domain;
 
 namespace Players.Data;
 
 /// <summary>
-/// Twenty players for local work. Matches do not exist yet, so the rating logs point to made-up match ids. A player who
+/// Twenty players for local work. The rating logs point to made-up match ids. A player who
 /// has a profile is left alone, and so are friendships between two players who were both there before.
 /// </summary>
 internal static class DevelopmentSeed
 {
+    /// <summary>Has no ticket until a photo comes.</summary>
+    private const int WithoutPhoto = 18;
+
     private const int KNew = 48;
     private const int KRegular = 24;
 
@@ -45,7 +49,12 @@ internal static class DevelopmentSeed
     ];
 
     public static async Task RunAsync(
-        PlayersDbContext db, IReadOnlyList<Guid> userIds, PlayersOptions options, DateTimeOffset now, CancellationToken cancellationToken)
+        PlayersDbContext db,
+        IFileStorage storage,
+        IReadOnlyList<Guid> userIds,
+        PlayersOptions options,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
     {
         if (userIds.Count != Specs.Length)
         {
@@ -81,6 +90,27 @@ internal static class DevelopmentSeed
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        for (var i = 0; i < Specs.Length; i++)
+        {
+            if (i != WithoutPhoto)
+            {
+                await AddPhotoAsync(db, storage, i, userIds[i], now, cancellationToken);
+            }
+        }
+    }
+
+    /// <summary>Only when there is none.</summary>
+    private static async Task AddPhotoAsync(
+        PlayersDbContext db, IFileStorage storage, int index, Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var player = await db.Players.SingleAsync(p => p.Id == userId, cancellationToken);
+        if (player.PhotoKey is null)
+        {
+            var key = $"players/{userId}/{Guid.NewGuid()}";
+            await storage.SaveAsync(key, PlaceholderPhoto.Png(index), FileType.Png, cancellationToken);
+            player.SetPhoto(key, FileType.Png, now);
+            await db.SaveChangesAsync(cancellationToken);
+        }
     }
 
     /// <summary>One match every three days up to yesterday, wins and losses that end exactly at the wanted rating.</summary>

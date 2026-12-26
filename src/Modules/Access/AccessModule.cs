@@ -4,8 +4,11 @@ using Access.Data;
 using Access.Domain;
 using Access.Facade;
 using Access.Features.Scanner;
+using Access.Timers;
+using Bookings.Contracts;
 using Common.Endpoints;
 using Common.Messaging;
+using Fields.Contracts;
 using FluentValidation;
 using Matches.Contracts;
 using Microsoft.AspNetCore.Routing;
@@ -23,6 +26,9 @@ namespace Access;
 public static class AccessModule
 {
     internal const string Schema = "access";
+
+    /// <summary>Timer: the match is over for some hours, who did not come? Public because Api handles it.</summary>
+    public sealed record NoShowCheck(Guid BookingId);
 
     public static IServiceCollection AddAccess(this IServiceCollection services, IConfiguration configuration)
     {
@@ -43,6 +49,8 @@ public static class AccessModule
         services.AddScoped<Gate>();
         services.AddScoped<ScannerDays>();
         services.AddScoped<SeatEventsConsumer>();
+        services.AddScoped<BookingCompletedConsumer>();
+        services.AddScoped<NoShowCheckTimer>();
 
         services.AddModuleHandlers(typeof(AccessModule).Assembly);
         services.AddValidatorsFromAssembly(typeof(AccessModule).Assembly, includeInternalTypes: true);
@@ -75,6 +83,38 @@ public static class AccessModule
     {
         await using var scope = scopes.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<SeatEventsConsumer>().HandleAsync(message, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleBookingCompletedAsync(
+        IServiceScopeFactory scopes, BookingCompletedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<BookingCompletedConsumer>().HandleAsync(message, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleNoShowCheckAsync(
+        IServiceScopeFactory scopes, NoShowCheck message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<NoShowCheckTimer>().RunAsync(message.BookingId, cancellationToken);
+    }
+
+    /// <summary>Staff, tickets and a few entries. Called only from the separate --seed step.</summary>
+    public static async Task SeedAccessAsync(
+        this IServiceProvider services, Guid ownerId, IReadOnlyList<Guid> playerIds, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        await DevelopmentSeed.RunAsync(
+            scope.ServiceProvider.GetRequiredService<AccessDbContext>(),
+            scope.ServiceProvider.GetRequiredService<SeatEventsConsumer>(),
+            scope.ServiceProvider.GetRequiredService<IFieldsQueries>(),
+            scope.ServiceProvider.GetRequiredService<IMatchesQueries>(),
+            ownerId,
+            playerIds,
+            scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
+            cancellationToken);
     }
 
     /// <summary>Applies pending migrations of this module. Called only from the separate --migrate step.</summary>

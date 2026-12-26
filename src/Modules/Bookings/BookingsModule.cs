@@ -99,7 +99,7 @@ public static class BookingsModule
 
     /// <summary>Slots of the seeded matches, by the index of the match. Called only from the separate --seed step.</summary>
     public static async Task<IReadOnlyList<(int Index, Guid BookingId)>> SeedBookingsAsync(
-        this IServiceProvider services, IReadOnlyList<Guid> playerIds, CancellationToken cancellationToken)
+        this IServiceProvider services, Guid ownerId, IReadOnlyList<Guid> playerIds, CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
         return await DevelopmentSeed.RunAsync(
@@ -107,6 +107,7 @@ public static class BookingsModule
             scope.ServiceProvider.GetRequiredService<IDbContextOutbox<BookingsDbContext>>(),
             scope.ServiceProvider.GetRequiredService<IFieldsQueries>(),
             await scope.ServiceProvider.GetRequiredService<ISettingsQueries>().GetCurrentAsync(cancellationToken),
+            ownerId,
             playerIds,
             scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
             cancellationToken);

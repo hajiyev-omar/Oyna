@@ -47,7 +47,7 @@ internal static partial class RefreshSession
             {
                 await RevokeFamilyAsync(owner.FamilyId, now, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
-                return IdentityErrors.UserBlocked(user.BlockedUntil, user.BlockReason);
+                return IdentityErrors.UserBlocked(user);
             }
 
             // The conditional update is the rotation: of two parallel calls with one token, exactly one sees 1 row.

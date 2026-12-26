@@ -33,6 +33,9 @@ internal sealed class User
 
     public string? BlockReason { get; private set; }
 
+    /// <summary>Not null: the platform blocked the user for this many no-shows in 30 days.</summary>
+    public int? BlockNoShows { get; private set; }
+
     public DateTimeOffset? WarnedAt { get; private set; }
 
     public string? WarningReason { get; private set; }
@@ -55,12 +58,13 @@ internal sealed class User
     public bool IsBlockedAt(DateTimeOffset now) =>
         Status == UserStatus.Blocked && (BlockedUntil is null || BlockedUntil > now);
 
-    public void Block(string reason, DateTimeOffset? until, DateTimeOffset now)
+    public void Block(string reason, DateTimeOffset? until, DateTimeOffset now, int? noShows = null)
     {
         Status = UserStatus.Blocked;
         BlockedAt = now;
         BlockedUntil = until;
         BlockReason = reason;
+        BlockNoShows = noShows;
         EndAccessTokens();
     }
 
@@ -70,6 +74,7 @@ internal sealed class User
         BlockedAt = null;
         BlockedUntil = null;
         BlockReason = null;
+        BlockNoShows = null;
     }
 
     public void Warn(string reason, DateTimeOffset now)

@@ -13,6 +13,9 @@ internal sealed class AccessOptions
     /// match with its tickets is over.
     /// </summary>
     public Dictionary<int, string> TicketKeys { get; set; } = [];
+
+    /// <summary>From the end of a match to the no-show check: the time for phones that were without internet.</summary>
+    public TimeSpan NoShowDelay { get; set; } = TimeSpan.FromHours(6);
 }
 
 internal sealed class AccessOptionsValidator : IValidateOptions<AccessOptions>

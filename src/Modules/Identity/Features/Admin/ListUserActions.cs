@@ -16,8 +16,9 @@ internal static class ListUserActions
 {
     internal sealed record Actor(Guid Id, long Number, string Phone);
 
+    /// <param name="Admin">Null: the platform itself.</param>
     internal sealed record Item(
-        Guid Id, string Action, string Reason, Actor Admin, DateTimeOffset At, string? Role, DateTimeOffset? BlockedUntil);
+        Guid Id, string Action, string Reason, Actor? Admin, DateTimeOffset At, string? Role, DateTimeOffset? BlockedUntil);
 
     internal sealed record Query(Guid UserId, int Page, int PageSize) : IQuery<PagedList<Item>>;
 
@@ -41,7 +42,7 @@ internal static class ListUserActions
                 .OrderByDescending(a => a.At).ThenByDescending(a => a.Id)
                 .Skip((query.Page - 1) * query.PageSize)
                 .Take(query.PageSize)
-                .Join(db.Users, a => a.AdminId, u => u.Id, (action, admin) => new { action, admin.Number, admin.Phone })
+                .LeftJoin(db.Users, a => a.AdminId, u => u.Id, (action, admin) => new { action, admin })
                 .OrderByDescending(r => r.action.At).ThenByDescending(r => r.action.Id)
                 .ToListAsync(cancellationToken);
 
@@ -49,7 +50,7 @@ internal static class ListUserActions
                 r.action.Id,
                 r.action.Action.ToString(),
                 r.action.Reason,
-                new Actor(r.action.AdminId, r.Number, Phone.MaskForAdmin(r.Phone)),
+                r.admin is null ? null : new Actor(r.admin.Id, r.admin.Number, Phone.MaskForAdmin(r.admin.Phone)),
                 r.action.At,
                 r.action.Role,
                 r.action.BlockedUntil)).ToList();

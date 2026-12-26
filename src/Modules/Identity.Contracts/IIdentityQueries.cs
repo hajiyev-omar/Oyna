@@ -11,4 +11,8 @@ public interface IIdentityQueries
 
     /// <summary>The number the user signs in with now. Null when there is no such user.</summary>
     Task<string?> GetPhoneAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Which of the users are blocked at this moment, in the past or to come, by the blocks known now.</summary>
+    Task<IReadOnlySet<Guid>> FindBlockedAtAsync(
+        IReadOnlyCollection<Guid> userIds, DateTimeOffset at, CancellationToken cancellationToken);
 }

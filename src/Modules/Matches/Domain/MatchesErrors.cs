@@ -54,6 +54,9 @@ internal static class MatchesErrors
 
     public static readonly Error IsCaptain = Error.Conflict("Matches.IsCaptain", "The captain cannot be removed.");
 
+    public static readonly Error PlayerBlocked = Error.Conflict(
+        "Matches.PlayerBlocked", "The player is blocked when the match starts.");
+
     public static readonly Error AlreadyEntered = Error.Conflict(
         "Matches.AlreadyEntered", "The player has entered the field and stays in the match.");
 

@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Identity.Data;
 
 /// <summary>
-/// The owner of the seeded complexes, the applicant of the seeded company and the seeded players: test numbers, so the code is
-/// <c>Identity:TestCode</c>.
+/// The owner and the staff of the seeded complexes, the applicant of the seeded company and the seeded players: test numbers, so
+/// the code is <c>Identity:TestCode</c>.
 /// </summary>
 internal static class DevelopmentSeed
 {
@@ -14,6 +14,7 @@ internal static class DevelopmentSeed
     private const string CompanyApplicantPhone = "+994500000200";
     private const string PlayerPhonePrefix = "+9945000003";   // 00 to 19
     private const int PlayerCount = 20;
+    private static readonly string[] StaffPhones = ["+994500000400", "+994500000401"];   // a scanner and a manager
 
     public static async Task<(Guid OwnerId, Guid CompanyApplicantId, IReadOnlyList<Guid> PlayerIds)> RunAsync(
         IdentityDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
@@ -24,6 +25,11 @@ internal static class DevelopmentSeed
         for (var i = 0; i < PlayerCount; i++)
         {
             playerIds.Add(await UserAsync(db, $"{PlayerPhonePrefix}{i:D2}", [Roles.Player], now, cancellationToken));
+        }
+
+        foreach (var phone in StaffPhones)
+        {
+            await UserAsync(db, phone, [Roles.Player, Roles.Staff], now, cancellationToken);
         }
 
         return (ownerId, applicantId, playerIds);

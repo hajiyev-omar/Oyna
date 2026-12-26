@@ -126,6 +126,31 @@ internal sealed class Lobby(Match match, IReadOnlyCollection<Seat> seats)
         return Result.Success();
     }
 
+    /// <summary>
+    /// S5. The match of a blocked captain goes to the player who joined first; false when nobody is left to take it, and the
+    /// match has to be cancelled.
+    /// </summary>
+    public bool Block(Guid playerId, DateTimeOffset now)
+    {
+        if (Find(playerId) is not { } seat)
+        {
+            return true;
+        }
+
+        if (playerId == Match.CaptainId)
+        {
+            if (Taken.Where(s => s.PlayerId != playerId).MinBy(s => s.CreatedAt) is not { } first)
+            {
+                return false;
+            }
+
+            HandOver(first.PlayerId);
+        }
+
+        GiveUp(seat, SeatStatus.Blocked, now);
+        return true;
+    }
+
     /// <summary>The captain of the match is always on side A, so a captain from side B takes the split away.</summary>
     public Result HandOver(Guid playerId)
     {

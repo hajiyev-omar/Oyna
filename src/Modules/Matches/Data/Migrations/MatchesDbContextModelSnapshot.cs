@@ -386,7 +386,7 @@ namespace Matches.Data.Migrations
 
                             t.HasCheckConstraint("ck_source", "source IN ('Captain', 'Join', 'Request', 'Invite', 'WrittenIn')");
 
-                            t.HasCheckConstraint("ck_status", "status IN ('Taken', 'Left', 'Removed', 'Released')");
+                            t.HasCheckConstraint("ck_status", "status IN ('Taken', 'Left', 'Removed', 'Blocked', 'Released')");
                         });
                 });
 
