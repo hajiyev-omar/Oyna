@@ -1,3 +1,4 @@
+using Access.Contracts;
 using Common.Data;
 using Matches.Contracts;
 using Matches.Domain;
@@ -11,11 +12,12 @@ namespace Matches.Data;
 /// Every change of a match goes through the lock of its row, one after another: two joins for the last place, a leave
 /// against a cancellation, a join against the gathering timer.
 /// </summary>
-internal sealed class MatchStore(MatchesDbContext db, IDbContextOutbox<MatchesDbContext> outbox)
+internal sealed class MatchStore(MatchesDbContext db, IDbContextOutbox<MatchesDbContext> outbox, IAccessQueries access)
 {
     /// <summary>Saves and commits what <paramref name="change"/> did, unless it returned an error.</summary>
     /// <param name="playerId">
-    /// The player who may get a place. Locked before the match, because the limit covers all matches of the player.
+    /// The player who may get or lose a place. Locked before the match: the limit covers all matches of the player, and staff
+    /// may be letting the player in at this moment.
     /// </param>
     public async Task<Result> ChangeAsync(
         Guid matchId, Guid? playerId, Func<Lobby, Task<Result>> change, CancellationToken cancellationToken)
@@ -60,6 +62,12 @@ internal sealed class MatchStore(MatchesDbContext db, IDbContextOutbox<MatchesDb
         await outbox.FlushOutgoingMessagesAsync();
         return result;
     }
+
+    /// <summary>
+    /// A player who is on the field keeps the place. Inside <see cref="ChangeAsync"/>, with the player locked.
+    /// </summary>
+    public async Task<bool> HasEnteredAsync(Lobby lobby, Guid playerId, CancellationToken cancellationToken) =>
+        lobby.Find(playerId) is not null && await access.HasEnteredAsync(lobby.Match.Id, playerId, cancellationToken);
 
     /// <summary>S4 by a decision of this module: the players see it at once, the event frees the slot. Inside <see cref="ChangeAsync"/>.</summary>
     public async Task CancelAsync(Lobby lobby, CancelReason reason, DateTimeOffset now)

@@ -2,6 +2,7 @@ using Common.Endpoints;
 using Common.Files;
 using Common.Identity;
 using Common.Messaging;
+using Matches.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -9,9 +10,11 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Players.Contracts;
 using Players.Data;
 using Players.Domain;
 using SharedKernel;
+using Wolverine.EntityFrameworkCore;
 
 namespace Players.Features;
 
@@ -29,7 +32,9 @@ internal static partial class UploadMyPhoto
     /// </summary>
     internal sealed partial class Handler(
         PlayersDbContext db,
+        IDbContextOutbox<PlayersDbContext> outbox,
         IFileStorage storage,
+        IMatchesQueries matches,
         IOptions<PlayersOptions> options,
         TimeProvider clock,
         ILogger<Handler> logger) : ICommandHandler<Command, MyProfile>
@@ -47,9 +52,18 @@ internal static partial class UploadMyPhoto
                 return PlayersErrors.PhotoTypeNotAllowed;
             }
 
-            if (!await db.Players.AnyAsync(p => p.Id == command.UserId, cancellationToken))
+            var current = await db.Players.AsNoTracking()
+                .Where(p => p.Id == command.UserId)
+                .Select(p => new { HasPhoto = p.PhotoKey != null })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (current is null)
             {
                 return PlayersErrors.ProfileNotFound;
+            }
+
+            if (current.HasPhoto && await PlaysSoonAsync(command.UserId, cancellationToken))
+            {
+                return PlayersErrors.PhotoLocked;
             }
 
             var key = $"players/{command.UserId}/{Guid.NewGuid()}";
@@ -77,14 +91,25 @@ internal static partial class UploadMyPhoto
             return (await MyProfile.LoadAsync(db, command.UserId, options.Value.NewMatches, cancellationToken))!;
         }
 
+        private async Task<bool> PlaysSoonAsync(Guid userId, CancellationToken cancellationToken)
+        {
+            var now = clock.GetUtcNow();
+            return (await matches.GetActiveMatchesAsync(userId, cancellationToken))
+                .Any(m => m.StartsAt - options.Value.PhotoLock <= now && now < m.EndsAt);
+        }
+
         /// <summary>The key of the photo this one replaced, if any.</summary>
         private async Task<string?> AttachAsync(Guid userId, string key, string type, CancellationToken cancellationToken)
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var player = (await PlayerLock.ByIdAsync(db, userId, cancellationToken))!;   // profiles are never deleted
-            var replaced = player.SetPhoto(key, type, clock.GetUtcNow());
+            var now = clock.GetUtcNow();
+            var replaced = player.SetPhoto(key, type, now);
+            await outbox.PublishAsync(new PlayerSelfieAcceptedV1(
+                Guid.NewGuid(), now, now.ToUnixTimeMilliseconds(), userId, player.SelfieStatus.ToString()));
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            await outbox.FlushOutgoingMessagesAsync();
             return replaced;
         }
 
@@ -150,6 +175,7 @@ internal static partial class UploadMyPhoto
                 .Produces<MyProfile>()
                 .ProducesProblem(StatusCodes.Status400BadRequest)
                 .ProducesProblem(StatusCodes.Status404NotFound)
+                .ProducesProblem(StatusCodes.Status409Conflict)
                 .Produces(StatusCodes.Status413PayloadTooLarge)
                 .Produces(StatusCodes.Status429TooManyRequests);
     }

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Access;
 using Api.Messaging;
 using Bookings;
 using Bookings.Features;
@@ -78,13 +79,16 @@ internal sealed class FakeFieldsQueries : IFieldsQueries
 
     public Task<FieldCard?> GetFieldCardAsync(Guid fieldId, CancellationToken cancellationToken) =>
         Task.FromResult<FieldCard?>(new FieldCard(
-            Complex.Id, "Meydança №1", "Test Arena", "Test küç. 1", "Yasamal", Latitude, Longitude, Format, Indoor: true));
+            ComplexOf(fieldId).Id, "Meydança №1", "Test Arena", "Test küç. 1", "Yasamal", Latitude, Longitude, Format, Indoor: true));
 
-    /// <summary>All fields belong to it.</summary>
+    /// <summary>Every field belongs to it, unless a test says otherwise.</summary>
     public ComplexCard Complex { get; } = new(Guid.NewGuid(), "Test Arena", "Test küç. 1", []);
 
-    /// <summary>More complexes, by owner. The fake one above belongs to nobody.</summary>
+    /// <summary>More complexes with their fields, by owner. The one above belongs to nobody.</summary>
     public ConcurrentDictionary<Guid, List<ComplexCard>> Owned { get; } = new();
+
+    private ComplexCard ComplexOf(Guid fieldId) =>
+        Owned.Values.SelectMany(c => c).FirstOrDefault(c => c.Fields.Any(f => f.Id == fieldId)) ?? Complex;
 
     public Task<IReadOnlyList<ComplexCard>> GetComplexesOfOwnerAsync(Guid ownerId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ComplexCard>>([.. Owned.GetValueOrDefault(ownerId, [])]);
@@ -151,7 +155,7 @@ internal sealed class HoldSlotHarness : IAsyncDisposable
 
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(
-            new Dictionary<string, string?> { ["ConnectionStrings:Database"] = postgres.ConnectionString });
+            new Dictionary<string, string?>(TestSecrets.Settings) { ["ConnectionStrings:Database"] = postgres.ConnectionString });
         builder.Configuration.AddInMemoryCollection(settings ?? []);
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
@@ -160,6 +164,7 @@ internal sealed class HoldSlotHarness : IAsyncDisposable
             .AddSingleton<IFieldsQueries>(Fields)
             .AddSingleton<ISettingsQueries>(Settings)
             .AddBookings(builder.Configuration)
+            .AddAccess(builder.Configuration)   // Matches asks it who has entered
             .AddMatches(builder.Configuration)   // Api's handlers of booking events belong to it
             .AddSingleton<IMatchesQueries>(Matches)
             .AddHandlerDecorators();

@@ -1,14 +1,20 @@
+using Access.Consumers;
 using Access.Contracts;
 using Access.Data;
+using Access.Domain;
 using Access.Facade;
+using Access.Features.Scanner;
 using Common.Endpoints;
 using Common.Messaging;
 using FluentValidation;
+using Matches.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Players.Contracts;
 
 namespace Access;
 
@@ -24,8 +30,19 @@ public static class AccessModule
                                ?? throw new InvalidOperationException("ConnectionStrings:Database is not configured.");
 
         services.AddDbContext<AccessDbContext>(options => ConfigureDbContext(options, connectionString));
+
+        services.AddOptions<AccessOptions>()
+            .Bind(configuration.GetSection(AccessOptions.SectionName))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AccessOptions>, AccessOptionsValidator>());
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<TicketCodes>();
+
         services.AddScoped<IAccessQueries, AccessQueries>();
+        services.AddScoped<StaffGate>();
+        services.AddScoped<Gate>();
+        services.AddScoped<ScannerDays>();
+        services.AddScoped<SeatEventsConsumer>();
 
         services.AddModuleHandlers(typeof(AccessModule).Assembly);
         services.AddValidatorsFromAssembly(typeof(AccessModule).Assembly, includeInternalTypes: true);
@@ -35,6 +52,30 @@ public static class AccessModule
 
     public static IEndpointRouteBuilder MapAccess(this IEndpointRouteBuilder app) =>
         app.MapModuleEndpoints(typeof(AccessModule).Assembly);
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleSeatTakenAsync(
+        IServiceScopeFactory scopes, SeatTakenV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<SeatEventsConsumer>().HandleAsync(message, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleSeatReleasedAsync(
+        IServiceScopeFactory scopes, SeatReleasedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<SeatEventsConsumer>().HandleAsync(message, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandlePlayerSelfieAcceptedAsync(
+        IServiceScopeFactory scopes, PlayerSelfieAcceptedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<SeatEventsConsumer>().HandleAsync(message, cancellationToken);
+    }
 
     /// <summary>Applies pending migrations of this module. Called only from the separate --migrate step.</summary>
     public static async Task MigrateAccessAsync(this IServiceProvider services, CancellationToken cancellationToken)

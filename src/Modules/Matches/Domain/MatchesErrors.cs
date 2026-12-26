@@ -54,6 +54,9 @@ internal static class MatchesErrors
 
     public static readonly Error IsCaptain = Error.Conflict("Matches.IsCaptain", "The captain cannot be removed.");
 
+    public static readonly Error AlreadyEntered = Error.Conflict(
+        "Matches.AlreadyEntered", "The player has entered the field and stays in the match.");
+
     public static readonly Error PlayerNotInMatch = Error.NotFound("Matches.PlayerNotInMatch", "This player is not in the match.");
 
     public static readonly Error TooLateToCancel = Error.Conflict(

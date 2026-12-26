@@ -8,4 +8,10 @@ public interface IAccessQueries
     /// that it is time to ask.
     /// </summary>
     Task<bool> IsStaffAsync(Guid userId, string phone, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether staff let this player in to this match. Ask under the lock of the player: the entry is confirmed under the
+    /// same one.
+    /// </summary>
+    Task<bool> HasEnteredAsync(Guid matchId, Guid playerId, CancellationToken cancellationToken);
 }

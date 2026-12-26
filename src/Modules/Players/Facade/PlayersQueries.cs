@@ -1,3 +1,4 @@
+using Common.Files;
 using Common.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -8,7 +9,7 @@ using Players.Features;
 
 namespace Players.Facade;
 
-internal sealed class PlayersQueries(PlayersDbContext db, IOptions<PlayersOptions> options) : IPlayersQueries
+internal sealed class PlayersQueries(PlayersDbContext db, IFileStorage storage, IOptions<PlayersOptions> options) : IPlayersQueries
 {
     public async Task<IReadOnlyDictionary<Guid, PlayerSummary>> GetSummariesAsync(
         IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
@@ -41,4 +42,15 @@ internal sealed class PlayersQueries(PlayersDbContext db, IOptions<PlayersOption
     public async Task<IReadOnlySet<Guid>> FindFriendsAsync(
         Guid userId, IReadOnlyCollection<Guid> among, CancellationToken cancellationToken) =>
         await db.Friendships.FriendIdsOf(userId).Where(id => among.Contains(id)).ToHashSetAsync(cancellationToken);
+
+    public async Task<PlayerPhoto?> OpenPhotoAsync(Guid playerId, CancellationToken cancellationToken)
+    {
+        var photo = await db.Players.AsNoTracking()
+            .Where(p => p.Id == playerId)
+            .Select(p => new { p.PhotoKey, p.PhotoType })
+            .SingleOrDefaultAsync(cancellationToken);
+        return photo?.PhotoKey is not null && await storage.OpenAsync(photo.PhotoKey, cancellationToken) is { } content
+            ? new PlayerPhoto(content, photo.PhotoType!)
+            : null;
+    }
 }

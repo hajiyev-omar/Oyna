@@ -25,6 +25,7 @@
     <Project Path="src/Modules/Teams/Teams.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Access.UnitTests/Access.UnitTests.csproj" />
     <Project Path="tests/ArchitectureTests/ArchitectureTests.csproj" />
     <Project Path="tests/Bookings.UnitTests/Bookings.UnitTests.csproj" />
     <Project Path="tests/Companies.UnitTests/Companies.UnitTests.csproj" />

@@ -17,6 +17,9 @@ internal static class PlayersErrors
 
     public static readonly Error PhotoTypeNotAllowed = Error.Problem("Players.PhotoTypeNotAllowed", "The photo is JPG or PNG.");
 
+    public static readonly Error PhotoLocked = Error.Conflict(
+        "Players.PhotoLocked", "The photo cannot be replaced shortly before a match and during it.");
+
     public static readonly Error PhotoNotFound = Error.NotFound("Players.PhotoNotFound", "No photo.");
 
     public static readonly Error CannotBefriendSelf = Error.Conflict("Players.CannotBefriendSelf", "This is your own profile.");

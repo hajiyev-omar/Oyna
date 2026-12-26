@@ -18,11 +18,12 @@ internal static class RemovePlayer
     internal sealed class Handler(MatchStore store, TimeProvider clock) : ICommandHandler<Command>
     {
         public Task<Result> Handle(Command command, CancellationToken cancellationToken) =>
-            store.ChangeAsync(command.MatchId, playerId: null, lobby =>
+            store.ChangeAsync(command.MatchId, command.PlayerId, async lobby =>
             {
                 var now = clock.GetUtcNow();
-                return Task.FromResult(
-                    lobby.CheckCaptain(command.UserId, now) is { } refused ? refused : lobby.Remove(command.PlayerId, now));
+                return lobby.CheckCaptain(command.UserId, now) is { } refused ? refused
+                    : await store.HasEnteredAsync(lobby, command.PlayerId, cancellationToken) ? MatchesErrors.AlreadyEntered
+                    : lobby.Remove(command.PlayerId, now);
             }, cancellationToken);
     }
 

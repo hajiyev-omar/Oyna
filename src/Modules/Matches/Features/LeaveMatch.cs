@@ -22,11 +22,16 @@ internal static class LeaveMatch
         public async Task<Result<Response>> Handle(Command command, CancellationToken cancellationToken)
         {
             var isLate = false;
-            var result = await store.ChangeAsync(command.MatchId, playerId: null, lobby =>
+            var result = await store.ChangeAsync(command.MatchId, command.UserId, async lobby =>
             {
+                if (await store.HasEnteredAsync(lobby, command.UserId, cancellationToken))
+                {
+                    return MatchesErrors.AlreadyEntered;
+                }
+
                 var left = lobby.Leave(command.UserId, clock.GetUtcNow());
                 isLate = left.IsSuccess && left.Value;
-                return Task.FromResult<Result>(left);
+                return left;
             }, cancellationToken);
             return result.IsSuccess ? new Response(isLate) : result.Error;
         }

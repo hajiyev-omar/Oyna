@@ -18,6 +18,8 @@ Matches.Contracts.MatchRoster(Guid MatchId, Guid BookingId, Guid FieldId, String
 Matches.Contracts.RosterSeat(Guid SeatId, Guid PlayerId, String? Side, Boolean IsWrittenIn)
 Matches.Contracts.SeatReleasedV1(Guid EventId, DateTimeOffset OccurredAt, Int64 Version, Guid SeatId, Guid MatchId, Guid BookingId, Guid PlayerId, String Reason, Guid FieldId, DateTimeOffset StartsAt, DateTimeOffset EndsAt, DateTimeOffset EntryOpensAt)
 Matches.Contracts.SeatTakenV1(Guid EventId, DateTimeOffset OccurredAt, Int64 Version, Guid SeatId, Guid MatchId, Guid BookingId, Guid PlayerId, String Source, Guid FieldId, DateTimeOffset StartsAt, DateTimeOffset EndsAt, DateTimeOffset EntryOpensAt)
+Players.Contracts.PlayerPhoto(Stream Content, String ContentType)
+Players.Contracts.PlayerSelfieAcceptedV1(Guid EventId, DateTimeOffset OccurredAt, Int64 Version, Guid PlayerId, String Status)
 Players.Contracts.PlayerSummary(String Name, String Position, String District, Int32? Rating, Boolean IsNew, Boolean HasPhoto)
 Settings.Contracts.PlatformSettings(Int32 FreeCancellationHours, Int32 ActiveMatchLimit, Int32 HoldMinutes, Int32 MinLeadMinutes, Int32 EntryOpensMinutes, Int32 SecondCaptainHours, Int32 NoResultHours, Int32 AutoBlockNoShows)
 Teams.Contracts.TeamRoster(IReadOnlyList<Guid> Players, IReadOnlyList<Guid> Managers)

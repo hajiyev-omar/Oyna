@@ -18,6 +18,12 @@ internal sealed class PlayersOptions
     /// </summary>
     public int NewMatches { get; init; } = 10;
 
+    /// <summary>
+    /// A photo cannot be replaced this long before a match and during it, so that nobody comes with the ticket of a friend and
+    /// their own face in it. The first photo is always welcome.
+    /// </summary>
+    public TimeSpan PhotoLock { get; init; } = TimeSpan.FromHours(2);
+
     public int StartRating(Experience experience) => experience switch
     {
         Experience.Rare => StartRatingRare,

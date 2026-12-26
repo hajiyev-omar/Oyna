@@ -8,4 +8,7 @@ public interface IIdentityQueries
     /// block, phone change or role change came after the token. Asked on every authenticated request.
     /// </summary>
     Task<bool> IsSessionCurrentAsync(Guid userId, int sessionVersion, CancellationToken cancellationToken);
+
+    /// <summary>The number the user signs in with now. Null when there is no such user.</summary>
+    Task<string?> GetPhoneAsync(Guid userId, CancellationToken cancellationToken);
 }

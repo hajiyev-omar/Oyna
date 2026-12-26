@@ -26,8 +26,10 @@ internal static class HandOverMatch
     internal sealed class Handler(MatchStore store, TimeProvider clock) : ICommandHandler<Command>
     {
         public Task<Result> Handle(Command command, CancellationToken cancellationToken) =>
-            store.ChangeAsync(command.MatchId, playerId: null, lobby =>
-                Task.FromResult(HandOver(lobby, command, clock.GetUtcNow())), cancellationToken);
+            store.ChangeAsync(command.MatchId, command.UserId, async lobby =>
+                command.Leave && await store.HasEnteredAsync(lobby, command.UserId, cancellationToken)
+                    ? MatchesErrors.AlreadyEntered
+                    : HandOver(lobby, command, clock.GetUtcNow()), cancellationToken);
 
         private static Result HandOver(Lobby lobby, Command command, DateTimeOffset now)
         {

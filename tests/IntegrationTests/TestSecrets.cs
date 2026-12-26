@@ -15,6 +15,7 @@ internal static class TestSecrets
     {
         ["Jwt:SigningKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)),
         ["Identity:CodePepper"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)),
+        ["Access:TicketKeys:1"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
         ["Identity:AdminPhones:0"] = AdminPhone,
         ["Cors:WebOrigins:0"] = WebOrigin,
         // Nothing listens there: tests that store files take the settings of FilesFixture.

@@ -1,3 +1,5 @@
+using Matches.Contracts;
+
 namespace Access.Domain;
 
 internal enum CheckInMethod
@@ -28,6 +30,9 @@ internal sealed class CheckIn
     public const int MinComment = 5;
     public const int MaxComment = 300;
 
+    /// <summary>From the scan to "Buraxıldı": the face was compared just now.</summary>
+    public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
+
     public Guid Id { get; init; }
 
     public Guid MatchId { get; init; }
@@ -56,19 +61,56 @@ internal sealed class CheckIn
 
     public string? Comment { get; init; }
 
-    public Guid StaffId { get; init; }
+    /// <summary>Who scanned it, and after the decision who decided.</summary>
+    public Guid StaffId { get; private set; }
 
     public DateTimeOffset ScannedAt { get; init; }
 
     public DateTimeOffset? DecidedAt { get; private set; }
 
-    public void Confirm(DateTimeOffset now) => Decide(CheckInStatus.Confirmed, now);
+    public static CheckIn Scan(Ticket ticket, Guid staffId, bool isRepeat, DateTimeOffset now) => new()
+    {
+        Id = Guid.NewGuid(),
+        MatchId = ticket.MatchId,
+        BookingId = ticket.BookingId,
+        ComplexId = ticket.ComplexId,
+        FieldId = ticket.FieldId,
+        PlayerId = ticket.PlayerId,
+        TicketId = ticket.Id,
+        Method = CheckInMethod.Qr,
+        IsRepeat = isRepeat,
+        StaffId = staffId,
+        ScannedAt = now,
+    };
 
-    public void Reject(DateTimeOffset now) => Decide(CheckInStatus.Rejected, now);
+    public static CheckIn ByHand(
+        MatchRoster match, Guid complexId, Guid playerId, Guid staffId, ManualReason reason, string? comment, bool isRepeat,
+        DateTimeOffset now) => new()
+    {
+        Id = Guid.NewGuid(),
+        MatchId = match.MatchId,
+        BookingId = match.BookingId,
+        ComplexId = complexId,
+        FieldId = match.FieldId,
+        PlayerId = playerId,
+        Method = CheckInMethod.Manual,
+        ManualReason = reason,
+        Comment = comment,
+        IsRepeat = isRepeat,
+        StaffId = staffId,
+        ScannedAt = now,
+    };
 
-    private void Decide(CheckInStatus status, DateTimeOffset now)
+    public bool IsExpiredAt(DateTimeOffset now) => now > ScannedAt + Lifetime;
+
+    public void Confirm(Guid staffId, DateTimeOffset now) => Decide(CheckInStatus.Confirmed, staffId, now);
+
+    public void Reject(Guid staffId, DateTimeOffset now) => Decide(CheckInStatus.Rejected, staffId, now);
+
+    private void Decide(CheckInStatus status, Guid staffId, DateTimeOffset now)
     {
         Status = status;
+        StaffId = staffId;
         DecidedAt = now;
     }
 }
