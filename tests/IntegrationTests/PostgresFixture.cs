@@ -71,9 +71,8 @@ public sealed class PostgresFixture : IAsyncLifetime
     }
 
     /// <summary>
-    /// Empties Wolverine's envelope tables before a test host starts. A Solo-mode host takes over every stored envelope
-    /// on start while its recovery agent does the same, and with hundreds of leftover HoldExpired timers the two bulk
-    /// updates deadlock (40P01 in StartSoloModeAsync). Each test checks only the envelopes it wrote itself.
+    /// Empties Wolverine's envelope tables before a test host starts, so it does not run the timers and events that
+    /// earlier tests left behind. Each test checks only the envelopes it wrote itself.
     /// </summary>
     internal void ResetMessaging() =>
         Services.GetRequiredService<IMessageStore>().Admin.ClearAllAsync().GetAwaiter().GetResult();

@@ -31,6 +31,10 @@ public sealed class HoldSlotConcurrencyTests(PostgresFixture postgres) : IAsyncL
             // The per-user limit (5 a minute) would turn the one-player race into 429s; it is tested in HoldSlotApiTests.
             ["RateLimiting:SlotHoldsPerMinute"] = "1000",
         });
+
+        // The factory starts its host on first use and is not thread-safe: twenty racers that create their clients
+        // together would start twenty hosts.
+        _ = _factory.Server;
         return Task.CompletedTask;
     }
 
