@@ -46,6 +46,11 @@ internal static class DecideCheckIn
                 return member.Error;
             }
 
+            if (scanned.PlayerId == command.UserId && command.Decision != Decision.Reject)
+            {
+                return AccessErrors.OwnEntry;
+            }
+
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.Database.LockPlayerAsync(scanned.PlayerId, cancellationToken);
             var checkIn = await db.CheckIns.SingleAsync(c => c.Id == command.CheckInId, cancellationToken);   // after the lock

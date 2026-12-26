@@ -41,7 +41,7 @@ public sealed class ApiDocsTests(PostgresFixture postgres)
     [InlineData("/api/v1/auth/otp/verify", "requestBody", "phone,code,client")]
     [InlineData("/api/v1/auth/refresh", "requestBody", "refreshToken")]
     [InlineData("/api/v1/bookings/holds", "requestBody", "requestId,fieldId,startsAt,endsAt")]
-    [InlineData("/api/v1/admin/users/{id}/block", "requestBody", "reason,days")]
+    [InlineData("/api/v1/admin/users/{id}/block", "requestBody", "reason,days,matches")]
     [InlineData("/api/v1/admin/users/{id}/phone", "requestBody", "phone,reason")]
     [InlineData("/api/v1/admin/company-applications/{id}/reject", "requestBody", "reason,message")]
     [InlineData("/api/v1/company-applications/mine/submit", "200", "form,documents,decision,companyId")]

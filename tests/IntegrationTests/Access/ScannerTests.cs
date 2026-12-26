@@ -196,7 +196,9 @@ public sealed class ScannerTests(PostgresFixture postgres) : IAsyncLifetime
 
         await ShouldFailAsync(await _harness.ScanAsync(captain, match.Captain, match), HttpStatusCode.Conflict, "Access.OwnEntry");
         await ShouldFailAsync(await ByHandAsync(captain, match.Captain, match), HttpStatusCode.Conflict, "Access.OwnEntry");
-        (await _harness.ScanAsync(_staff, match.Captain, match)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        var checkIn = await _harness.ScannedAsync(_staff, match.Captain, match);
+        await ShouldFailAsync(await DecideAsync(captain, checkIn), HttpStatusCode.Conflict, "Access.OwnEntry");
+        await JsonOf(await DecideAsync(_staff, checkIn));
     }
 
     // ---- used, again ----

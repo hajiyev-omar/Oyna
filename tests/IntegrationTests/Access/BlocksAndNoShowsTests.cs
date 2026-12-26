@@ -219,7 +219,7 @@ public sealed class BlocksAndNoShowsTests(PostgresFixture postgres) : IAsyncLife
         var future = await _harness.MatchAtAsync(Now.AddDays(8), player);
 
         await MissAsync(player);
-        (await BlockOfAsync(player)).ValueKind.ShouldBe(JsonValueKind.Null, "two in 30 days, the third is older");
+        (await AskedForBlocksAsync(player)).ShouldBe(0, "two in 30 days, the third is older");
         var last = await MissAsync(player);
 
         var block = await WaitForBlockAsync(player);
@@ -233,7 +233,8 @@ public sealed class BlocksAndNoShowsTests(PostgresFixture postgres) : IAsyncLife
         await _admin.PostAsJsonAsync($"{Users}/{player.Id}/unblock", new { reason = "Was ill" });
         await CheckAsync(last);
         await MissAsync(player);
-        (await BlockOfAsync(player)).ValueKind.ShouldBe(JsonValueKind.Null, "the three are used up");
+        (await _harness.Matches.ScalarAsync<long>(
+            $"SELECT count(*) FROM access.no_shows WHERE player_id = '{player.Id}' AND block_id IS NOT NULL")).ShouldBe(3, "the new one waits for two more");
     }
 
     [Fact]
@@ -249,7 +250,7 @@ public sealed class BlocksAndNoShowsTests(PostgresFixture postgres) : IAsyncLife
 
         await WaitForBlockAsync(player);
         await WaitForBlockAsync(other);
-        (await _harness.Matches.ScalarAsync<long>($"SELECT count(DISTINCT block_id) FROM access.no_shows WHERE player_id = '{player.Id}'")).ShouldBe(1);
+        (await AskedForBlocksAsync(player)).ShouldBe(1);
         (await _harness.Matches.ScalarAsync<long>($"SELECT count(*) FROM identity.admin_actions WHERE user_id = '{player.Id}'")).ShouldBe(1);
     }
 
@@ -296,7 +297,7 @@ public sealed class BlocksAndNoShowsTests(PostgresFixture postgres) : IAsyncLife
         (await _harness.Matches.ScalarAsync<long>(
             $"SELECT count(*) FROM access.no_shows WHERE match_id = '{match.Id}' AND voided_at IS NOT NULL")).ShouldBe(1);
         await MissAsync(player);
-        (await BlockOfAsync(player)).ValueKind.ShouldBe(JsonValueKind.Null, "two count, not three");
+        (await AskedForBlocksAsync(player)).ShouldBe(0, "two count, not three");
     }
 
     // ---- helpers ----
@@ -316,6 +317,10 @@ public sealed class BlocksAndNoShowsTests(PostgresFixture postgres) : IAsyncLife
     private async Task<JsonElement> CardAsync(TestPlayer player) => await JsonOf(await _admin.GetAsync($"{Users}/{player.Id}"));
 
     private async Task<JsonElement> BlockOfAsync(TestPlayer player) => (await CardAsync(player)).GetProperty("block");
+
+    /// <summary>Saved together with the event, so nothing has to be waited for.</summary>
+    private Task<long> AskedForBlocksAsync(TestPlayer player) => _harness.Matches.ScalarAsync<long>(
+        $"SELECT count(DISTINCT block_id) FROM access.no_shows WHERE player_id = '{player.Id}'");
 
     private async Task<JsonElement> WaitForBlockAsync(TestPlayer player)
     {
