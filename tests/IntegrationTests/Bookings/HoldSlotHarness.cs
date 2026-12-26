@@ -100,7 +100,8 @@ internal sealed class FakeMatchesQueries : IMatchesQueries
     public void Add(Guid playerId, Guid bookingId, DateTimeOffset startsAt)
     {
         Bookings[bookingId] = true;
-        _active.Enqueue((playerId, new ActiveMatch(Guid.NewGuid(), bookingId, startsAt, startsAt.AddHours(1))));
+        _active.Enqueue((playerId, new ActiveMatch(
+            Guid.NewGuid(), bookingId, startsAt, startsAt.AddHours(1), "Arena", "1", IsCaptain: true)));
     }
 
     public Task<IReadOnlyList<ActiveMatch>> GetActiveMatchesAsync(Guid playerId, CancellationToken cancellationToken) =>
@@ -109,6 +110,15 @@ internal sealed class FakeMatchesQueries : IMatchesQueries
     public Task<IReadOnlySet<Guid>> FindBookingsWithMatchAsync(
         IReadOnlyCollection<Guid> bookingIds, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlySet<Guid>>(bookingIds.Where(Bookings.ContainsKey).ToHashSet());
+
+    public Task<MatchRoster?> GetRosterAsync(Guid matchId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<MatchRoster?> GetRosterOfBookingAsync(Guid bookingId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyList<MatchRoster>> FindRostersAsync(
+        IReadOnlyCollection<Guid> fieldIds, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
 }
 
 /// <summary>

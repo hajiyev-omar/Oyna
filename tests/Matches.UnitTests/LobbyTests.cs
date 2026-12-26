@@ -87,7 +87,7 @@ public sealed class LobbyTests
     }
 
     [Fact]
-    public void Removing_should_count_for_the_deadline_like_leaving_and_never_be_late()
+    public void Removing_should_never_be_late()
     {
         var lobby = LobbyOf(10, Early);
         var removed = lobby.Taken.Last();
@@ -96,6 +96,44 @@ public sealed class LobbyTests
 
         (removed.Status, removed.IsLate, lobby.Match.WasFullLate).ShouldBe((SeatStatus.Removed, false, true));
         lobby.NeedsInvitation(removed.PlayerId).ShouldBeTrue();
+    }
+
+    /// <summary>The captain cannot cancel a match that was full late, so removing players must not do it either.</summary>
+    [Fact]
+    public void Places_freed_by_the_captain_should_not_count_in_a_match_that_was_full_late()
+    {
+        var lobby = LobbyOf(10, Early);
+        RemoveLast(lobby, 5, Late);
+        lobby.MissedGathering(Deadline).ShouldBeFalse();
+
+        LeaveLast(lobby, 2, Late);
+        lobby.MissedGathering(Deadline).ShouldBeFalse();
+        LeaveLast(lobby, 1, Late);
+        lobby.MissedGathering(Deadline).ShouldBeTrue();   // three left by themselves
+    }
+
+    [Fact]
+    public void The_last_player_of_a_place_should_decide_whether_it_counts()
+    {
+        var lobby = LobbyOf(10, Early);
+        RemoveLast(lobby, 3, Late);
+        for (var i = 0; i < 3; i++)
+        {
+            lobby.Take(Guid.NewGuid(), SeatSource.Join, isNew: false, Late.AddMinutes(1)).IsSuccess.ShouldBeTrue();
+        }
+
+        LeaveLast(lobby, 3, Late.AddMinutes(2));
+
+        lobby.MissedGathering(Deadline).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Places_freed_by_the_captain_should_count_while_the_match_can_still_be_cancelled()
+    {
+        var lobby = LobbyOf(10, Early);
+        RemoveLast(lobby, 1, Start.AddHours(-24).AddTicks(-1));
+
+        lobby.MissedGathering(Deadline).ShouldBeTrue();
     }
 
     [Fact]
@@ -121,6 +159,9 @@ public sealed class LobbyTests
 
     private static void LeaveLast(Lobby lobby, int count, DateTimeOffset at) =>
         lobby.Taken.TakeLast(count).ToList().ForEach(s => lobby.Leave(s.PlayerId, at).IsSuccess.ShouldBeTrue());
+
+    private static void RemoveLast(Lobby lobby, int count, DateTimeOffset at) =>
+        lobby.Taken.TakeLast(count).ToList().ForEach(s => lobby.Remove(s.PlayerId, at).IsSuccess.ShouldBeTrue());
 
     [Theory]
     [InlineData("OYN-7K2Q9M", "7K2Q9M")]

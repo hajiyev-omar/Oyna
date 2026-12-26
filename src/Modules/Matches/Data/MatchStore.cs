@@ -45,6 +45,8 @@ internal sealed class MatchStore(MatchesDbContext db, IDbContextOutbox<MatchesDb
             match.Version++;
         }
 
+        await outbox.PublishSeatsAsync(match);
+
         try
         {
             await db.SaveChangesAsync(cancellationToken);

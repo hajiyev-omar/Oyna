@@ -176,7 +176,15 @@ internal sealed class Lobby(Match match, IReadOnlyCollection<Seat> seats)
         CheckOpen(now) is null
         && now >= Match.GatherDeadline
         && !IsFull
-        && !(Match.WasFullLate && Empty <= Match.MaxEmptyAfterFull);
+        && !(Match.WasFullLate && EmptyWithoutRemoved <= Match.MaxEmptyAfterFull);
+
+    /// <summary>
+    /// A match that was full late cannot be cancelled by its captain, and removing players must not be a way around it. Every
+    /// place had a player then, so its last one tells who freed it.
+    /// </summary>
+    private int EmptyWithoutRemoved =>
+        _seats.GroupBy(s => s.SeatNo).Count(place =>
+            !place.Any(s => s.IsTaken) && place.MaxBy(s => s.EndedAt)!.Status != SeatStatus.Removed);
 
     /// <summary>S4 for everyone who is in the match.</summary>
     public void Cancel(CancelReason reason, DateTimeOffset now)

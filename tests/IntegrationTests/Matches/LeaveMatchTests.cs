@@ -227,6 +227,46 @@ public sealed class LeaveMatchTests(PostgresFixture postgres) : IAsyncLifetime
         TextOf(await ViewAsync(match.Captain, match), "cancelReason").ShouldBe("NotGathered");
     }
 
+    [Fact]
+    public async Task Removing_players_should_not_let_the_captain_get_out_of_a_match_that_was_full_late()
+    {
+        var match = await _harness.MatchAsync();
+        var players = await _harness.FillAsync(match);
+        _harness.Clock.SetUtcNow(match.Start.AddHours(-10));
+        foreach (var player in players.Take(4))
+        {
+            (await RemoveAsync(match.Captain, match, player)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        _harness.Clock.SetUtcNow(match.Start.AddHours(-3).AddMinutes(1));
+        await _harness.GatheringEndedAsync(match);
+
+        TextOf(await ViewAsync(match.Captain, match), "status").ShouldBe("Active");
+    }
+
+    // ---- what other modules hear ----
+
+    [Fact]
+    public async Task Every_place_taken_and_given_up_should_be_told_once()
+    {
+        var match = await _harness.MatchAsync();
+        var friend = await _harness.PlayerAsync();
+        await _harness.MakeFriendsAsync(match.Captain, friend);
+        var (leaver, removed) = (await JoinedAsync(match), await JoinedAsync(match));
+        await WriteInAsync(match, friend);
+        await JsonOf(await LeaveAsync(leaver, match));
+        await JsonOf(await LeaveAsync(leaver, match));
+        await RemoveAsync(match.Captain, match, removed);
+        await CancelAsync(match.Captain, match);
+
+        (await SeatEventsHandler.WaitForAsync(match.Id, 8)).ShouldBe(
+            [
+                (match.Captain.Id, "Captain"), (leaver.Id, "Join"), (removed.Id, "Join"), (friend.Id, "WrittenIn"),
+                (leaver.Id, "Left"), (removed.Id, "Removed"), (match.Captain.Id, "Cancelled"), (friend.Id, "Cancelled"),
+            ],
+            ignoreOrder: true);
+    }
+
     // ---- races ----
 
     [Fact]

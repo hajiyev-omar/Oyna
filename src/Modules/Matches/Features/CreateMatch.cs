@@ -115,6 +115,7 @@ internal static class CreateMatch
             db.Matches.Add(match);
             db.Seats.Add(new Lobby(match, []).Take(command.UserId, SeatSource.Captain, captain.IsNew, now).Value);
             db.Store(command.UserId, command.RequestId, hash, StatusCodes.Status201Created, new Stored(match.Id), now);
+            await outbox.PublishSeatsAsync(match);
             await db.SaveChangesAsync(cancellationToken);
 
             await outbox.PublishAsync(new MatchCreatedV1(

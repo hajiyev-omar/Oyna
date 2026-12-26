@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Matches.Contracts;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using static IntegrationTests.Matches.MatchHarness;
 
@@ -42,6 +44,36 @@ public sealed class SplitTests(PostgresFixture postgres) : IAsyncLifetime
         (await ViewAsync(stranger, match)).GetProperty("split").ValueKind.ShouldBe(JsonValueKind.Null);
         await ShouldFailAsync(await SuggestAsync(players[0], match), HttpStatusCode.Forbidden, "Matches.NotAllowed");
         await ShouldFailAsync(await ConfirmAsync(players[0], match, a, b, captainB), HttpStatusCode.Forbidden, "Matches.NotAllowed");
+    }
+
+    [Fact]
+    public async Task Other_modules_should_read_who_is_in_a_match_and_on_which_side()
+    {
+        var match = await _harness.MatchAsync();
+        var players = await _harness.FillAsync(match);
+        await JsonOf(await LeaveAsync(players[0], match));
+        await JsonOf(await JoinAsync(players[0], match));
+        var suggestion = await JsonOf(await SuggestAsync(match.Captain, match));
+        var (a, b) = (IdsOf(suggestion, "sideA"), IdsOf(suggestion, "sideB"));
+        await JsonOf(await ConfirmAsync(match.Captain, match, a, b, b[0]));
+        await using var scope = _harness.Api.Services.CreateAsyncScope();
+        var facade = scope.ServiceProvider.GetRequiredService<IMatchesQueries>();
+
+        var roster = (await facade.GetRosterAsync(match.Id, default))!;
+
+        roster.Seats.Where(s => s.Side == "A").Select(s => s.PlayerId).ShouldBe(a, ignoreOrder: true);
+        roster.Seats.Where(s => s.Side == "B").Select(s => s.PlayerId).ShouldBe(b, ignoreOrder: true);
+        (roster.CaptainId, roster.IsCancelled, roster.StartsAt).ShouldBe((match.Captain.Id, false, match.Start));
+        (await facade.GetRosterOfBookingAsync(match.BookingId, default))!.MatchId.ShouldBe(match.Id);
+        (await FindAsync(match.Start, match.Start.AddTicks(10))).ShouldBe([match.Id]);
+        (await FindAsync(match.Start.AddHours(-1), match.Start)).ShouldBeEmpty();
+        (await facade.GetRosterAsync(Guid.NewGuid(), default)).ShouldBeNull();
+
+        await JsonOf(await LeaveAsync(players[1], match));
+        (await facade.GetRosterAsync(match.Id, default))!.Seats.ShouldNotContain(s => s.PlayerId == players[1].Id);
+
+        async Task<Guid[]> FindAsync(DateTimeOffset from, DateTimeOffset to) =>
+            [.. (await facade.FindRostersAsync([match.FieldId], from, to, default)).Select(r => r.MatchId)];
     }
 
     [Fact]
