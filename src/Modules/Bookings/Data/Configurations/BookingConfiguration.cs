@@ -10,7 +10,7 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
     {
         builder.ToTable("bookings", table =>
         {
-            table.HasCheckConstraint("ck_kind", "kind IN ('Match', 'OwnerBlock')");
+            table.HasCheckConstraint("ck_kind", "kind IN ('Match', 'OwnerBlock', 'Championship')");
             table.HasCheckConstraint("ck_status",
                 "status IN ('Held', 'Confirmed', 'Completed', 'Expired', 'Cancelled')");
             table.HasCheckConstraint("ck_cancel_reason_value",
@@ -47,5 +47,17 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
             .HasFilter("status = 'Held'");
 
         // ex_bookings_no_overlap (EXCLUDE USING gist) is added by raw SQL in the migration.
+    }
+}
+
+internal sealed class GameSlotConfiguration : IEntityTypeConfiguration<GameSlot>
+{
+    public void Configure(EntityTypeBuilder<GameSlot> builder)
+    {
+        builder.ToTable("game_slots", table => table.HasCheckConstraint("ck_request_no", "request_no >= 0"));
+        builder.HasKey(s => s.GameId);
+        builder.Property(s => s.GameId).ValueGeneratedNever();
+        builder.HasOne<Booking>().WithMany().HasForeignKey(s => s.BookingId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(s => s.BookingId).IsUnique();
     }
 }

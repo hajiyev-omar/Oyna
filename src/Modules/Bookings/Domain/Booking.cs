@@ -96,4 +96,20 @@ internal sealed class Booking
             UpdatedAt = now,
         };
     }
+
+    /// <summary>T12: the hour of a game. Nobody fills in a form, so it is confirmed at once.</summary>
+    public static Booking ForGame(
+        Guid id, Guid fieldId, Guid ownerId, DateTimeOffset startsAt, DateTimeOffset endsAt, long priceMinor, DateTimeOffset now) => new()
+    {
+        Id = id,
+        FieldId = fieldId,
+        OwnerId = ownerId,
+        Kind = BookingKind.Championship,
+        Period = new NpgsqlRange<DateTime>(startsAt.UtcDateTime, true, endsAt.UtcDateTime, false),
+        Status = BookingStatus.Confirmed,
+        PriceMinor = priceMinor,
+        Version = 1,
+        CreatedAt = now.ToUniversalTime(),
+        UpdatedAt = now.ToUniversalTime(),
+    };
 }

@@ -3,6 +3,7 @@ using Bookings.Contracts;
 using Bookings.Data;
 using Bookings.Facade;
 using Bookings.Timers;
+using Championships.Contracts;
 using Common.Endpoints;
 using Common.Messaging;
 using Fields.Contracts;
@@ -46,6 +47,7 @@ public static class BookingsModule
         services.AddScoped<HoldExpiredTimer>();
         services.AddScoped<BookingEndedTimer>();
         services.AddScoped<MatchEventsConsumer>();
+        services.AddScoped<GameSlotConsumer>();
 
         services.AddModuleHandlers(typeof(BookingsModule).Assembly);
         services.AddValidatorsFromAssembly(typeof(BookingsModule).Assembly, includeInternalTypes: true);
@@ -84,6 +86,22 @@ public static class BookingsModule
     {
         await using var scope = scopes.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<MatchEventsConsumer>().HandleAsync(message, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleGameSlotRequestedAsync(
+        IServiceScopeFactory scopes, GameSlotRequestedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<GameSlotConsumer>().HandleAsync(message, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleGameSlotReleasedAsync(
+        IServiceScopeFactory scopes, GameSlotReleasedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<GameSlotConsumer>().HandleAsync(message, cancellationToken);
     }
 
     public static IEndpointRouteBuilder MapBookings(this IEndpointRouteBuilder app) =>

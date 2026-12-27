@@ -106,7 +106,7 @@ namespace Bookings.Data.Migrations
 
                             t.HasCheckConstraint("ck_cancel_reason_value", "cancel_reason IN ('ByCaptain', 'NotGathered', 'ByOwner', 'ByAdmin')");
 
-                            t.HasCheckConstraint("ck_kind", "kind IN ('Match', 'OwnerBlock')");
+                            t.HasCheckConstraint("ck_kind", "kind IN ('Match', 'OwnerBlock', 'Championship')");
 
                             t.HasCheckConstraint("ck_match_fields", "kind <> 'Match' OR num_nonnulls(held_by, hold_expires_at) = 2");
 
@@ -117,6 +117,33 @@ namespace Bookings.Data.Migrations
                             t.HasCheckConstraint("ck_status", "status IN ('Held', 'Confirmed', 'Completed', 'Expired', 'Cancelled')");
 
                             t.HasCheckConstraint("ck_version", "version >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Bookings.Domain.GameSlot", b =>
+                {
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("game_id");
+
+                    b.Property<Guid?>("BookingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("booking_id");
+
+                    b.Property<long>("RequestNo")
+                        .HasColumnType("bigint")
+                        .HasColumnName("request_no");
+
+                    b.HasKey("GameId")
+                        .HasName("pk_game_slots");
+
+                    b.HasIndex("BookingId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_game_slots_booking_id");
+
+                    b.ToTable("game_slots", "bookings", t =>
+                        {
+                            t.HasCheckConstraint("ck_request_no", "request_no >= 0");
                         });
                 });
 
@@ -151,6 +178,15 @@ namespace Bookings.Data.Migrations
                         .HasName("pk_requests");
 
                     b.ToTable("requests", "bookings");
+                });
+
+            modelBuilder.Entity("Bookings.Domain.GameSlot", b =>
+                {
+                    b.HasOne("Bookings.Domain.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_game_slots_bookings_booking_id");
                 });
 #pragma warning restore 612, 618
         }

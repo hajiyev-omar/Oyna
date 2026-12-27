@@ -8,6 +8,8 @@ internal sealed class BookingsDbContext(DbContextOptions<BookingsDbContext> opti
 {
     public DbSet<Booking> Bookings => Set<Booking>();
 
+    public DbSet<GameSlot> GameSlots => Set<GameSlot>();
+
     public DbSet<IdempotentRequest> Requests => Set<IdempotentRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

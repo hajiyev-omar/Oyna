@@ -42,3 +42,22 @@ public sealed record BookingCompletedV1(
     long Version,
     Guid BookingId,
     Guid OwnerId);
+
+/// <summary>T12: the hour belongs to the game of a championship, and the one it had before is free.</summary>
+/// <param name="Version">Number of the request that is answered.</param>
+public sealed record GameSlotTakenV1(
+    Guid EventId,
+    DateTimeOffset OccurredAt,
+    long Version,
+    Guid GameId,
+    Guid BookingId);
+
+/// <summary>The game cannot have the hour and keeps the one it had.</summary>
+/// <param name="Version">Number of the request that is answered.</param>
+/// <param name="Reason">SlotTaken, FieldNotSuitable, OutsideOpeningHours or TooFarAhead.</param>
+public sealed record GameSlotRefusedV1(
+    Guid EventId,
+    DateTimeOffset OccurredAt,
+    long Version,
+    Guid GameId,
+    string Reason);

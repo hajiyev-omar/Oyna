@@ -38,6 +38,10 @@ internal sealed class HoldExpiry(BookingsDbContext db, IDbContextOutbox<Bookings
     public Task<int> ExpireOverdueAsync(Guid fieldId, Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>
         RunAsync(b => b.FieldId == fieldId || b.HeldBy == userId, now, cancellationToken);
 
+    /// <summary>The hour of a game: overdue holds of the field. The caller has its lock.</summary>
+    public Task<int> ExpireOverdueAsync(Guid fieldId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        RunAsync(b => b.FieldId == fieldId, now, cancellationToken);
+
     private async Task<int> RunAsync(Expression<Func<Booking, bool>> filter, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var transaction = (NpgsqlTransaction)(db.Database.CurrentTransaction
