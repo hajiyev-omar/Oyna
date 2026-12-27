@@ -9,8 +9,8 @@ diagrams, integration events and DDL. Read it before touching Bookings, Matches 
 If code and that document disagree, stop and ask. The API contracts are
 `docs/api/auth.yaml`, `docs/api/admin-users.yaml`, `docs/api/fields.yaml`, `docs/api/companies.yaml`,
 `docs/api/settings.yaml`, `docs/api/players.yaml`, `docs/api/teams.yaml`, `docs/api/matches.yaml` (with `/bookings/holds`),
-`docs/api/results.yaml` (score, disputes) and
-`docs/api/access.yaml` (staff, tickets, scanner).
+`docs/api/results.yaml` (score, disputes), `docs/api/access.yaml` (staff, tickets, scanner) and
+`docs/api/dashboard.yaml` (A-02).
 
 **No online payment.** The price is information only and is paid at the field. There is no Payments module,
 no ledger, no refunds and no group payment.
@@ -23,7 +23,8 @@ The one exception is the infrastructure schema `wolverine` (outbox, inbox, sched
 ```
 src/
   Api/                         Composition root: Program.cs, JWT validation, CORS, OpenAPI, rate limiting, health,
-                               --migrate entry point, bootstrap migration for extensions
+                               --migrate entry point, bootstrap migration for extensions.
+                               Dashboard/ is the only feature here: it joins the numbers of the modules' facades
   SharedKernel/                Result, Error, ErrorType. No dependencies.
   Common/                      ICommand/IQuery + handlers, Validation/Logging decorators, IEndpoint,
                                CustomResults, IUserContext, DbUpdateException helpers, idempotent-request store,
@@ -38,7 +39,7 @@ tests/
   {Module}.UnitTests/          Pure domain logic, validators.
 docs/
   core-booking.md              Core flow specification (source of truth for Bookings, Matches, Access).
-  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml, matches.yaml, results.yaml, access.yaml).
+  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml, matches.yaml, results.yaml, access.yaml, dashboard.yaml).
 frontend/                      Clients. Has its own CLAUDE.md; backend rules do not apply there.
 ```
 
@@ -158,6 +159,13 @@ The player profile (Players) is created after the first sign-in. `experience` ne
 `null` (`isNew`) for everyone, admins included, until 10 rated matches: use `Player.VisibleRating`. Deleting an account anonymises the
 profile; history stays by id.
 
+## Dashboard
+
+`GET /admin/dashboard` (A-02) has no module and no tables. Each module counts its own numbers behind its facade (`GetStatsAsync` and
+the like), `Api/Dashboard` only joins them. A module that fails or needs more than 3 s gives a null section, the others stay.
+Days are Baku days of the start of play; `Confirmed` and `Completed` bookings of matches count. Changes compare with the earlier period as it
+was booked at the same moment. A new number goes to the module that owns the data, never into a query in Api.
+
 ## Files
 
 `IFileStorage` (`Common/Files`) over S3: SeaweedFS in docker-compose and in tests. The bucket is private; bytes leave
@@ -221,6 +229,8 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
   `…0318` has no photo); 6 played ones: waits for the score, for the second captain, accepted (final some minutes later), final with a
   late leave and a no-show, a dispute about the score and one about a person; a scanner `+994500000400` and a manager `+994500000401`. When the coming matches or the open one are
   over, another `--seed` adds new ones; played ones that wait for something come again after some days. Needs the file storage running.
+  Also ordinary bookings without matches for the chart of A-02, from the 1st of the last month to 6 days ahead; on the coming days
+  18:00 to 23:00 stays free on `…0102` and `…0201`, for a booking shown live.
 - Local secrets: `dotnet user-secrets set ... --project src/Api` (see `docs/devlog.md` for the list).
 
 ## Skills
