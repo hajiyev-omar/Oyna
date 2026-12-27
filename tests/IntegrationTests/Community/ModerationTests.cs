@@ -278,7 +278,8 @@ public sealed class ModerationTests(PostgresFixture postgres) : IAsyncLifetime
 
         await _ceyhun.Http.PostReplyAsync(topic).ShouldBeAsync("Created");
         (await _ceyhun.Http.StartAsync()).GetProperty("writingBannedUntil").ValueKind.ShouldBe(JsonValueKind.Null);
-        (await _samir.Http.ReadAsync(topic)).GetProperty("replies")[0].GetProperty("isHidden").GetBoolean().ShouldBeTrue();
+        (await _samir.Http.ReadAsync(topic)).GetProperty("replies").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == reply)
+            .GetProperty("isHidden").GetBoolean().ShouldBeTrue();
         await _forum.Admin.LiftBanAsync(_murad.Id).ShouldBeAsync("Community.NotBanned");
         (await _forum.LogAsync()).ShouldBe(
             "MessageHidden: Insult 1 | WritingBanned: until 2039-03-15 08:00:00Z | MessageShown: Səhvən gizlədilib; hidden since 2039-03-01 08:00:00Z"
@@ -342,6 +343,46 @@ public sealed class ModerationTests(PostgresFixture postgres) : IAsyncLifetime
         }
 
         (await _forum.Admin.ComplaintsAsync()).GetProperty("openComplaints").GetInt32().ShouldBe(0);
+    }
+
+    /// <summary>The exact overlap: the message is being hidden while the call arrives. It waits, and then sees the message as hidden.</summary>
+    [Theory]
+    [InlineData("complaint")]
+    [InlineData("reply")]
+    public async Task What_comes_while_a_topic_is_being_hidden_should_wait_for_the_decision(string kind)
+    {
+        var topic = await _murad.Http.TopicAsync();
+        await using var connection = await postgres.DataSource.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await ExecuteAsync(transaction, $"SELECT 1 FROM community.messages WHERE id = '{topic}' FOR UPDATE");
+        await ExecuteAsync(transaction, $"UPDATE community.messages SET hidden_at = now() WHERE id = '{topic}'");
+
+        var call = Task.Run(() => kind == "reply" ? _samir.Http.PostReplyAsync(topic) : _samir.Http.ComplainAsync(topic));
+        await ShouldWaitAsync(call);
+        await transaction.CommitAsync();
+
+        (await CodeOf(await call)).ShouldBe(kind == "reply" ? "Community.TopicHidden" : "Community.MessageHidden");
+    }
+
+    /// <summary>The other way round: a complaint is being saved while the admin decides. The decision waits and closes it too.</summary>
+    [Fact]
+    public async Task A_decision_should_wait_for_a_complaint_that_is_being_saved()
+    {
+        var topic = await _ceyhun.Http.TopicAsync();
+        await _murad.Http.ComplainAsync(topic);
+        await using var connection = await postgres.DataSource.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await ExecuteAsync(transaction, $"SELECT 1 FROM community.messages WHERE id = '{topic}' FOR SHARE");
+        await ExecuteAsync(
+            transaction, $"INSERT INTO community.complaints (message_id, player_id, reason, at) VALUES ('{topic}', '{_samir.Id}', 'Insult', now())");
+
+        var decision = Task.Run(() => _forum.Admin.DecideAsync(topic));
+        await ShouldWaitAsync(decision);
+        await transaction.CommitAsync();
+
+        (await CodeOf(await decision)).ShouldBe("NoContent");
+        (await _forum.Admin.ComplaintsAsync()).GetProperty("openComplaints").GetInt32().ShouldBe(0);
+        (await _forum.LogAsync()).ShouldBe("MessageHidden: Insult 2");
     }
 
     [Fact]
@@ -416,6 +457,28 @@ public sealed class ModerationTests(PostgresFixture postgres) : IAsyncLifetime
         }
 
         return string.Join('\n', answers);
+    }
+
+    private static async Task ExecuteAsync(NpgsqlTransaction transaction, string sql)
+    {
+        await using var command = new NpgsqlCommand(sql, transaction.Connection, transaction);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Until a session of the forum waits for a lock. A call that ends instead has not waited.</summary>
+    private async Task ShouldWaitAsync(Task call)
+    {
+        for (var i = 0; i < 200 && !call.IsCompleted; i++)
+        {
+            if (await _forum.ScalarAsync<long>("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%community.%'") > 0)
+            {
+                return;
+            }
+
+            await Task.Delay(50);
+        }
+
+        call.IsCompleted.ShouldBeFalse("the call did not wait for the lock");
     }
 
     private Task<string> LinesOfAsync(Guid messageId) => _forum.ScalarAsync<string>(
