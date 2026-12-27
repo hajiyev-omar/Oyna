@@ -383,7 +383,12 @@ public sealed class TournamentTests
         t.Answer(game, 1, null);
         game.Slot.ShouldBeNull();
 
+        // Asked again: the answers to the first request are still on their way.
         t.Plan(game, first, Admin, _now);
+        t.Answer(game, 1, SlotProblem.SlotTaken);
+        t.Answer(game, 1, null);
+        (game.Slot, game.Pending, game.SlotProblem).ShouldBe((null, first, null));
+
         t.Answer(game, 3, null);
         t.Answer(game, 3, SlotProblem.SlotTaken);
         (game.Slot, game.SlotProblem).ShouldBe((first, null));

@@ -57,7 +57,7 @@ frontend/                      Clients. Has its own CLAUDE.md; backend rules do 
 | Settings | Platform settings of A-16, typed, append-only versions. Others read `ISettingsQueries` once per command and store what they need | `settings` | thin |
 | Notifications | Push, SMS, SignalR; delivery records are the source of truth, unique `(event_id, channel, recipient)`; clients re-read state after reconnect | `notifications` | thin |
 | Teams | Teams, rosters (at most 16), team rating log, challenges (later). Every change of a team runs in `RosterStore.ChangeAsync`, under the lock of its row | `teams` | thin |
-| Championships | Championships with their timers, applications with squads, groups. Games, scores and the bracket come later. Every change runs in `ChampionshipStore.ChangeAsync`, under the lock of its row | `championships` | thin |
+| Championships | Championships with their timers, applications with squads, groups, games with their hours, results, goals and the bracket. Every change runs in `ChampionshipStore.ChangeAsync`, or `GameStore.ChangeAsync` for games, under the lock of its row; the rules of games are in `Tournament` | `championships` | thin |
 | Community | Forum | `community` | light |
 
 *core* = full depth, concurrency tests first. *thin* = real rules, few features. *light* = simple CRUD with the
@@ -173,10 +173,19 @@ formed. Days are Baku days, `registration_until` is a whole day. There is one ti
 `Championship.Advance` does what is due by the dates of now, so a timer of a date that was moved does nothing.
 After publishing only names, complexes and dates change (`FieldsLocked`); `version` guards the autosave.
 An application holds its players while it waits or is approved: one squad per player per championship. Approved ones have a numbered `place`,
-the same guarantee as the seats of a match. An approved application is the participant: games and goals will point to it and its squad.
+the same guarantee as the seats of a match. An approved application is the participant: games and goals point to it and its squad.
 Who leaves the team or is blocked is only shown to the admin (`squadProblems`), never removed.
 Groups come from the ratings of the teams and their ids alone (`GroupPlan`), and the ratings used are stored.
-Busy complexes are a warning from `IFieldsQueries.GetLoadAsync`, nothing is booked.
+Busy complexes are a warning from `IFieldsQueries.GetLoadAsync`, nothing is booked by that.
+
+A game is not a match: no seats, no tickets, no change of player ratings (F52, F53). All games are created with the groups, the play-off too
+(`GamePlan`), with empty teams until the results fill them. The hour (60 minutes) is asked from Bookings by events in two steps: `Pending`, then
+taken or refused; a refused move keeps the old hour, and every request has a number per game. `team_times` keeps a team out of two games at once,
+in all championships. The admin enters results; tables are counted, never stored; after every result `Tournament` fills the next rounds
+from all results. A correction that would change a team of a game that has begun is 409 `NextGamePlayed`.
+The last result finishes the championship: `Finished` always has its three places (`ck_winner`), there is no call to finish by hand.
+Every slot, result, correction and removal is a line in `championships.admin_actions` with the old and the new value.
+Teams changes the team ratings by `GameResultChangedV1`: a correction adds a line with the difference, a technical defeat changes nothing.
 
 ## Files
 
@@ -218,6 +227,8 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
 - N parallel holds on one slot → exactly one succeeds.
 - Both captains at once, a score or a dispute against its timer, two admins → one outcome; the final event twice → one rating line.
 - Race for the last seat of a match, and for the last place of a championship; one player in two squads at once.
+- One team in two games at once, also in two championships; a move of a game against its cancellation; two admins with one result.
+- Messages about hours and results of games repeated and in the wrong order → one booking, one change of the rating.
 - A deadline or a start that was moved: the old timer changes nothing.
 - Repeat with the same `RequestId` → same result; different payload → 409.
 - Deadline vs. action with `FakeTimeProvider` (an expired hold is not resurrected by creating the match).
@@ -240,9 +251,11 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
   applicants `…0201` and `…0202`;
   20 players with ratings and friends, `+994500000300` to `…0319`; 6 teams of these players; 64 more players
   `+994500000500` to `…0563` in 8 teams of their own; a championship in every status: `…0300` can apply to one (a player of theirs is in another
-  squad there), one is an approval away from full, one is ready for the groups, the draft is corporate; 6 matches of the first player and
-  their friends (requests, full with sides, closed, open, no result, not gathered) and one that is open for entry now (three are in,
-  `…0318` has no photo); 6 played ones: waits for the score, for the second captain, accepted (final some minutes later), final with a
+  squad there), one is an approval away from full, one is ready for the groups, the draft is corporate, the finished league has a winner.
+  In the running one the semi-final of `…0300` is tomorrow against "?": the other group waits for one score of a game that is over, and entering it
+  live fills the bracket. `--seed` on another day, or after that score, gives this state again. It also repairs championships that
+  have groups and no games; 6 matches of the first player and their friends (requests, full with sides, closed, open, no result, not
+  gathered) and one that is open for entry now (three are in, `…0318` has no photo); 6 played ones: waits for the score, for the second captain, accepted (final some minutes later), final with a
   late leave and a no-show, a dispute about the score and one about a person; a scanner `+994500000400` and a manager `+994500000401`. When the coming matches, the open one or the registration of a championship are
   over, another `--seed` adds new ones; played ones that wait for something come again after some days. Needs the file storage running.
   Also ordinary bookings without matches for the chart of A-02, from the 1st of the last month to 6 days ahead; on the coming days

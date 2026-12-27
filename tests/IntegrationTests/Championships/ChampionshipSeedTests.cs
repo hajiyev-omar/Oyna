@@ -197,6 +197,11 @@ public sealed class ChampionshipSeedTests(PostgresFixture postgres, FilesFixture
             AND num_nonnulls(g.application_a, g.application_b) <> (SELECT count(*) FROM championships.team_times t
                 WHERE t.game_id = g.id AND t.period = tstzrange(g.slot_starts_at, g.slot_ends_at))
             """)).ShouldBe(0L);
+        // A semi-final that has moved leaves nothing behind.
+        (await ScalarAsync($"""
+            SELECT count(*) FROM bookings.bookings b WHERE b.kind = 'Championship' AND b.status = 'Confirmed' AND upper(b.period) > '{Now:O}'
+            AND NOT EXISTS (SELECT 1 FROM bookings.game_slots s WHERE s.booking_id = b.id)
+            """)).ShouldBe(0L);
         return IdOf(waiting);
     }
 
