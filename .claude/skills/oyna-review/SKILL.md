@@ -1,6 +1,6 @@
 ---
 name: oyna-review
-description: Review pending Oyna changes against the project's conventions — module boundaries, data ownership, idempotency and concurrency of booking/joining/check-in/auth flows, error handling, security, caching and tests. Use when the user asks to review changes, check conventions, or audit a feature before committing.
+description: Review pending Oyna changes against the project's conventions — module boundaries, data ownership, idempotency and concurrency of booking/joining/check-in/auth flows, error handling, security and tests. Use when the user asks to review changes, check conventions, or audit a feature before committing.
 argument-hint: [optional: files, module or feature to review; defaults to the working-tree diff]
 ---
 
@@ -23,18 +23,22 @@ Review the scope (default: `git diff` plus untracked files) against `CLAUDE.md`.
 - Reads from another module go through its read-only facade (`I{Module}Queries` in `*.Contracts`); a local read model only on hot paths that filter or join. Commands across modules are events only.
 
 ### Bookings, joining, check-ins, auth (blockers)
-- The command carries a client `RequestId`, persisted under a unique constraint in the same transaction as the change.
+- A command that creates a booking, a match, a seat or a check-in carries a client `RequestId`, persisted under a unique constraint in the same transaction as the change.
   Same payload → original result; different payload → `409`.
-- A race-sensitive invariant (overlapping slots, last place in a match, ticket used once, balance ≥ 0) is guarded by a
-  database constraint or a single conditional `UPDATE ... WHERE ...`, not only by an earlier `SELECT`.
+- A race-sensitive invariant (overlapping slots, last place in a match, one entry per player, one decision per dispute) is guarded by a
+  database constraint, a lock taken before the check, or a single conditional `UPDATE ... WHERE ...`, not only by an earlier `SELECT`.
+- Locks are taken in one order: player, field, row of the match. Several players: by id.
+- A change of a match, its result or a team runs in `MatchStore`, `ResultStore` or `RosterStore`.
 - Known constraint violations (`23P01`, `23505`, `23514`) are translated to domain errors, not left as 500s.
-- An integration event that must not be lost is published through `IDbContextOutbox<T>` and committed with
-  `SaveChangesAndFlushMessagesAsync`, not sent after the commit with a plain bus.
+- An integration event is published through `IDbContextOutbox<T>` inside the transaction, with `FlushOutgoingMessagesAsync` after
+  the commit, not sent with a plain bus. It carries `EventId`, `OccurredAt` and `Version`.
 - A consumer is idempotent through a business key in the database (unique key or conditional `UPDATE ... WHERE status`), not through the Wolverine inbox: a duplicate or a replay from the dead-letter queue changes nothing.
 - Prices are `long` qəpik and information only (no online payment). Timers are scheduled messages whose handler re-checks state. Core-flow changes match `docs/core-booking.md`; auth changes match `docs/api/auth.yaml`.
 - Auth: SMS codes and refresh tokens are stored only as hashes; attempt limits hold under parallel requests; no secret or real phone number is committed.
-- QR check-in: the ticket code is verified server-side (signature, time window, ticket status) and a second scan
-  of the same ticket cannot create a second check-in.
+- QR check-in: the TOTP code is verified server-side (time step, ticket status, the seat asked from Matches); scanning lets nobody in,
+  only the confirmation does, and a second confirmed entry is a repeat.
+- Rating: only new lines in `players.rating_changes`, one per player and match. What a new player ("Yeni") got is never shown,
+  also not through a sum or a difference.
 
 ### Error handling
 - Expected failures return `Result` with an error from `{Module}Errors`; no `throw` for business rules,
@@ -43,20 +47,17 @@ Review the scope (default: `git diff` plus untracked files) against `CLAUDE.md`.
 - Endpoints translate failures only via `result.Match(..., CustomResults.Problem)` and contain no business logic.
 
 ### Security
-- Every new endpoint has `.RequireAuthorization()`; admin, owner, staff and HR actions have `.HasPermission(...)`.
+- Every new endpoint has `.RequireAuthorization()`; admin, owner, staff and HR endpoints name a policy from `Common.Identity.Policies`.
 - Handlers on user-owned data filter by `IUserContext.UserId` (or the owner's field/company id); no IDOR via route ids.
 - No secrets, connection strings or tokens in code or appsettings committed to git.
-- Personal data (phones, photos for QR verification) is not written to logs.
+- Personal data (phones, photos, statements of a dispute) is not written to logs.
+- A file leaves the storage only through an endpoint that checks the rights; its type is read from the content.
 
 ### Correctness details
 - `CancellationToken` is accepted and passed through on every async path.
 - `TimeProvider` is used; no `DateTime.Now/UtcNow` in module code.
-- Reads use `AsNoTracking()` and project with `.Select(...)`; lists are paged with a stable `OrderBy`.
+- Reads use `AsNoTracking()` and project with `.Select(...)`; lists have a stable `OrderBy`: keyset pagination for feeds, offset only for small admin tables.
 - No N+1: no queries inside loops over query results.
-
-### Caching
-- Every cached read has matching `cache.RemoveAsync(...)` in **every** command that changes that data, after commit.
-- Cache keys come from `{Module}CacheKeys`; keys include every parameter of the query.
 
 ### Database & migrations
 - Schema changes have a migration in the owning module, with constraints added in the migration.
@@ -64,7 +65,8 @@ Review the scope (default: `git diff` plus untracked files) against `CLAUDE.md`.
 
 ### Tests
 - Domain tests cover every failure path and the happy path.
-- Validators have per-rule tests.
+- Validator rules are tested, in unit tests or over HTTP.
+- `docs/api/*.yaml` says what the endpoint does, with its error codes.
 - New endpoints have integration tests over HTTP on real PostgreSQL.
 - Booking/joining/check-in features have: idempotent retry, payload mismatch → 409, and a parallel-requests test.
 - Consumers have a duplicate-delivery test.

@@ -8,7 +8,8 @@ Match these conventions so generated code looks hand-written. Keep explanations 
 diagrams, integration events and DDL. Read it before touching Bookings, Matches or Access.
 If code and that document disagree, stop and ask. The API contracts are
 `docs/api/auth.yaml`, `docs/api/admin-users.yaml`, `docs/api/fields.yaml`, `docs/api/companies.yaml`,
-`docs/api/settings.yaml`, `docs/api/players.yaml`, `docs/api/teams.yaml`, `docs/api/matches.yaml` (with `/bookings/holds`) and
+`docs/api/settings.yaml`, `docs/api/players.yaml`, `docs/api/teams.yaml`, `docs/api/matches.yaml` (with `/bookings/holds`),
+`docs/api/results.yaml` (score, disputes) and
 `docs/api/access.yaml` (staff, tickets, scanner).
 
 **No online payment.** The price is information only and is paid at the field. There is no Payments module,
@@ -23,7 +24,7 @@ The one exception is the infrastructure schema `wolverine` (outbox, inbox, sched
 src/
   Api/                         Composition root: Program.cs, JWT validation, CORS, OpenAPI, rate limiting, health,
                                --migrate entry point, bootstrap migration for extensions
-  SharedKernel/                Result, Error, ErrorType, Entity, IDomainEvent. No dependencies.
+  SharedKernel/                Result, Error, ErrorType. No dependencies.
   Common/                      ICommand/IQuery + handlers, Validation/Logging decorators, IEndpoint,
                                CustomResults, IUserContext, DbUpdateException helpers, idempotent-request store,
                                IFileStorage (S3)
@@ -37,7 +38,7 @@ tests/
   {Module}.UnitTests/          Pure domain logic, validators.
 docs/
   core-booking.md              Core flow specification (source of truth for Bookings, Matches, Access).
-  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml, matches.yaml, access.yaml).
+  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml, matches.yaml, results.yaml, access.yaml).
 frontend/                      Clients. Has its own CLAUDE.md; backend rules do not apply there.
 ```
 
@@ -48,8 +49,8 @@ frontend/                      Clients. Has its own CLAUDE.md; backend rules do 
 | Identity | Users by phone, SMS codes, roles, refresh tokens. Issues JWTs | `identity` | core |
 | Fields | Complexes, fields, opening hours, price grid (information only), geo location (PostGIS), search and free hours: busy periods come from `IBookingsQueries`. Hours are a hint, the hold decides | `fields` | core |
 | Bookings | Slots and **the booking process and its timers**: hold, booking end, owner blocks | `bookings` | core |
-| Matches | Matches, seats, captains, requests, invitations, team split, gathering deadline, the limit of active matches; score later. Every change of a match runs in `MatchStore.ChangeAsync`, under the lock of its row, and every rule about places is in `Lobby` | `matches` | core |
-| Players | Profile, Elo rating log, friends, reputation. Others read names and ratings through `IPlayersQueries` | `players` | thin |
+| Matches | Matches, seats, captains, requests, invitations, team split, gathering deadline, the limit of active matches, the score and disputes. Every change of a match runs in `MatchStore.ChangeAsync`, under the lock of its row, and every rule about places is in `Lobby`. The result goes through `ResultStore.ChangeAsync` (the same lock), its rules are in `ResultSheet` | `matches` | core |
+| Players | Profile, Elo rating log (`MatchResultConsumer` is the only writer after the start), friends. Others read names, ratings and rating changes through `IPlayersQueries` | `players` | thin |
 | Access | Staff of a complex, tickets with a TOTP code, check-ins (scan → staff confirm), manual and offline entry, no-shows. Others ask `IAccessQueries` | `access` | thin |
 | Companies | Legal entities, HR users, corporate teams and leagues. No money | `companies` | thin |
 | Settings | Platform settings of A-16, typed, append-only versions. Others read `ISettingsQueries` once per command and store what they need | `settings` | thin |
@@ -108,7 +109,7 @@ A module is a business area, not a table. Add new modules with `/add-module`.
 ```
 Modules/Bookings/
   BookingsModule.cs            public static: AddBookings(...), MapBookings(...)
-  Domain/                      Booking.cs, BookingErrors.cs, BookingStatus.cs, BookingHeldDomainEvent.cs
+  Domain/                      Booking.cs, BookingErrors.cs, BookingStatus.cs
   Features/                    HoldSlot.cs, CancelBooking.cs — one file per use case
   Data/                        BookingsDbContext.cs, Configurations/, Migrations/
   Consumers/                   Handlers for other modules' integration events
@@ -176,6 +177,16 @@ allowed only for a player with a seat in the match and needs a reason.
 A unique index allows one confirmed entry per player per booking; entering again is a row with `is_repeat`. Leaving the match
 revokes the ticket. Staff rights come from `access.staff` on every request, not from the token.
 
+## Score, rating and disputes
+
+Rules F42 to F51 of `docs/core-booking.md`. The captain of a side sends the score, or, if they did not enter, who joined first of those
+who did. A result is `Accepted`, then `Final`: not before 24 h for disputes, 24 h after the match for entries from phones without
+internet, and the decision of every dispute (`Matches:DisputeWindow`, `Matches:OfflineEntryWait`; 1 minute in Development).
+`MatchResultFinalizedV1` goes out once, at `Final`, so a rating line never has to be taken back. Elo on the average of the sides,
+K 48 for the first 10 rated matches, then 24; only entries by QR change, and only when equal numbers entered.
+Penalties of 20 for a late leave without a replacement and for a no-show, also without a result. A rating change made while the
+player was new (`was_new`) stays hidden for ever. Files of a dispute are seen only by their author and admins.
+
 ## Retries and audit
 
 A failed consumer is retried with backoff; after that Wolverine keeps the message in its dead letters.
@@ -185,6 +196,7 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
 ## Tests that must exist (core modules)
 
 - N parallel holds on one slot → exactly one succeeds.
+- Both captains at once, a score or a dispute against its timer, two admins → one outcome; the final event twice → one rating line.
 - Race for the last seat of a match.
 - Repeat with the same `RequestId` → same result; different payload → 409.
 - Deadline vs. action with `FakeTimeProvider` (an expired hold is not resurrected by creating the match).
@@ -205,9 +217,10 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
 - Test data: `dotnet run --project src/Api -- --seed` (Development only, safe to repeat): 3 complexes, 6 fields,
   owner `+994500000100`; a company application to review, applicant `+994500000200`;
   20 players with ratings and friends, `+994500000300` to `…0319`; 6 teams of these players; 6 matches of the first player and
-  their friends (requests, full with sides, closed, open, played, not gathered) and one that is open for entry now (three are in,
-  `…0318` has no photo); a scanner `+994500000400` and a manager `+994500000401`. When the coming matches or the open one are
-  over, another `--seed` adds new ones. Needs the file storage running.
+  their friends (requests, full with sides, closed, open, no result, not gathered) and one that is open for entry now (three are in,
+  `…0318` has no photo); 6 played ones: waits for the score, for the second captain, accepted (final some minutes later), final with a
+  late leave and a no-show, a dispute about the score and one about a person; a scanner `+994500000400` and a manager `+994500000401`. When the coming matches or the open one are
+  over, another `--seed` adds new ones; played ones that wait for something come again after some days. Needs the file storage running.
 - Local secrets: `dotnet user-secrets set ... --project src/Api` (see `docs/devlog.md` for the list).
 
 ## Skills
