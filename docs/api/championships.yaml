@@ -3,7 +3,7 @@ info:
   title: Oyna — championships
   version: 1.0.0
   description: |
-    Championships without their games (A-11 to A-13, M-42 to M-44): drafts, publishing, applications of teams, groups.
+    Championships (A-11 to A-13, M-42 to M-45): drafts, publishing, applications of teams, groups, games, results, the bracket and goals.
 
     **Status** and who changes it:
 
@@ -13,7 +13,7 @@ info:
     | `Registration` | `Closed` | By itself after `registrationUntil`, or the admin earlier |
     | `Closed` | `Registration` | The admin sets a new `registrationUntil`, only before the groups are formed |
     | `Closed` | `Running` | By itself on `startsOn`, when the groups are formed; formed later, at that moment |
-    | `Running` | `Finished` | The admin, from `endsOn` on |
+    | `Running` | `Finished` | By itself, with the result of the last game |
     | `Registration`, `Closed`, `Running` | `Cancelled` | The admin, with a reason |
 
     A full championship stays in `Registration`, but nobody can apply: `isFull`. A draft can be deleted, nothing else can.
@@ -28,9 +28,12 @@ info:
     |---|---|
     | everything | the publishing |
     | `name`, `complexIds` | the end |
-    | `startsOn`, `endsOn` | `Running` |
+    | `startsOn` | `Running` |
+    | `endsOn` | the end: late games need a day |
     | `registrationUntil` | the registration closes; after that only `/reopen` |
     | `format`, `system`, `places`, `squadSize`, `corporateOnly`, `minTeamRating`, `entryFeeMinor`, `prizesMinor` | the publishing: captains apply because of them |
+
+    A new `startsOn` or `endsOn` must not leave a planned game outside: 409 `Championships.GamesOutside`.
 
     **Autosave** of a draft: send `version` from the last answer. An older one is 409 `Championships.VersionConflict`: read again.
     Empty values are fine until the publishing, a value of a wrong kind is not. Whether the values fit together is checked when publishing.
@@ -47,9 +50,34 @@ info:
     by rating, equal ones by id, dealt A B C D D C B A. As many groups as `places / 4`, halved until every group has at least 3 teams.
     `League` is one group. `PlayOff` has no groups, only the order of the teams. The ratings that were used stay with the result.
 
-    **What the team rating can do now.** Nothing changes the rating of a team after a match yet, so every real team stays "Yeni": its rating is
-    null, it does not meet any `minTeamRating`, and the groups count it as 1200. Leave `minTeamRating` empty, unless only teams from the
-    test data are meant.
+    **Games** are created together with the groups, the play-off too, from the order of the teams and nothing else: the same groups give the
+    same games.
+    - Groups and `League`: every team against every team once.
+    - After the groups the best two of each go on: A1–B2 and C1–D2 in one half of the bracket, B1–A2 and D1–C2 in the other, so teams of one
+      group can meet again only in the final or the game for the third place. There are always 2, 4 or 8 groups, so 4, 8 or 16 teams.
+    - `PlayOff`: the strongest meets the weakest, 1–8, 4–5, 2–7, 3–6. When the number is not 4, 8, 16 or 32, the strongest teams have no opponent
+      and start in the next round: 6 teams are two quarter-finals, 3–6 and 4–5. No game is made for them.
+    - There is always a game for the third place between the losers of the semi-finals. A `League` has no final: its places come from the table.
+    - A team that is not known yet is null: show "?". `fromA` and `fromB` say where it comes from.
+
+    **Table**: 3 points for a win, 1 for a draw. Then goal difference, goals scored, and at last `order` of the draw, so there is no lot.
+
+    **The time of a game.** The admin gives a field and a start, always for 60 minutes. The hour is taken in the bookings, so nobody else can
+    have it. That needs a moment: the answer is 202 with `pendingSlot`, read the games again after 300 ms. Then either `slot` is the new one,
+    or `slotProblem` says why not and the game keeps the time it had. After a move, a clearing or a cancellation the old hour is free again.
+    A play-off game starts when the games before it are over, and no team plays two games at once, also not in another championship.
+
+    **Results** come from the admin and only from the start of the game. The next round is filled at once. `Technical` is 3:0 without scorers and
+    needs no field. A correction is the same call. When it changes who goes on, the next game gets the other team and keeps its time; when that
+    game has started or has a result, it is 409 `Championships.NextGamePlayed`: remove that result or clear its time first, the latest game first.
+    With the last result the championship is `Finished`; a score can still be corrected then, but not removed.
+
+    **Every** change of a time, every result, correction and removal is a line in the log of admins, with the old and the new score.
+
+    **Team rating.** A played game changes the ratings of both teams, see `teams.yaml`; a correction changes them by the difference. Penalties
+    count as a draw, a technical defeat changes nothing. Player ratings do not change.
+
+    **New teams** have the rating null, do not meet any `minTeamRating`, and the groups count them as 1200.
 
     **Corporate only.** There are no corporate teams yet, so nobody could apply. A draft keeps the switch, publishing it is
     409 `Championships.CorporateNotAvailable`.
@@ -57,9 +85,12 @@ info:
     **Money** is in qəpik and information only. The entry fee is paid to the organizer, not in the app.
 
     **Not available yet**, the API does not send placeholders:
-    - the winner and the third place of M-42, the schedule, games, scores, the bracket and goals (M-45);
+    - tickets: "Bilet hazırdır" of M-45. A game is not a match, so there is no QR code, no check-in and no no-show; staff let the squads in
+      by themselves. Nobody checks whether a player has an ordinary match at the same hour;
+    - "2-ci hissə" and the score of a game that is being played: the result is entered once. `isLive` comes from the clock;
+    - who really played, minutes of goals, assists, cards, whose own goal it was, extra time;
     - whether a team has paid; prizes that are not money ("Kubok və medallar");
-    - which games to move when a complex is busy: there is no schedule. No booking is made;
+    - which games to move when a complex is busy;
     - the difference between "Yoxlanılır" and "Gözlənilir" of A-13: both are `Waiting`;
     - a push about a decision (module Notifications).
 
@@ -134,6 +165,24 @@ paths:
               schema: { $ref: '#/components/schemas/Championship' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/NotCaptain' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/championships/{id}/games:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [championships]
+      operationId: getChampionshipGames
+      summary: Tables, games, goals and my next game (M-45)
+      description: |
+        One call for the four tabs: `groups` ("Qruplar"), `games` with a `stage` other than `Group` ("Pley-off"), all `games` by `slot.startsAt`
+        ("Cədvəl"), `scorers` ("Qollar"). Everything is empty until the groups are formed. At most 190 games.
+      responses:
+        '200':
+          description: The whole championship.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Games' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /api/v1/championships/{id}/teams/{teamId}/players:
     parameters:
@@ -329,7 +378,9 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: '`Championships.VersionConflict`. `Championships.FieldsLocked` — `fields` names them.'
+          description: |
+            `Championships.VersionConflict`. `Championships.FieldsLocked` — `fields` names them.
+            `Championships.GamesOutside` — `games` are planned on a day outside: move them first.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -429,7 +480,7 @@ paths:
       summary: Form the groups (A-13, "Qrupları formalaşdır")
       description: |
         No body. Only in `Closed`, when no application waits. Final: a repeat answers the same groups. Needs 6 teams for
-        `GroupsPlayOff`, 4 for `PlayOff`, 3 for `League`.
+        `GroupsPlayOff`, 4 for `PlayOff`, 3 for `League`. Creates the games.
       responses:
         '200': { $ref: '#/components/responses/AdminChampionship' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -442,24 +493,6 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
-  /api/v1/admin/championships/{id}/finish:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    post:
-      tags: [admin-championships]
-      operationId: finishChampionship
-      summary: Finish
-      description: No body. There is no winner yet, see above.
-      responses:
-        '200': { $ref: '#/components/responses/AdminChampionship' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409':
-          description: '`Championships.WrongStatus`. `Championships.NotOverYet` — before `endsOn`.'
-          content:
-            application/problem+json:
-              schema: { $ref: '#/components/schemas/Problem' }
   /api/v1/admin/championships/{id}/cancel:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -467,6 +500,7 @@ paths:
       tags: [admin-championships]
       operationId: cancelChampionship
       summary: Cancel
+      description: The hours of games that have not started are free again. Played games stay.
       requestBody: { $ref: '#/components/requestBodies/Reason' }
       responses:
         '200': { $ref: '#/components/responses/AdminChampionship' }
@@ -475,6 +509,172 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/WrongStatus' }
+  /api/v1/admin/championships/{id}/games:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [admin-championships]
+      operationId: listAdminChampionshipGames
+      summary: All games, by number
+      description: The squads for the goals are in `GET .../applications/{applicationId}`. The tables are in `GET /championships/{id}/games`.
+      responses:
+        '200':
+          description: Empty until the groups are formed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [games]
+                properties:
+                  games:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminGame' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/admin/championships/{id}/games/{gameId}/slot:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/GameId'
+    put:
+      tags: [admin-championships]
+      operationId: planChampionshipGame
+      summary: Give a game a field and a time, or move it
+      description: From the forming of the groups to the end, for a game without a result. The teams may still be unknown.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fieldId, startsAt]
+              properties:
+                fieldId: { type: string, format: uuid, description: A field of the chosen complexes with the format of the championship. }
+                startsAt: { type: string, format: date-time, description: 'In the future, at :00 or :30, on a day of the championship.' }
+      responses:
+        '200':
+          description: The game has this time already.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminGame' }
+        '202':
+          description: The hour is being taken, see `pendingSlot`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminGame' }
+        '400':
+          description: |
+            `Championships.FieldNotSuitable` — another complex or format, or hidden now. `Championships.OutsideOpeningHours`.
+            `Championships.InvalidStart` — in the past or not at :00 or :30. `Championships.OutsideDays` — not a day of the championship.
+            `Championships.TooFarAhead` — more than 60 days.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/GameNotFound' }
+        '409':
+          description: |
+            `Championships.SlotTaken`. `Championships.TeamBusy` — `teams` play another game then, perhaps in another championship.
+            `Championships.WrongOrder` — `games` must be over before a play-off game starts, or start after this one ends.
+            `Championships.SlotPending` — the last change is not done yet: read again. `Championships.HasResult`. `Championships.WrongStatus`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+    delete:
+      tags: [admin-championships]
+      operationId: clearChampionshipGameSlot
+      summary: Take the time away
+      description: Also while a change is pending. The hour is free a moment later. A repeat answers 200 too.
+      responses:
+        '200': { $ref: '#/components/responses/AdminGame' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/GameNotFound' }
+        '409':
+          description: '`Championships.HasResult`. `Championships.WrongStatus`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/admin/championships/{id}/games/{gameId}/result:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/GameId'
+    put:
+      tags: [admin-championships]
+      operationId: setChampionshipGameResult
+      summary: Enter or correct a result
+      description: |
+        The whole result every time. Only in `Running`, and to correct one in `Finished`. The same result again changes nothing and answers 200.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resultNo, kind]
+              properties:
+                resultNo: { type: integer, description: What the admin sees now; 0 before the first result. }
+                kind: { $ref: '#/components/schemas/ResultKind' }
+                scoreA: { type: [integer, 'null'], minimum: 0, maximum: 99, description: Only for `Played`. }
+                scoreB: { type: [integer, 'null'], minimum: 0, maximum: 99, description: Only for `Played`. }
+                penaltiesA: { type: [integer, 'null'], minimum: 0, maximum: 99, description: Needed for a draw in the play-off and not equal; null otherwise. }
+                penaltiesB: { type: [integer, 'null'], minimum: 0, maximum: 99 }
+                goals:
+                  type: array
+                  description: |
+                    Only for `Played`. Players of the two squads, each once. Not more than the score of their team; fewer when nobody knows
+                    who scored or it was an own goal. Penalties of the shoot-out do not count.
+                  items:
+                    type: object
+                    required: [playerId, count]
+                    properties:
+                      playerId: { type: string, format: uuid }
+                      count: { type: integer, minimum: 1, maximum: 99 }
+                loserTeamId: { type: [string, 'null'], format: uuid, description: Only for `Technical`. }
+      responses:
+        '200': { $ref: '#/components/responses/AdminGame' }
+        '400':
+          description: |
+            `Validation.{Property}`. `Championships.PenaltiesNeeded`. `Championships.PenaltiesNotAllowed`.
+            `Championships.GoalsNotFit` — `players` are in no squad of this game, or their team did not score so many.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/GameNotFound' }
+        '409':
+          description: |
+            `Championships.ResultConflict` — another admin was faster: read again. `Championships.GameNotStarted` — no time yet, or it has not come.
+            `Championships.TeamsUnknown`. `Championships.SlotPending`. `Championships.NextGamePlayed` — `games`, see above.
+            `Championships.WrongStatus`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example: { status: 409, title: Championships.NextGamePlayed, code: Championships.NextGamePlayed, detail: The next games were played., games: [15] }
+    delete:
+      tags: [admin-championships]
+      operationId: removeChampionshipGameResult
+      summary: Remove a result
+      description: Only in `Running`. A game without a result answers 200 too.
+      parameters:
+        - name: resultNo
+          in: query
+          required: true
+          description: What the admin sees now.
+          schema: { type: integer }
+      responses:
+        '200': { $ref: '#/components/responses/AdminGame' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/GameNotFound' }
+        '409':
+          description: '`Championships.ResultConflict`. `Championships.NextGamePlayed`. `Championships.WrongStatus`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
   /api/v1/admin/championships/{id}/busy:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -621,6 +821,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    GameId:
+      name: gameId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     Page:
       name: page
       in: query
@@ -647,6 +852,11 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/AdminChampionship' }
+    AdminGame:
+      description: The game after the change.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AdminGame' }
     MyApplication:
       description: The application.
       content:
@@ -663,6 +873,11 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
     NotFound:
       description: '`Championships.NotFound`. For players also when it is a draft.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    GameNotFound:
+      description: '`Championships.NotFound`. `Championships.GameNotFound`.'
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -770,7 +985,7 @@ components:
             - type: 'null'
     Card:
       type: object
-      required: [id, name, status, format, system, startsOn, endsOn, registrationUntil, isOpen, isFull, corporateOnly, teams, places, prizesMinor]
+      required: [id, name, status, format, system, startsOn, endsOn, registrationUntil, isOpen, isFull, corporateOnly, teams, places, prizesMinor, winner, second, third]
       properties:
         id: { type: string, format: uuid }
         name: { $ref: '#/components/schemas/Name' }
@@ -786,6 +1001,9 @@ components:
         teams: { type: integer, description: 'Approved teams, the 14 of "14 / 16".' }
         places: { type: integer }
         prizesMinor: { $ref: '#/components/schemas/Prizes' }
+        winner: { $ref: '#/components/schemas/MaybeTeam', description: '"Qalib". The three places are null until it is `Finished`.' }
+        second: { $ref: '#/components/schemas/MaybeTeam' }
+        third: { $ref: '#/components/schemas/MaybeTeam', description: '"3-cü yer".' }
     Championship:
       allOf:
         - $ref: '#/components/schemas/Card'
@@ -865,6 +1083,144 @@ components:
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
+    MaybeTeam:
+      oneOf:
+        - $ref: '#/components/schemas/TeamName'
+        - type: 'null'
+    Stage:
+      type: string
+      enum: [Group, RoundOf32, RoundOf16, QuarterFinal, SemiFinal, ThirdPlace, Final]
+      description: '`Group` is also every game of a `League`. "1/4 final", "1/2 final", "Final".'
+    ResultKind:
+      type: string
+      enum: [Played, Technical]
+    Slot:
+      type: object
+      required: [fieldId, fieldName, complexName, startsAt, endsAt]
+      properties:
+        fieldId: { type: string, format: uuid }
+        fieldName: { type: string }
+        complexName: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+    MaybeSlot:
+      oneOf:
+        - $ref: '#/components/schemas/Slot'
+        - type: 'null'
+    Result:
+      type: object
+      required: [kind, scoreA, scoreB, penaltiesA, penaltiesB, winnerTeamId, goals]
+      properties:
+        kind: { $ref: '#/components/schemas/ResultKind' }
+        scoreA: { type: integer }
+        scoreB: { type: integer }
+        penaltiesA: { type: [integer, 'null'] }
+        penaltiesB: { type: [integer, 'null'] }
+        winnerTeamId: { type: [string, 'null'], format: uuid, description: Null for a draw in a group. }
+        goals:
+          type: array
+          description: Most goals first. Can be fewer than the score.
+          items:
+            type: object
+            required: [playerId, name, teamId, count]
+            properties:
+              playerId: { type: string, format: uuid }
+              name: { type: string }
+              teamId: { type: string, format: uuid }
+              count: { type: integer }
+    Game:
+      type: object
+      required: [id, number, stage, group, round, teamA, teamB, fromA, fromB, slot, isLive, result]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer, description: From 1 in the order of the rounds; the final is the last. }
+        stage: { $ref: '#/components/schemas/Stage' }
+        group: { type: [string, 'null'], examples: [A], description: Only for `Group`. }
+        round: { type: [integer, 'null'], description: '"Tur", only for `Group`.' }
+        teamA: { $ref: '#/components/schemas/MaybeTeam', description: 'Null: "?".' }
+        teamB: { $ref: '#/components/schemas/MaybeTeam' }
+        fromA:
+          type: [string, 'null']
+          pattern: '^([A-H][12]|[WL][0-9]+)$'
+          description: 'A1 — the first of group A. W13 — the winner of game 13. L13 — its loser. Null when the team is here from the start.'
+        fromB: { type: [string, 'null'] }
+        slot: { $ref: '#/components/schemas/MaybeSlot' }
+        isLive: { type: boolean, description: '"İndi oynanılır": by the clock, and no result yet.' }
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/Result'
+            - type: 'null'
+    AdminGame:
+      allOf:
+        - $ref: '#/components/schemas/Game'
+        - type: object
+          required: [applicationA, applicationB, pendingSlot, slotProblem, resultNo]
+          properties:
+            applicationA: { type: [string, 'null'], format: uuid, description: For the squad of `teamA`. }
+            applicationB: { type: [string, 'null'], format: uuid }
+            pendingSlot: { $ref: '#/components/schemas/MaybeSlot', description: The change that is being done; `slot` is valid until then. }
+            slotProblem:
+              description: Why the last change did not happen. `TeamBusy` also when a team that has just gone through plays elsewhere at that hour; the game has lost its time then.
+              oneOf:
+                - type: string
+                  enum: [SlotTaken, FieldNotSuitable, OutsideOpeningHours, TooFarAhead, TeamBusy]
+                - type: 'null'
+            resultNo: { type: integer, description: Changes with every result, correction and removal. }
+    Games:
+      type: object
+      required: [serverTime, groups, games, scorers, myNextGame]
+      properties:
+        serverTime: { type: string, format: date-time }
+        groups:
+          type: array
+          description: Empty for `PlayOff`, one for `League`.
+          items:
+            type: object
+            required: [name, rows]
+            properties:
+              name: { type: string, examples: [A] }
+              rows:
+                type: array
+                description: The first one leads.
+                items:
+                  type: object
+                  required: [place, team, played, wins, draws, losses, goalsFor, goalsAgainst, points]
+                  properties:
+                    place: { type: integer }
+                    team: { $ref: '#/components/schemas/TeamName' }
+                    played: { type: integer }
+                    wins: { type: integer }
+                    draws: { type: integer }
+                    losses: { type: integer }
+                    goalsFor: { type: integer }
+                    goalsAgainst: { type: integer }
+                    points: { type: integer }
+        games:
+          type: array
+          description: By number.
+          items: { $ref: '#/components/schemas/Game' }
+        scorers:
+          type: array
+          description: Most goals first, then by name.
+          items:
+            type: object
+            required: [playerId, name, team, goals]
+            properties:
+              playerId: { type: string, format: uuid }
+              name: { type: string }
+              team: { $ref: '#/components/schemas/TeamName' }
+              goals: { type: integer }
+        myNextGame:
+          description: |
+            "Növbəti matçınız": for a player of a squad and for the captain of a team here. The first game that has no result and is not over; one
+            without a time comes last. Null for everybody else and when nothing is left.
+          oneOf:
+            - type: object
+              required: [gameId, teamId]
+              properties:
+                gameId: { type: string, format: uuid, description: One of `games`. The opponent and the time can be null there. }
+                teamId: { type: string, format: uuid, description: My team. }
+            - type: 'null'
     Complex:
       type: object
       required: [id, name, address]
@@ -1013,7 +1369,9 @@ components:
             Championships.NotFound, .ApplicationNotFound, .NotCaptain, .VersionConflict, .FieldsLocked, .WrongStatus, .GroupsFormed,
             .Incomplete, .FormInvalid, .ComplexNotFound, .CorporateNotAvailable, .RegistrationClosed, .Full, .AlreadyApplied,
             .RequirementsNotMet, .SquadSize, .NotInTeam, .PlayerTaken, .ApplicationDecided, .ApplicationsWaiting, .NotEnoughTeams,
-            .NotOverYet, .RequestIdReused; Validation.{Property}.
+            .RequestIdReused, .GamesOutside, .GameNotFound, .FieldNotSuitable, .OutsideOpeningHours, .InvalidStart, .OutsideDays, .TooFarAhead,
+            .SlotTaken, .TeamBusy, .WrongOrder, .SlotPending, .HasResult, .PenaltiesNeeded, .PenaltiesNotAllowed, .GoalsNotFit,
+            .ResultConflict, .GameNotStarted, .TeamsUnknown, .NextGamePlayed; Validation.{Property}.
         detail: { type: string, description: 'English text for logs. Do not show it; localise by code.' }
         fields:
           type: array
@@ -1025,5 +1383,12 @@ components:
         requirements:
           type: array
           items: { type: string }
+        teams:
+          type: array
+          items: { type: string, format: uuid }
+        games:
+          type: array
+          description: Numbers of games.
+          items: { type: integer }
         needed: { type: integer }
         currentStatus: { $ref: '#/components/schemas/Status' }

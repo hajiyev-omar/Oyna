@@ -18,10 +18,15 @@ info:
     5 rated matches, then 24. Until 5 rated matches `rating` is null and `isNew` is true: show "Yeni". New teams are not in
     the rating list. Changes in the roster do not change the rating.
 
+    What changes it now: games of championships (`championships.yaml`), once per game. Penalties count as a draw, a technical defeat does
+    not count at all. When a score is corrected, the rating changes by the difference, counted from the ratings before that game; later
+    games stay as they were. `record` always shows the score as it is now.
+
     **Player ratings** follow the same rule as in `players.yaml`: null and `isNew` for new players.
 
     **Not available yet**, the API does not send placeholders. Hide it or show "—":
-    - challenges (M-33, M-34, M-34b), "Son matç" of M-31 with its score, and real changes of the rating (module Matches);
+    - challenges (M-33, M-34, M-34b), "Son matç" of M-31 with its score; ordinary matches do not change the
+      rating of a team: a match does not know its teams;
     - corporate teams (H-05, M-47), the badge and the filter "Korporativ" (employees of companies);
     - a push about a request or an invitation (module Notifications);
     - searching teams: open a team from the rating list or from a shared link;

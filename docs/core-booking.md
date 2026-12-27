@@ -1,6 +1,6 @@
 # Oyna: ядро бронирования — состояния, события, таблицы
 
-25 дек. 2026 · онлайн-оплаты нет, бронь подтверждается созданием матча, вход — свой модуль Identity; дедлайн сбора вернулся, правила Matches уточнены (F26–F33). 26 дек.: Access — билет TOTP, персонал, неявки, блокировка (F34–F41).
+25 дек. 2026 · онлайн-оплаты нет, бронь подтверждается созданием матча, вход — свой модуль Identity; дедлайн сбора вернулся, правила Matches уточнены (F26–F33). 26 дек.: Access — билет TOTP, персонал, неявки, блокировка (F34–F41). 27 дек.: час для игры чемпионата (T12, T13, F52, F53).
 
 > Источник истины для Bookings, Matches и Access. Правила кода и границ модулей — в `CLAUDE.md`. Контракты — `docs/api/matches.yaml` (hold и матч), `docs/api/access.yaml` (билет, сканер, персонал), `docs/api/auth.yaml` (вход).
 
@@ -76,6 +76,8 @@ stateDiagram-v2
     Confirmed --> Completed: T8 конец периода
     Confirmed --> Cancelled: T9 капитан, матч не собран / T10 владелец, админ
     Held --> Cancelled: T10 владелец, админ / T11 игрок отпустил
+    [*] --> Confirmed: T12 час для игры чемпионата
+    Confirmed --> Cancelled: T13 игру перенесли или час не нужен
     Expired --> [*]
     Cancelled --> [*]
     Completed --> [*]
@@ -90,9 +92,12 @@ stateDiagram-v2
 | T9 | `Held`, `Confirmed` → `Cancelled (ByCaptain` или `NotGathered)` | Matches отменяет матч и публикует `MatchCancelledV1`; Bookings меняет статус | правила проверил Matches |
 | T10 | `Held`, `Confirmed` → `Cancelled (ByOwner` или `ByAdmin)` | Bookings, команда владельца (отмена или блокировка времени) или админа | поле принадлежит владельцу |
 | T11 | `Held` → `Cancelled (ByCaptain)` | Bookings, команда `ReleaseHold` («Geri» на M-15) | hold свой, матча нет |
+| T12 | — → `Confirmed`, `kind = Championship` | Bookings, событие `GameSlotRequestedV1` | под блокировкой поля: час свободен, поле открыто, номер запроса больше последнего. Старый час той же игры освобождается в той же транзакции (T13) |
+| T13 | `Confirmed` → `Cancelled (ByAdmin)` | Bookings, перенос в T12 или событие `GameSlotReleasedV1` | это час той же игры, номер запроса больше последнего |
 
 Номера T4–T7 убраны вместе со сбором денег; остальные сохранены, чтобы ссылки не съехали.
 
+- **Игра чемпионата** — не матч: у брони нет `held_by` и hold, мест и билетов нет. Админ просит час в Championships, Bookings отвечает `GameSlotTakenV1` или `GameSlotRefusedV1`. При отказе старый час остаётся за игрой. У каждой игры свои номера запросов, `bookings.game_slots` хранит последний: повтор и опоздавшее сообщение ничего не меняют, даже если отмена обогнала запрос.
 - **Отмена побеждает.** `MatchCreatedV1` к отменённой или истёкшей брони игнорируется.
 - **Блокировка времени владельцем** — команда Bookings: в одной транзакции отменяет пересекающиеся брони (T10) и вставляет строку `kind = OwnerBlock`. Тот же exclusion constraint защищает оба случая.
 
@@ -275,6 +280,11 @@ sequenceDiagram
 | `StaffChangedV1` | Access | `StaffId`, `Phone`, `UserId`, `ChangedBy` | Identity: спрашивает `IAccessQueries` и выдаёт или снимает `Staff`; аккаунта нет — создаёт |
 | `NoShowLimitReachedV1` | Access | `PlayerId`, `NoShows` | Identity: блокирует на 7 дней, запись в журнал без админа |
 | `UserBlockedV1` | Identity | `UserId`, `BlockedUntil`, `RemoveFromMatches` | Matches: S5 |
+| `GameSlotRequestedV1` | Championships | `GameId`, `FieldId`, `StartsAt`, `EndsAt`; `Version` — номер запроса, так же в трёх следующих | Bookings: T12 |
+| `GameSlotReleasedV1` | Championships | `GameId` | Bookings: T13 |
+| `GameSlotTakenV1` | Bookings | `GameId`, `BookingId` | Championships: время игры новое |
+| `GameSlotRefusedV1` | Bookings | `GameId`, `Reason` (SlotTaken, FieldNotSuitable, OutsideOpeningHours, TooFarAhead) | Championships: время игры прежнее |
+| `GameResultChangedV1` | Championships | `GameId`, `TeamA`, `TeamB`, `ScoreA`, `ScoreB` (`null` — игра не считается); `Version` — номер результата | Teams: рейтинг команд |
 
 **Билет и селфи (F20).** Access выпускает билет по `SeatTakenV1`, только если у игрока статус селфи `AutoChecked` или `ManualReview`. Иначе билет `Pending` и становится `Issued` по `PlayerSelfieAcceptedV1`.
 
@@ -290,6 +300,8 @@ Inbox Wolverine ловит повтор одного сообщения в ко�
 | Identity, роли и автоблокировка | строка журнала с id события |
 | Matches, результат | строка `results` под блокировкой матча: таймер ничего не делает, если состояние уже другое |
 | Players, Elo | `rating_changes (player_id, match_id)` UNIQUE |
+| Bookings, час игры | `game_slots.request_no`: номер не больше последнего — уже сделано |
+| Teams, Elo | `rating_changes (team_id, match_id, result_no)` UNIQUE; номер не больше последнего — уже учтено |
 
 ## E. Таблицы и ограничения
 
@@ -304,7 +316,7 @@ CREATE TABLE bookings.bookings (
     id              uuid        PRIMARY KEY,
     field_id        uuid        NOT NULL,
     owner_id        uuid        NOT NULL,
-    kind            text        NOT NULL CHECK (kind IN ('Match', 'OwnerBlock')),
+    kind            text        NOT NULL CHECK (kind IN ('Match', 'OwnerBlock', 'Championship')),
     held_by         uuid,
     period          tstzrange   NOT NULL,
     status          text        NOT NULL CHECK (status IN ('Held', 'Confirmed', 'Completed', 'Expired', 'Cancelled')),
@@ -336,6 +348,13 @@ CREATE TABLE bookings.requests (
     response     jsonb,
     created_at   timestamptz NOT NULL,
     PRIMARY KEY (user_id, request_id)
+);
+
+-- час игры чемпионата: последний запрос и его бронь (T12, T13)
+CREATE TABLE bookings.game_slots (
+    game_id    uuid   PRIMARY KEY,
+    request_no bigint NOT NULL CHECK (request_no >= 0),
+    booking_id uuid   UNIQUE REFERENCES bookings.bookings (id)
 );
 ```
 
@@ -631,9 +650,11 @@ CREATE TABLE access.no_shows (
 | F49 | Файлы спора | До 3 фото (10 МБ) и 1 видео (50 МБ) от стороны. Открывают автор и админ |
 | F50 | Вопрос игрокам | Один ответ от каждого вошедшего; в споре о человеке обе его стороны не отвечают. Игроки видят числа без имён |
 | F51 | Деление после начала | Если сторон ещё нет, капитан делит до конца матча, один раз |
+| F52 | Игра чемпионата (27 дек.) | Своя сущность в Championships, а не матч: два состава вместо 10 мест, вместо команды может быть «?», счёт вводит админ, рейтинг игроков не меняется. Билетов и неявок нет, персонал впускает команды сам |
+| F53 | Час игры | Берётся событиями в два шага (T12, T13). A-02 считает только брони матчей |
 
 ### Не в первой версии
 
 - Смена номера телефона, проверка нового устройства, бюджет SMS.
-- Подписка Teams на результат матча.
-- Рейтинг команд, отзывы и жалобы на игроков (M-27), уведомления о споре.
+- Подписка Teams на результат матча: матч не знает, что играли команды (игры чемпионатов рейтинг команд меняют).
+- Отзывы и жалобы на игроков (M-27), уведомления о споре.
