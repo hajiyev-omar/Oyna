@@ -11,7 +11,7 @@ using SharedKernel;
 
 namespace Matches.Features;
 
-/// <summary>PUT /matches/{id}/split (M-23, "Təsdiqlə"). Can be sent again until the start.</summary>
+/// <summary>PUT /matches/{id}/split (M-23, "Təsdiqlə"). Can be sent again until the start; the first time until the end.</summary>
 internal static class ConfirmSplit
 {
     internal sealed record Request(IReadOnlyList<Guid>? SideA, IReadOnlyList<Guid>? SideB, Guid CaptainB);

@@ -51,3 +51,27 @@ public sealed record SeatReleasedV1(
     DateTimeOffset StartsAt,
     DateTimeOffset EndsAt,
     DateTimeOffset EntryOpensAt);
+
+/// <summary>
+/// The result of a match cannot change any more. Players: the rating of the match and the penalties, once per player and match.
+/// Also sent for a match that was full late and was cancelled at the gathering deadline: then only with those who left late.
+/// </summary>
+/// <param name="Source">Agreed, Timeout, Admin, NoResult or NotGathered. The last two have no score.</param>
+/// <param name="SideA">The side of the captain of the match. Both sides are empty when they were never confirmed.</param>
+/// <param name="LateLeavers">Left after the free time, and nobody took the place.</param>
+public sealed record MatchResultFinalizedV1(
+    Guid EventId,
+    DateTimeOffset OccurredAt,
+    long Version,
+    Guid MatchId,
+    Guid BookingId,
+    string Source,
+    int? ScoreA,
+    int? ScoreB,
+    IReadOnlyList<ResultPlayer> SideA,
+    IReadOnlyList<ResultPlayer> SideB,
+    IReadOnlyList<Guid> LateLeavers,
+    IReadOnlyList<Guid> NoShows);
+
+/// <param name="EnteredBy">Qr or Manual; null when the player did not enter.</param>
+public sealed record ResultPlayer(Guid PlayerId, string? EnteredBy);

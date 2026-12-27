@@ -101,7 +101,7 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
         const string past = "Open10Cancelled/Cancelled:6+0 Open10Finished/Completed:10+0split";
         await using var factory = new DevelopmentFactory(postgres, files.Settings);
         _ = factory.Services;   // starting a host clears the stored messages, also those of a seed from another test
-        foreach (var table in new[] { "open_joins", "seats", "matches" })
+        foreach (var table in new[] { "open_joins", "score_reports", "disputes", "results", "seats", "matches" })
         {
             await ScalarAsync($"""
                 DELETE FROM matches.{table} WHERE {(table == "matches" ? "id" : "match_id")} IN (

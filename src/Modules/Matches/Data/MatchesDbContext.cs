@@ -12,6 +12,12 @@ internal sealed class MatchesDbContext(DbContextOptions<MatchesDbContext> option
 
     public DbSet<OpenJoin> OpenJoins => Set<OpenJoin>();
 
+    public DbSet<MatchResult> Results => Set<MatchResult>();
+
+    public DbSet<ScoreReport> ScoreReports => Set<ScoreReport>();
+
+    public DbSet<Dispute> Disputes => Set<Dispute>();
+
     public DbSet<IdempotentRequest> Requests => Set<IdempotentRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

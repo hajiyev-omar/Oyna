@@ -2,7 +2,7 @@ using SharedKernel;
 
 namespace Matches.Domain;
 
-/// <summary>Codes are part of docs/api/matches.yaml: change them there first.</summary>
+/// <summary>Codes are part of docs/api/matches.yaml and results.yaml: change them there first.</summary>
 internal static class MatchesErrors
 {
     public static readonly Error ProfileNotFound = Error.NotFound("Matches.ProfileNotFound", "You have no player profile yet.");
@@ -71,6 +71,19 @@ internal static class MatchesErrors
     public static readonly Error InvalidSplit = Error.Validation(
         "Matches.InvalidSplit",
         "Everybody in the match once, the captain on side A, captainB on side B, at most one player more on one side.");
+
+    public static readonly Error NotOver = Error.Conflict("Matches.NotOver", "The match is not over yet.");
+
+    public static readonly Error NoSides = Error.Conflict("Matches.NoSides", "The captain has not confirmed the sides.");
+
+    public static readonly Error NobodyEntered = Error.Conflict("Matches.NobodyEntered", "Nobody has entered the field yet.");
+
+    public static readonly Error NotScorer = Error.Forbidden("Matches.NotScorer", "Another player sends the score of your side.");
+
+    public static readonly Error ScoreAlreadySent = Error.Conflict(
+        "Matches.ScoreAlreadySent", "Your side has sent another score. It cannot be changed.");
+
+    public static readonly Error ScoreClosed = Error.Conflict("Matches.ScoreClosed", "The time to send a score is over.");
 
     public static readonly Error InvalidCursor = Error.Validation(
         "Validation.Cursor", "Send nextCursor of the page before, unchanged.");

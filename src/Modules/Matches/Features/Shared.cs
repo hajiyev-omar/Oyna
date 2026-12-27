@@ -27,7 +27,13 @@ internal static class MatchRoutes
             .Produces(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-    /// <summary>The same, for the captain.</summary>
+    public static RouteHandlerBuilder ForResults(this RouteHandlerBuilder route) =>
+        route.WithTags("Match results")
+            .RequireAuthorization()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+    /// <summary>As <see cref="ForLobby"/>, for the captain.</summary>
     public static RouteHandlerBuilder ForCaptain(this RouteHandlerBuilder route) =>
         route.ForLobby().ProducesProblem(StatusCodes.Status403Forbidden);
 }

@@ -93,8 +93,25 @@ public sealed class SplitTests(PostgresFixture postgres) : IAsyncLifetime
         await _harness.GatheringEndedAsync(match);   // nine are enough: it was full late
         IdsOf(await JsonOf(await SuggestAsync(match.Captain, match)), "sideB").Count.ShouldBeInRange(4, 5);
 
-        _harness.Clock.SetUtcNow(match.Start);
-        await ShouldFailAsync(await SuggestAsync(match.Captain, match), HttpStatusCode.Conflict, "Matches.Started");
+    }
+
+    [Fact]
+    public async Task Forgotten_sides_should_be_confirmed_once_until_the_end()
+    {
+        var match = await _harness.MatchAsync();
+        var ids = (await _harness.FillAsync(match)).Select(p => p.Id).ToList();
+        var forgotten = await _harness.MatchAsync(start: match.Start.AddDays(1));
+        await _harness.FillAsync(forgotten);
+        List<Guid> a = [match.Captain.Id, .. ids.Take(4)];
+        var b = ids.Skip(4).ToList();
+
+        _harness.Clock.SetUtcNow(match.Start.AddHours(1).AddTicks(-1));
+        await JsonOf(await SuggestAsync(match.Captain, match));
+        await JsonOf(await ConfirmAsync(match.Captain, match, a, b, b[0]));
+        await ShouldFailAsync(await ConfirmAsync(match.Captain, match, a, b, b[1]), HttpStatusCode.Conflict, "Matches.Started");
+
+        _harness.Clock.SetUtcNow(forgotten.Start.AddHours(1));
+        await ShouldFailAsync(await SuggestAsync(forgotten.Captain, forgotten), HttpStatusCode.Conflict, "Matches.NotActive");
     }
 
     [Fact]

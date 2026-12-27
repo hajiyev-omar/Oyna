@@ -74,7 +74,7 @@ internal sealed class Seat
 
     public DateTimeOffset? EndedAt { get; private set; }
 
-    /// <summary>Left after the free time. The change of the rating comes with the rating of matches.</summary>
+    /// <summary>Left after the free time. Costs rating when nobody takes the place, see <see cref="Lobby.LateLeavers"/>.</summary>
     public bool IsLate { get; private set; }
 
     /// <summary>For a late leave: who took the place again.</summary>

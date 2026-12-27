@@ -58,6 +58,136 @@ namespace Matches.Data.Migrations
                     b.ToTable("requests", "matches");
                 });
 
+            modelBuilder.Entity("Matches.Domain.Dispute", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AskedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("asked_at");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("Decision")
+                        .HasColumnType("text")
+                        .HasColumnName("decision");
+
+                    b.Property<DateTimeOffset>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<Guid?>("FirstPlayerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("first_player_id");
+
+                    b.Property<int?>("FirstScoreA")
+                        .HasColumnType("integer")
+                        .HasColumnName("first_score_a");
+
+                    b.Property<int?>("FirstScoreB")
+                        .HasColumnType("integer")
+                        .HasColumnName("first_score_b");
+
+                    b.Property<string>("FirstText")
+                        .HasColumnType("text")
+                        .HasColumnName("first_text");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("match_id");
+
+                    b.Property<long>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("number");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Number"));
+
+                    b.Property<DateTimeOffset>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<Guid>("OpenedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("opened_by");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("SecondPlayerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("second_player_id");
+
+                    b.Property<int?>("SecondScoreA")
+                        .HasColumnType("integer")
+                        .HasColumnName("second_score_a");
+
+                    b.Property<int?>("SecondScoreB")
+                        .HasColumnType("integer")
+                        .HasColumnName("second_score_b");
+
+                    b.Property<string>("SecondText")
+                        .HasColumnType("text")
+                        .HasColumnName("second_text");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_disputes");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_disputes_number");
+
+                    b.HasIndex("SecondPlayerId")
+                        .HasDatabaseName("ix_disputes_second_player_id");
+
+                    b.HasIndex("OpenedAt", "Id")
+                        .HasDatabaseName("ix_disputes_opened_at_id")
+                        .HasFilter("decision IS NULL");
+
+                    b.HasIndex(new[] { "MatchId", "SecondPlayerId" }, "ux_disputes_person")
+                        .IsUnique()
+                        .HasDatabaseName("ux_disputes_person")
+                        .HasFilter("kind = 'Person'");
+
+                    b.HasIndex(new[] { "MatchId" }, "ux_disputes_score")
+                        .IsUnique()
+                        .HasDatabaseName("ux_disputes_score")
+                        .HasFilter("kind = 'Score'");
+
+                    b.ToTable("disputes", "matches", t =>
+                        {
+                            t.HasCheckConstraint("ck_decided", "num_nonnulls(decision, decided_by, decided_at, reason) IN (0, 4)");
+
+                            t.HasCheckConstraint("ck_decision", "decision = 'NoResult' OR CASE kind WHEN 'Score' THEN decision IN ('ScoreA', 'ScoreB') ELSE decision = 'Rejected' END");
+
+                            t.HasCheckConstraint("ck_kind", "kind IN ('Score', 'Person')");
+
+                            t.HasCheckConstraint("ck_parties", "CASE kind WHEN 'Score' THEN num_nonnulls(first_player_id, second_player_id) > 0 AND opened_by IN (first_player_id, second_player_id) ELSE first_player_id = opened_by AND second_player_id IS NOT NULL AND second_player_id <> opened_by END");
+
+                            t.HasCheckConstraint("ck_scores", "num_nonnulls(first_score_a, first_score_b, second_score_a, second_score_b) = CASE kind WHEN 'Score' THEN 4 ELSE 0 END");
+                        });
+                });
+
             modelBuilder.Entity("Matches.Domain.Match", b =>
                 {
                     b.Property<Guid>("Id")
@@ -247,6 +377,76 @@ namespace Matches.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Matches.Domain.MatchResult", b =>
+                {
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("match_id");
+
+                    b.Property<DateTimeOffset?>("AnswerUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("answer_until");
+
+                    b.Property<DateTimeOffset?>("DisputeUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("dispute_until");
+
+                    b.Property<DateTimeOffset?>("FinalizedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finalized_at");
+
+                    b.Property<DateTimeOffset>("NoResultAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("no_result_at");
+
+                    b.Property<DateTimeOffset?>("RatingAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rating_at");
+
+                    b.Property<int?>("ScoreA")
+                        .HasColumnType("integer")
+                        .HasColumnName("score_a");
+
+                    b.Property<int?>("ScoreB")
+                        .HasColumnType("integer")
+                        .HasColumnName("score_b");
+
+                    b.Property<string>("Source")
+                        .HasColumnType("text")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("MatchId")
+                        .HasName("pk_results");
+
+                    b.ToTable("results", "matches", t =>
+                        {
+                            t.HasCheckConstraint("ck_answer_until", "status <> 'OneSubmitted' OR answer_until IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_final", "(status = 'Final') = (finalized_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_rating_at", "(status IN ('Accepted', 'Final')) = (rating_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_score", "num_nonnulls(score_a, score_b) = CASE WHEN source IS NULL OR source = 'NoResult' THEN 0 ELSE 2 END");
+
+                            t.HasCheckConstraint("ck_source", "(status IN ('Accepted', 'Final')) = (source IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_source_value", "source IN ('Agreed', 'Timeout', 'Admin', 'NoResult')");
+
+                            t.HasCheckConstraint("ck_status", "status IN ('AwaitingScores', 'OneSubmitted', 'Disputed', 'Accepted', 'Final')");
+                        });
+                });
+
             modelBuilder.Entity("Matches.Domain.OpenJoin", b =>
                 {
                     b.Property<Guid>("MatchId")
@@ -287,6 +487,43 @@ namespace Matches.Data.Migrations
                             t.HasCheckConstraint("ck_created_by", "(kind = 'Request') = (created_by = player_id)");
 
                             t.HasCheckConstraint("ck_kind", "kind IN ('Request', 'Invitation')");
+                        });
+                });
+
+            modelBuilder.Entity("Matches.Domain.ScoreReport", b =>
+                {
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("match_id");
+
+                    b.Property<string>("Side")
+                        .HasColumnType("text")
+                        .HasColumnName("side");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("player_id");
+
+                    b.Property<int>("ScoreA")
+                        .HasColumnType("integer")
+                        .HasColumnName("score_a");
+
+                    b.Property<int>("ScoreB")
+                        .HasColumnType("integer")
+                        .HasColumnName("score_b");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.HasKey("MatchId", "Side")
+                        .HasName("pk_score_reports");
+
+                    b.ToTable("score_reports", "matches", t =>
+                        {
+                            t.HasCheckConstraint("ck_score", "score_a BETWEEN 0 AND 99 AND score_b BETWEEN 0 AND 99");
+
+                            t.HasCheckConstraint("ck_side", "side IN ('A', 'B')");
                         });
                 });
 
@@ -390,6 +627,26 @@ namespace Matches.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Matches.Domain.Dispute", b =>
+                {
+                    b.HasOne("Matches.Domain.Match", null)
+                        .WithMany()
+                        .HasForeignKey("MatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_disputes_matches_match_id");
+                });
+
+            modelBuilder.Entity("Matches.Domain.MatchResult", b =>
+                {
+                    b.HasOne("Matches.Domain.Match", null)
+                        .WithOne()
+                        .HasForeignKey("Matches.Domain.MatchResult", "MatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_results_matches_match_id");
+                });
+
             modelBuilder.Entity("Matches.Domain.OpenJoin", b =>
                 {
                     b.HasOne("Matches.Domain.Match", null)
@@ -398,6 +655,16 @@ namespace Matches.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_open_joins_matches_match_id");
+                });
+
+            modelBuilder.Entity("Matches.Domain.ScoreReport", b =>
+                {
+                    b.HasOne("Matches.Domain.Match", null)
+                        .WithMany()
+                        .HasForeignKey("MatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_score_reports_matches_match_id");
                 });
 
             modelBuilder.Entity("Matches.Domain.Seat", b =>

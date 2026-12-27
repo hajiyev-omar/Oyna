@@ -34,6 +34,15 @@ public static class MatchesModule
     /// </summary>
     public sealed record GatheringEnded(Guid MatchId);
 
+    /// <summary>Timer message: nobody has sent a score.</summary>
+    public sealed record NoResult(Guid MatchId);
+
+    /// <summary>Timer message: the second captain is silent.</summary>
+    public sealed record ScoreTimeout(Guid MatchId);
+
+    /// <summary>Timer message: the time for disputes and late entries is over.</summary>
+    public sealed record ResultFinal(Guid MatchId);
+
     public static IServiceCollection AddMatches(this IServiceCollection services, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString("Database")
@@ -50,8 +59,10 @@ public static class MatchesModule
 
         services.AddScoped<IMatchesQueries, MatchesQueries>();
         services.AddScoped<MatchStore>();
+        services.AddScoped<ResultStore>();
         services.AddScoped<Admission>();
         services.AddScoped<GatheringEndedTimer>();
+        services.AddScoped<ResultTimers>();
         services.AddScoped<BookingEventsConsumer>();
         services.AddScoped<UserBlockedConsumer>();
 
@@ -70,6 +81,27 @@ public static class MatchesModule
     {
         await using var scope = scopes.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<GatheringEndedTimer>().RunAsync(message.MatchId, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static Task HandleNoResultAsync(IServiceScopeFactory scopes, NoResult message, CancellationToken cancellationToken) =>
+        RunResultTimerAsync(scopes, message.MatchId, ResultDeadline.NoResult, cancellationToken);
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static Task HandleScoreTimeoutAsync(
+        IServiceScopeFactory scopes, ScoreTimeout message, CancellationToken cancellationToken) =>
+        RunResultTimerAsync(scopes, message.MatchId, ResultDeadline.ScoreTimeout, cancellationToken);
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static Task HandleResultFinalAsync(
+        IServiceScopeFactory scopes, ResultFinal message, CancellationToken cancellationToken) =>
+        RunResultTimerAsync(scopes, message.MatchId, ResultDeadline.ResultFinal, cancellationToken);
+
+    private static async Task RunResultTimerAsync(
+        IServiceScopeFactory scopes, Guid matchId, ResultDeadline deadline, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ResultTimers>().RunAsync(matchId, deadline, cancellationToken);
     }
 
     /// <summary>Entry point for the Wolverine handler in Api.</summary>

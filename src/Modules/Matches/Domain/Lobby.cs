@@ -169,9 +169,16 @@ internal sealed class Lobby(Match match, IReadOnlyCollection<Seat> seats)
         return Result.Success();
     }
 
-    /// <summary>Sides make sense when nobody is waited for any more.</summary>
+    /// <summary>
+    /// Sides make sense when nobody is waited for any more. Confirmed sides stay from the start on; sides that were forgotten can
+    /// be confirmed until the end, because a match without them gets no score.
+    /// </summary>
     public Error? CheckSplit(Guid userId, DateTimeOffset now) =>
-        CheckCaptain(userId, now) ?? (IsFull || now >= Match.GatherDeadline ? null : MatchesErrors.NotGathered);
+        Match.CaptainId != userId ? MatchesErrors.NotAllowed
+        : Match.StatusAt(now) != MatchStatus.Active ? MatchesErrors.NotActive
+        : now >= Match.StartsAt && Match.SplitAt is not null ? MatchesErrors.Started
+        : IsFull || now >= Match.GatherDeadline ? null
+        : MatchesErrors.NotGathered;
 
     public Result Split(IReadOnlyCollection<Guid> sideA, IReadOnlyCollection<Guid> sideB, Guid captainB, DateTimeOffset now)
     {
@@ -210,6 +217,15 @@ internal sealed class Lobby(Match match, IReadOnlyCollection<Seat> seats)
     private int EmptyWithoutRemoved =>
         _seats.GroupBy(s => s.SeatNo).Count(place =>
             !place.Any(s => s.IsTaken) && place.MaxBy(s => s.EndedAt)!.Status != SeatStatus.Removed);
+
+    /// <summary>
+    /// Players who pay for leaving late: nobody took the place and they did not come back. Ask before <see cref="Cancel"/>.
+    /// </summary>
+    public IReadOnlyList<Guid> LateLeavers =>
+    [
+        .. _seats.Where(s => s.IsLate && s.ReplacedBySeatId is null).Select(s => s.PlayerId).Distinct()
+            .Where(id => Find(id) is null),
+    ];
 
     /// <summary>S4 for everyone who is in the match.</summary>
     public void Cancel(CancelReason reason, DateTimeOffset now)

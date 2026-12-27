@@ -72,6 +72,14 @@ internal sealed class MatchStore(MatchesDbContext db, IDbContextOutbox<MatchesDb
     /// <summary>S4 by a decision of this module: the players see it at once, the event frees the slot. Inside <see cref="ChangeAsync"/>.</summary>
     public async Task CancelAsync(Lobby lobby, CancelReason reason, DateTimeOffset now)
     {
+        // Players waited for a match that was full late, and it failed because of those who left. Any other end is free.
+        if (reason == CancelReason.NotGathered && lobby.Match.WasFullLate && lobby.LateLeavers is { Count: > 0 } late)
+        {
+            await outbox.PublishAsync(new MatchResultFinalizedV1(
+                Guid.NewGuid(), now, lobby.Match.Version + 1, lobby.Match.Id, lobby.Match.BookingId, reason.ToString(),
+                ScoreA: null, ScoreB: null, SideA: [], SideB: [], late, NoShows: []));
+        }
+
         lobby.Cancel(reason, now);
         await outbox.PublishAsync(new MatchCancelledV1(
             Guid.NewGuid(), now, lobby.Match.Version + 1, lobby.Match.Id, lobby.Match.BookingId, reason.ToString()));

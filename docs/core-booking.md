@@ -465,9 +465,9 @@ CREATE TABLE matches.disputes (
     opened_by        uuid        NOT NULL,
     opened_at        timestamptz NOT NULL,
     due_at           timestamptz NOT NULL,
-    first_player_id  uuid        NOT NULL,
+    first_player_id  uuid,                          -- NULL: из стороны A никто не вошёл
     first_score_a    int, first_score_b int, first_text text,
-    second_player_id uuid,                          -- NULL: из второй стороны никто не вошёл
+    second_player_id uuid,                          -- NULL: из стороны B никто не вошёл
     second_score_a   int, second_score_b int, second_text text,
     asked_at         timestamptz,
     decision         text        CHECK (decision IN ('ScoreA', 'ScoreB', 'Rejected', 'NoResult')),
