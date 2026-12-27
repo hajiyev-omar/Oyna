@@ -13,6 +13,9 @@ internal static class BookingErrors
     public static readonly Error TooCloseToStart = Error.Problem(
         "Bookings.TooCloseToStart", "It is too late to book this slot.");
 
+    public static readonly Error TooFarAhead = Error.Problem(
+        "Bookings.TooFarAhead", "This slot is too far ahead to book yet.");
+
     public static readonly Error FieldNotFound = Error.NotFound(
         "Bookings.FieldNotFound", "The field was not found.");
 

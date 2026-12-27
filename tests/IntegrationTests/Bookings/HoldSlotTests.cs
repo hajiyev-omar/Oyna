@@ -214,6 +214,7 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
     [InlineData(SlotQuoteStatus.FieldNotFound, "Bookings.FieldNotFound")]
     [InlineData(SlotQuoteStatus.OutsideOpeningHours, "Bookings.OutsideOpeningHours")]
     [InlineData(SlotQuoteStatus.InvalidPeriod, "Bookings.InvalidPeriod")]
+    [InlineData(SlotQuoteStatus.TooFarAhead, "Bookings.TooFarAhead")]
     public async Task Fields_answers_should_become_domain_errors(SlotQuoteStatus status, string code)
     {
         _harness.Fields.Status = status;

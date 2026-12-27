@@ -222,6 +222,25 @@ public sealed class FindFieldApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_hold_should_end_on_the_same_day_as_the_search()
+    {
+        var field = Ids(await AddAsync("Arena", "Yasamal", opens: "10:00", closes: "02:00"))[0];
+
+        // 7 June + 60 days. The last start of that day is 01:00 of 7 August.
+        var last = HoursOf(await DayAsync(field, "2030-08-06"))[^1];
+        (await CodeOf(await _client.GetAsync($"{Fields}/{field}/hours?date=2030-08-07"))).ShouldBe("Validation.Date");
+        (await HoldAsync(field, last.StartsAt)).StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var nextDay = last.StartsAt.AddHours(9);
+        var refused = await HoldAsync(field, nextDay);
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await CodeOf(refused)).ShouldBe("Bookings.TooFarAhead");
+
+        _clock.Advance(TimeSpan.FromHours(12));   // midnight in Baku
+        (await HoldAsync(field, nextDay)).StatusCode.ShouldBe(HttpStatusCode.Created);
+    }
+
+    [Fact]
     public async Task With_a_date_only_fields_with_a_matching_free_hour_should_be_found()
     {
         var complex = await AddAsync("Arena", "Yasamal", opens: "18:00", closes: "02:00",

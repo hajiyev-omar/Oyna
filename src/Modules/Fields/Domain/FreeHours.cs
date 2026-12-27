@@ -22,8 +22,27 @@ internal sealed record HourStart(int Minute, DateTimeOffset StartsAt, string Tim
 /// <summary>The starts a player may choose on one working day. A hint: the hold checks everything again.</summary>
 internal static class FreeHours
 {
-    /// <summary>How far ahead hours are shown.</summary>
+    /// <summary>How far ahead hours are shown and can be held. Counted by the working day, not by the start.</summary>
     public const int MaxDaysAhead = 60;
+
+    /// <summary>
+    /// True when no working day of the search has this start. After the last day only its own night is left.
+    /// </summary>
+    public static bool IsTooFarAhead(
+        TimeZoneInfo zone, IReadOnlyCollection<OpeningHours> hours, DateTimeOffset startsAt, DateTimeOffset now)
+    {
+        var last = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime).AddDays(MaxDaysAhead);
+        var start = TimeZoneInfo.ConvertTime(startsAt, zone);
+        var date = DateOnly.FromDateTime(start.DateTime);
+        if (date <= last)
+        {
+            return false;
+        }
+
+        var nightMinute = (int)start.TimeOfDay.TotalMinutes + LocalHours.Day;
+        return date > last.AddDays(1)
+            || !hours.Any(h => h.Day == last.DayOfWeek && h.OpensAt <= nightMinute && nightMinute < h.ClosesAt);
+    }
 
     /// <param name="earliest">Now and the minimum lead time; the same bound as in the hold.</param>
     public static List<HourStart> Starts(

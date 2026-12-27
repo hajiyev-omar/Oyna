@@ -30,7 +30,8 @@ info:
 
     **Hours are a hint, the hold decides.** Nothing is reserved until `POST /bookings/holds`. Its answers about time:
     - 409 `Bookings.SlotTaken` — someone was faster: say so and read the hours again;
-    - 400 `Bookings.TooCloseToStart` — the minimum lead time has passed meanwhile: read the hours again.
+    - 400 `Bookings.TooCloseToStart` — the minimum lead time has passed meanwhile: read the hours again;
+    - 400 `Bookings.TooFarAhead` — the working day is more than 60 days ahead. Hours from this API never get it.
 
     **A date is a working day** of the field, not a calendar one: a field open 10:00–02:00 on Friday has its 01:00 under
     Friday, and `startsAt` then falls on Saturday. Send `startsAt` to the hold as it is, never build it from `time`.

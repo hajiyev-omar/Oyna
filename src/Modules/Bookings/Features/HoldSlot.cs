@@ -105,6 +105,7 @@ internal static class HoldSlot
                 {
                     SlotQuoteStatus.FieldNotFound => BookingErrors.FieldNotFound,
                     SlotQuoteStatus.OutsideOpeningHours => BookingErrors.OutsideOpeningHours,
+                    SlotQuoteStatus.TooFarAhead => BookingErrors.TooFarAhead,
                     _ => BookingErrors.InvalidPeriod,
                 };
             }

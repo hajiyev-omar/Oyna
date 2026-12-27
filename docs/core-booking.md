@@ -313,7 +313,7 @@ CREATE TABLE bookings.requests (
 
 **Блокировки `HoldSlot`.** `pg_advisory_xact_lock(hashtext(<user_id>))`, затем `pg_advisory_xact_lock(hashtext('field:' || <field_id>))`. Ключи общие для Bookings и Matches (`Common.Data.Locks`). Блокировка поля выстраивает вставки на одно поле в очередь: иначе две пересекающиеся вставки ждут друг друга внутри проверки exclusion constraint и PostgreSQL отвечает `40P01`. Порядок «игрок, потом поле» одинаков у всех транзакций. Блокировка времени владельцем берёт ту же блокировку поля.
 
-**Порядок guard'ов.** Сначала чтение `bookings.requests` (повтор успешного запроса получает сохранённый ответ), потом `min_lead_minutes` (`Bookings.TooCloseToStart`), потом блокировки и вставка.
+**Порядок guard'ов.** Сначала чтение `bookings.requests` (повтор успешного запроса получает сохранённый ответ), потом `min_lead_minutes` (`Bookings.TooCloseToStart`), потом правила поля из `IFieldsQueries`, среди них предел в 60 дней вперёд, тот же, что у поиска: ночь последнего дня поля ещё можно взять (`Bookings.TooFarAhead`), потом блокировки и вставка.
 
 **Цена и правила поля** принадлежат Fields. `HoldSlot` читает их через `IFieldsQueries` и копирует цену и `owner_id` в бронь.
 

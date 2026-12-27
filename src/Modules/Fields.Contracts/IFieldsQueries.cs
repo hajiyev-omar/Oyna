@@ -6,7 +6,7 @@ namespace Fields.Contracts;
 /// </summary>
 public interface IFieldsQueries
 {
-    /// <summary>Checks a period against the field's opening hours and price grid and prices it.</summary>
+    /// <summary>Checks a period against the field's opening hours, price grid and the last day of the search, and prices it.</summary>
     Task<FieldSlotQuote> GetSlotQuoteAsync(
         Guid fieldId,
         DateTimeOffset startsAt,
@@ -51,4 +51,7 @@ public enum SlotQuoteStatus
     FieldNotFound,
     OutsideOpeningHours,
     InvalidPeriod,
+
+    /// <summary>After the last working day that the search shows.</summary>
+    TooFarAhead,
 }

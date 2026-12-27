@@ -10,8 +10,9 @@ internal sealed class FieldsQueries(FieldsDbContext db, TimeProvider clock) : IF
     public async Task<FieldSlotQuote> GetSlotQuoteAsync(
         Guid fieldId, DateTimeOffset startsAt, DateTimeOffset endsAt, CancellationToken cancellationToken)
     {
+        var now = clock.GetUtcNow();
         var complex = await db.Complexes.AsNoTracking()
-            .Where(Complex.VisibleAt(clock.GetUtcNow()))
+            .Where(Complex.VisibleAt(now))
             .Where(c => c.Fields.Any(f => f.Id == fieldId))
             .Select(c => new { c.OwnerId, c.TimeZone, c.Hours })
             .SingleOrDefaultAsync(cancellationToken);
@@ -21,8 +22,13 @@ internal sealed class FieldsQueries(FieldsDbContext db, TimeProvider clock) : IF
         }
 
         var prices = await db.HourPrices.AsNoTracking().Where(p => p.FieldId == fieldId).ToListAsync(cancellationToken);
-        var (status, price) = SlotPricing.Quote(
-            TimeZoneInfo.FindSystemTimeZoneById(complex.TimeZone), complex.Hours, prices, startsAt, endsAt);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(complex.TimeZone);
+        var (status, price) = SlotPricing.Quote(zone, complex.Hours, prices, startsAt, endsAt);
+        if (status == SlotQuoteStatus.Available && FreeHours.IsTooFarAhead(zone, complex.Hours, startsAt, now))
+        {
+            return new FieldSlotQuote(SlotQuoteStatus.TooFarAhead, complex.OwnerId, 0);
+        }
+
         return new FieldSlotQuote(status, complex.OwnerId, price);
     }
 

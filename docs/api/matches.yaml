@@ -91,7 +91,7 @@ paths:
         '201': { $ref: '#/components/responses/Hold' }
         '200': { $ref: '#/components/responses/Hold' }
         '400':
-          description: '`Validation.{Property}`, `Bookings.InvalidPeriod`, `Bookings.OutsideOpeningHours`, `Bookings.TooCloseToStart`.'
+          description: '`Validation.{Property}`, `Bookings.InvalidPeriod`, `Bookings.OutsideOpeningHours`, `Bookings.TooCloseToStart`, `Bookings.TooFarAhead` (after the last working day of the search, 60 days ahead).'
           content: &problem
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }

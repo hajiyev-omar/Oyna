@@ -62,6 +62,21 @@ public sealed class FreeHoursTests
         Times(FridayOnly(1200, 1320, At(7, 20, 30).AddTicks(1))).ShouldBe(["21:00"]);
     }
 
+    // 8 April + 60 days is Friday 7 June: the last working day.
+    [Theory]
+    [InlineData(7, 23, 1380, 1560, false)]
+    [InlineData(8, 1, 1380, 1560, false)]    // the night of Friday
+    [InlineData(8, 2, 1380, 1560, true)]     // Friday is closed: this start would be Saturday's
+    [InlineData(8, 0, 0, 1440, true)]        // around the clock, midnight begins Saturday
+    [InlineData(9, 1, 1380, 1560, true)]
+    public void The_hold_should_end_with_the_last_working_day_and_its_night(int day, int hour, int opens, int closes, bool tooFar)
+    {
+        OpeningHours[] hours = [.. Enum.GetValues<DayOfWeek>().Select(d => Open(d, opens, closes))];
+        DateTimeOffset[] sameDay = [At(7, 0).AddDays(-60), At(7, 0).AddDays(-59).AddTicks(-1)];
+
+        sameDay.ShouldAllBe(now => FreeHours.IsTooFarAhead(Baku, hours, At(day, hour).ToUniversalTime(), now.ToUniversalTime()) == tooFar);
+    }
+
     [Fact]
     public void A_hole_in_the_price_grid_should_have_no_starts_and_a_price_change_should_be_split()
     {
