@@ -11,7 +11,7 @@ namespace Bookings.Data;
 /// <summary>
 /// Ordinary bookings for the chart of the dashboard, from the 1st of the month before until some days ahead. They have no match, which
 /// the real flow never does: a match would change ratings and no-shows. The same slot always gets the same answer, so running it again
-/// adds only what is missing. The hours of the matches of <see cref="DevelopmentSeed"/> stay free, and in the evenings to come so
+/// adds only what is missing. The hours of the matches of <see cref="DevelopmentSeed"/> and of championship games stay free, and in the evenings to come so
 /// do two fields in two complexes, for a booking that is shown live.
 /// </summary>
 internal static class ScheduleSeed
@@ -130,6 +130,7 @@ internal static class ScheduleSeed
 
     private static bool IsKeptFree(Slot slot, DateOnly day, DateOnly today) =>
         DevelopmentSeed.IsHourOfMatch(FieldIds[slot.Field], slot.Hour)
+        || (slot is { Field: 0, Hour: 19 or 20 } && day >= today)   // the semi-finals of Championships are always tomorrow
         || (slot.IsEvening && day >= today && FieldIds[slot.Field] == FreeInTheEvening);
 
     /// <summary>Fuller in the evening and at the weekend, and this month than the last one. Null: nobody plays.</summary>

@@ -134,6 +134,23 @@ public static class BookingsModule
         return ofMatches;
     }
 
+    /// <summary>Part of the --seed step: the hours of the seeded championship games, what <c>SeedChampionshipsAsync</c> returned.</summary>
+    public static async Task SeedGameHoursAsync(
+        this IServiceProvider services,
+        IReadOnlyList<(Guid GameId, long RequestNo, Guid FieldId, DateTimeOffset StartsAt, DateTimeOffset EndsAt)> hours,
+        CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        await GameHoursSeed.RunAsync(
+            scope.ServiceProvider.GetRequiredService<BookingsDbContext>(),
+            scope.ServiceProvider.GetRequiredService<IDbContextOutbox<BookingsDbContext>>(),
+            scope.ServiceProvider.GetRequiredService<BookingTransitions>(),
+            scope.ServiceProvider.GetRequiredService<IFieldsQueries>(),
+            hours,
+            scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
+            cancellationToken);
+    }
+
     internal static void ConfigureDbContext(DbContextOptionsBuilder options, string connectionString) =>
         options
             .UseNpgsql(connectionString, pg => pg.MigrationsHistoryTable("__EFMigrationsHistory", Schema))

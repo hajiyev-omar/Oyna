@@ -323,6 +323,10 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
         const string open = "1Registration16:Approved4,Rejected1,Waiting3";
         await using var factory = new DevelopmentFactory(postgres, files.Settings);
         _ = factory.Services;
+        await ScalarAsync("""
+            DELETE FROM championships.goals; DELETE FROM championships.team_times; DELETE FROM championships.games;
+            DELETE FROM bookings.game_slots; DELETE FROM bookings.bookings WHERE kind = 'Championship'
+            """);
         foreach (var table in new[] { "squad_players", "applications", "championships" })
         {
             await ScalarAsync($"""

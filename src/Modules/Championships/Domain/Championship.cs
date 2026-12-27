@@ -231,6 +231,17 @@ internal sealed class Championship
         return true;
     }
 
+    /// <summary>
+    /// Before there were games an admin could finish a championship without a winner. Only the seed step uses this, to repair such a row.
+    /// </summary>
+    public void ReturnToGames()
+    {
+        if (Status == ChampionshipStatus.Finished && WinnerTeamId is null)
+        {
+            Move(ChampionshipStatus.Running);
+        }
+    }
+
     public bool IsDayOfPlay(DateTimeOffset at) => BakuTime.DateOf(at) is var day && day >= StartsOn && day <= EndsOn;
 
     public Result Cancel(string reason)

@@ -6,6 +6,7 @@ using Championships.Features.Admin;
 using Championships.Timers;
 using Common.Endpoints;
 using Common.Messaging;
+using Fields.Contracts;
 using FluentValidation;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -89,14 +90,17 @@ public static class ChampionshipsModule
 
     /// <summary>Part of the --seed step, Development only (checked in Api).</summary>
     /// <param name="teamIds">What <c>SeedTeamsAsync</c> returned.</param>
-    public static async Task SeedChampionshipsAsync(
+    /// <returns>The hours of the games, for <c>SeedGameHoursAsync</c>.</returns>
+    public static async Task<IReadOnlyList<(Guid GameId, long RequestNo, Guid FieldId, DateTimeOffset StartsAt, DateTimeOffset EndsAt)>> SeedChampionshipsAsync(
         this IServiceProvider services, IReadOnlyList<Guid> teamIds, IReadOnlyList<Guid> playerIds, CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
-        await DevelopmentSeed.RunAsync(
+        return await DevelopmentSeed.RunAsync(
             scope.ServiceProvider.GetRequiredService<ChampionshipsDbContext>(),
             scope.ServiceProvider.GetRequiredService<IDbContextOutbox<ChampionshipsDbContext>>(),
             scope.ServiceProvider.GetRequiredService<ITeamsQueries>(),
+            scope.ServiceProvider.GetRequiredService<IFieldsQueries>(),
+            scope.ServiceProvider.GetRequiredService<IBookingsQueries>(),
             teamIds,
             playerIds,
             scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),

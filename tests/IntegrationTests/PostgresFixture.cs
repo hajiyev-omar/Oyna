@@ -51,6 +51,27 @@ public sealed class PostgresFixture : IAsyncLifetime
         ConnectionString = connectionString;
         DataSource = NpgsqlDataSource.Create(connectionString);
 
+        _host = BuildModules(connectionString);
+        await Services.MigrateAllAsync(CancellationToken.None);
+    }
+
+    /// <summary>A database next to the shared one, for a test that needs another day or an empty start. Migrated.</summary>
+    internal async Task<string> CreateDatabaseAsync()
+    {
+        var name = $"test_{Guid.NewGuid():N}";
+        await using (var create = DataSource.CreateCommand($"CREATE DATABASE {name}"))
+        {
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var connectionString = new NpgsqlConnectionStringBuilder(ConnectionString) { Database = name }.ConnectionString;
+        using var host = BuildModules(connectionString);
+        await host.Services.MigrateAllAsync(CancellationToken.None);
+        return connectionString;
+    }
+
+    private static IHost BuildModules(string connectionString)
+    {
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(
             new Dictionary<string, string?>(TestSecrets.Settings) { ["ConnectionStrings:Database"] = connectionString });
@@ -67,9 +88,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             .AddAccess(builder.Configuration)
             .AddChampionships(builder.Configuration);
         builder.UseWolverine(options => Messaging.Configure(options, connectionString));
-        _host = builder.Build();
-
-        await Services.MigrateAllAsync(CancellationToken.None);
+        return builder.Build();
     }
 
     /// <summary>

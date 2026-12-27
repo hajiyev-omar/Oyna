@@ -35,6 +35,8 @@ internal sealed class Tournament(Championship championship, IReadOnlyCollection<
 
     public Game? Find(Guid gameId) => _games.SingleOrDefault(g => g.Id == gameId);
 
+    public Application TeamOf(Guid applicationId) => _teams[applicationId];
+
     public Guid? TeamIdOf(Guid? applicationId) => applicationId is { } id ? _teams[id].TeamId : null;
 
     // ---- the time ----

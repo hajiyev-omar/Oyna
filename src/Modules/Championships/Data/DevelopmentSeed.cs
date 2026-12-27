@@ -1,5 +1,7 @@
+using Bookings.Contracts;
 using Championships.Domain;
 using Common.Text;
+using Fields.Contracts;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 using Teams.Contracts;
@@ -10,10 +12,12 @@ namespace Championships.Data;
 
 /// <summary>
 /// A championship in every status for local work, made with the rules of the domain. Another one of a kind is added only when the last
-/// one has moved on: its registration has ended, it was started, finished, published or deleted. No lines in the log: no admin did it.
+/// one has moved on: its registration has ended, it was started, finished, published or deleted, or somebody has entered the score that
+/// the running one waits for. Also repairs championships from the time before there were games. No lines in the log: no admin did it.
 /// </summary>
 internal static class DevelopmentSeed
 {
+    private const string IdPrefix = "5eed0000-0000-4000-d000-";
     private const int SquadSize = 8;
     private const int Yasamal = 0;
     private const int Lions = 1;
@@ -32,10 +36,13 @@ internal static class DevelopmentSeed
     private sealed record Kind(
         int Number, ChampionshipStatus Status, ChampionshipForm Form, int PublishedOn, int[] Teams, int[] Waiting, int? Rejected = null);
 
-    public static async Task RunAsync(
+    /// <returns>The hours of the seeded games, for Bookings.</returns>
+    public static async Task<IReadOnlyList<(Guid GameId, long RequestNo, Guid FieldId, DateTimeOffset StartsAt, DateTimeOffset EndsAt)>> RunAsync(
         ChampionshipsDbContext db,
         IDbContextOutbox<ChampionshipsDbContext> outbox,
         ITeamsQueries teams,
+        IFieldsQueries fields,
+        IBookingsQueries bookings,
         IReadOnlyList<Guid> teamIds,
         IReadOnlyList<Guid> playerIds,
         DateTimeOffset now,
@@ -44,16 +51,29 @@ internal static class DevelopmentSeed
         // A team can be missing: a name was taken, or somebody has changed the team since the last run.
         var cards = await teams.GetCardsAsync(teamIds, cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var hours = await SeedHours.LoadAsync(db, fields, bookings, BakuTime.DateOf(now), cancellationToken);
+        var games = new GameSeed(db, hours, AdminId, now);
+        await RepairAsync(db, games, cancellationToken);
         foreach (var kind in Kinds(BakuTime.DateOf(now)))
         {
             var present = (await db.Championships.AsNoTracking().ToListAsync(cancellationToken))
                 .Where(c => c.Id.ToString().StartsWith(Prefix(kind.Number), StringComparison.Ordinal)).ToList();
-            if (present.Any(c => IsStillThere(c, kind, now)))
+            if (present.Any(c => IsStillThere(c, kind, now)) || (kind.Status == ChampionshipStatus.Running
+                && await RefreshAsync(db, games, [.. present.Select(c => c.Id)], teamIds[Yasamal], cancellationToken)))
             {
                 continue;
             }
 
-            var championship = Add(db, kind, present.Count + 1, cards, teamIds, playerIds, now);
+            var (championship, approved) = Add(db, kind, present.Count + 1, cards, teamIds, playerIds, now);
+            if (kind.Status == ChampionshipStatus.Running)
+            {
+                await games.PlayUntilOneScoreIsMissingAsync(games.CreateGames(championship, approved), teamIds[Yasamal], cancellationToken);
+            }
+            else if (kind.Status == ChampionshipStatus.Finished)
+            {
+                await games.PlayLeagueAsync(games.CreateGames(championship, approved), cancellationToken);
+            }
+
             if (championship.NextStepAt is { } next)
             {
                 await outbox.ScheduleAsync(new ChampionshipsModule.DateReached(championship.Id), next + Championship.TimerDelay);
@@ -63,15 +83,75 @@ internal static class DevelopmentSeed
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         await outbox.FlushOutgoingMessagesAsync();
+        return
+        [
+            .. (await db.Games.AsNoTracking().ToListAsync(cancellationToken))
+                .Where(g => g.Slot is not null && g.ChampionshipId.ToString().StartsWith(IdPrefix, StringComparison.Ordinal))
+                .Select(g => (g.Id, g.RequestNo, g.Slot!.FieldId, g.Slot.StartsAt, g.Slot.EndsAt)),
+        ];
     }
 
-    private static string Prefix(int kind) => $"5eed0000-0000-4000-d000-{kind:D4}";
+    /// <summary>
+    /// Nothing may be running with groups and without games, or finished without a winner: the call that finished a championship by hand
+    /// is gone. The seeded ones are played as well; anything else gets its games, and the admin goes on.
+    /// </summary>
+    private static async Task RepairAsync(ChampionshipsDbContext db, GameSeed games, CancellationToken cancellationToken)
+    {
+        var broken = await db.Championships
+            .Where(c => c.GroupsFormedAt != null && c.Status != ChampionshipStatus.Cancelled && !db.Games.Any(g => g.ChampionshipId == c.Id))
+            .ToListAsync(cancellationToken);
+        foreach (var championship in broken)
+        {
+            var approved = await db.Applications.Include(a => a.Squad)
+                .Where(a => a.ChampionshipId == championship.Id && a.Status == ApplicationStatus.Approved).ToListAsync(cancellationToken);
+            championship.ReturnToGames();
+            var tournament = games.CreateGames(championship, approved);
+            if (IsOf(championship, ChampionshipKinds.Running))
+            {
+                await games.PlayGroupsAsync(tournament, cancellationToken);
+            }
+            else if (IsOf(championship, ChampionshipKinds.Finished))
+            {
+                await games.PlayLeagueAsync(tournament, cancellationToken);
+            }
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>One that still waits for the score, with the semi-finals tomorrow.</summary>
+    private static async Task<bool> RefreshAsync(
+        ChampionshipsDbContext db, GameSeed games, IReadOnlyCollection<Guid> ids, Guid hero, CancellationToken cancellationToken)
+    {
+        foreach (var championship in await db.Championships.Where(c => ids.Contains(c.Id)).ToListAsync(cancellationToken))
+        {
+            if (await games.RefreshAsync(await games.LoadAsync(championship, cancellationToken), hero, cancellationToken))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Numbers of the kinds that have games.</summary>
+    private static class ChampionshipKinds
+    {
+        public const int Running = 4;
+        public const int Finished = 5;
+    }
+
+    private static bool IsOf(Championship championship, int kind) =>
+        championship.Id.ToString().StartsWith(Prefix(kind), StringComparison.Ordinal);
+
+    private static string Prefix(int kind) => $"{IdPrefix}{kind:D4}";
 
     private static bool IsStillThere(Championship championship, Kind kind, DateTimeOffset now) =>
         championship.Status == kind.Status && championship.Status switch
         {
             ChampionshipStatus.Registration => championship.IsRegistrationOpen(now),
             ChampionshipStatus.Closed => championship.StartsOn > BakuTime.DateOf(now),
+            ChampionshipStatus.Running => false,   // see RefreshAsync
             _ => true,
         };
 
@@ -91,10 +171,12 @@ internal static class DevelopmentSeed
         new(3, ChampionshipStatus.Closed,
             Form("Novruz Kuboku", "Кубок Новруз", "Novruz Cup", PlaySystem.GroupsPlayOff, 8, today, 6, 8, -1),
             PublishedOn: -15, Teams: More(8), Waiting: []),
-        new(4, ChampionshipStatus.Running,
-            Form("Bakı Şəhər Kuboku", "Кубок города Баку", "Baku City Cup", PlaySystem.GroupsPlayOff, 8, today, -2, 9, -6),
-            PublishedOn: -20, Teams: More(8), Waiting: []),
-        new(5, ChampionshipStatus.Finished,
+
+        // One score is missing: then Yasamal FC knows who comes tomorrow.
+        new(ChampionshipKinds.Running, ChampionshipStatus.Running,
+            Form("Bakı Şəhər Kuboku", "Кубок города Баку", "Baku City Cup", PlaySystem.GroupsPlayOff, 8, today, -6, 9, -10),
+            PublishedOn: -24, Teams: [Yasamal, .. More(7)], Waiting: []),
+        new(ChampionshipKinds.Finished, ChampionshipStatus.Finished,
             Form("Payız Liqası", "Осенняя лига", "Autumn League", PlaySystem.League, 6, today, -40, -10, -45),
             PublishedOn: -60, Teams: More(6), Waiting: []),
         new(6, ChampionshipStatus.Cancelled,
@@ -117,7 +199,7 @@ internal static class DevelopmentSeed
         az, ru, en, "5x5", system, places, today.AddDays(starts), today.AddDays(ends), today.AddDays(registration), SquadSize, ComplexIds,
         CorporateOnly: false, MinTeamRating: null, EntryFeeMinor: 4000, FirstPrizeMinor: 80000, SecondPrizeMinor: 30000, ThirdPrizeMinor: null);
 
-    private static Championship Add(
+    private static (Championship Championship, IReadOnlyList<Application> Approved) Add(
         ChampionshipsDbContext db,
         Kind kind,
         int number,
@@ -127,12 +209,19 @@ internal static class DevelopmentSeed
         DateTimeOffset now)
     {
         var publishedAt = now.AddDays(kind.PublishedOn);
+        var suffix = number == 1 ? string.Empty : $" {number}";
         var championship = Championship.Create(
-            Guid.Parse($"{Prefix(kind.Number)}{number:D8}"), AdminId, kind.Form, publishedAt.AddHours(-1));
+            Guid.Parse($"{Prefix(kind.Number)}{number:D8}"),
+            AdminId,
+            kind.Form with
+            {
+                NameAz = kind.Form.NameAz + suffix, NameRu = kind.Form.NameRu + suffix, NameEn = kind.Form.NameEn is { } en ? en + suffix : null,
+            },
+            publishedAt.AddHours(-1));
         db.Championships.Add(championship);
         if (kind.Status == ChampionshipStatus.Draft)
         {
-            return championship;
+            return (championship, []);
         }
 
         Do(championship.Publish(championship.Version, publishedAt));
@@ -162,20 +251,14 @@ internal static class DevelopmentSeed
                 var closedAt = BakuTime.DayStart(kind.Form.RegistrationUntil!.Value.AddDays(1)).AddHours(10);
                 championship.Advance(closedAt);
                 Do(GroupPlan.Form(championship, approved, cards, closedAt));
-                championship.Advance(now);
-                if (kind.Status == ChampionshipStatus.Finished)
-                {
-                    Guid[] first = [.. approved.OrderBy(a => a.DrawOrder).Take(3).Select(a => a.TeamId)];
-                    championship.Finish(new Places(first[0], first[1], first[2]));
-                }
-
+                championship.Advance(now);   // the last score finishes it
                 break;
             default:
                 championship.Advance(now);
                 break;
         }
 
-        return championship;
+        return (championship, approved);
 
         // Every three hours after the publishing. Null when the team cannot give a squad.
         Application? Apply(int team, int order)

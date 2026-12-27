@@ -61,16 +61,10 @@ internal sealed class GameStore(
             : Result.Success();
     }
 
-    private sealed record State(long RequestNo, int ResultNo, HashSet<(Guid TeamId, bool IsPending, GameSlot Slot)> Times);
+    private sealed record State(long RequestNo, int ResultNo, HashSet<(Guid TeamId, bool IsPending, NpgsqlRange<DateTime> Period)> Times);
 
-    private static HashSet<(Guid TeamId, bool IsPending, GameSlot Slot)> TimesOf(Tournament tournament, Game game) =>
-    [
-        .. from team in new[] { tournament.TeamIdOf(game.ApplicationA), tournament.TeamIdOf(game.ApplicationB) }
-           where team is not null
-           from time in new[] { (IsPending: false, game.Slot), (IsPending: true, Slot: game.Pending) }
-           where time.Slot is not null
-           select (team.Value, time.IsPending, time.Slot),
-    ];
+    private static HashSet<(Guid TeamId, bool IsPending, NpgsqlRange<DateTime> Period)> TimesOf(Tournament tournament, Game game) =>
+        [.. TeamTime.Of(tournament, game).Select(t => (t.TeamId, t.IsPending, t.Period))];
 
     /// <summary>
     /// The same rule inside one championship is in <see cref="Tournament"/>; here are the others. The locks of the teams, by id, make
@@ -95,9 +89,8 @@ internal sealed class GameStore(
         foreach (var game in changed)
         {
             var busy = new HashSet<Guid>();
-            foreach (var (team, _, slot) in TimesOf(tournament, game).Except(before[game.Id].Times))
+            foreach (var (team, _, period) in TimesOf(tournament, game).Except(before[game.Id].Times))
             {
-                var period = PeriodOf(slot);
                 if (await db.TeamTimes.AnyAsync(
                         t => t.TeamId == team && t.ChampionshipId != tournament.Championship.Id && t.Period.Overlaps(period), cancellationToken))
                 {
@@ -121,14 +114,7 @@ internal sealed class GameStore(
         // Before the new rows are inserted: two games can exchange their teams at one hour.
         var ids = changed.Select(g => g.Id).ToList();
         await db.TeamTimes.Where(t => ids.Contains(t.GameId)).ExecuteDeleteAsync(cancellationToken);
-        db.TeamTimes.AddRange(changed.SelectMany(g => TimesOf(tournament, g).Select(t => new TeamTime
-        {
-            GameId = g.Id,
-            TeamId = t.TeamId,
-            IsPending = t.IsPending,
-            ChampionshipId = tournament.Championship.Id,
-            Period = PeriodOf(t.Slot),
-        })));
+        db.TeamTimes.AddRange(changed.SelectMany(g => TeamTime.Of(tournament, g)));
         return Result.Success();
     }
 
@@ -155,6 +141,4 @@ internal sealed class GameStore(
                 tournament.TeamIdOf(game.ApplicationB)!.Value, played?.ScoreA, played?.ScoreB));
         }
     }
-
-    private static NpgsqlRange<DateTime> PeriodOf(GameSlot slot) => new(slot.StartsAt.UtcDateTime, true, slot.EndsAt.UtcDateTime, false);
 }
