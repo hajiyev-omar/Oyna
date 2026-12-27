@@ -13,6 +13,11 @@ internal enum AdminActionType
     Cancelled,
     ApplicationApproved,
     ApplicationRejected,
+    SlotChanged,
+    SlotCleared,
+    ResultEntered,
+    ResultCorrected,
+    ResultRemoved,
 }
 
 /// <summary>
@@ -32,10 +37,13 @@ internal sealed class AdminAction
 
     public Guid? ApplicationId { get; init; }
 
+    /// <summary>For everything about a time or a result, and the game that finished the championship.</summary>
+    public Guid? GameId { get; init; }
+
     /// <summary>Only for a cancellation and a rejection.</summary>
     public string? Reason { get; init; }
 
-    /// <summary>What changed: "startsOn: 2027-01-10 → 2027-01-17", a line per field.</summary>
+    /// <summary>What changed, the old and the new value: "startsOn: 2027-01-10 → 2027-01-17" or "game 7: 2:1 → 1:1", a line per field.</summary>
     public string? Details { get; init; }
 
     public DateTimeOffset At { get; init; }

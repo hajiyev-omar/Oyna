@@ -35,7 +35,39 @@ internal static class ChampionshipsErrors
     public static readonly Error ApplicationsWaiting = Error.Conflict(
         "Championships.ApplicationsWaiting", "Some applications wait for a decision.");
 
-    public static readonly Error NotOverYet = Error.Conflict("Championships.NotOverYet", "The last day has not come yet.");
+    public static readonly Error GameNotFound = Error.NotFound("Championships.GameNotFound", "No such game.");
+
+    public static readonly Error FieldNotSuitable = Error.Problem(
+        "Championships.FieldNotSuitable", "The field is in another complex, has another format or is hidden.");
+
+    public static readonly Error OutsideOpeningHours = Error.Problem("Championships.OutsideOpeningHours", "The field is closed then.");
+
+    public static readonly Error InvalidStart = Error.Problem(
+        "Championships.InvalidStart", "A game starts in the future, at :00 or :30.");
+
+    public static readonly Error OutsideDays = Error.Problem("Championships.OutsideDays", "This is not a day of the championship.");
+
+    public static readonly Error TooFarAhead = Error.Problem("Championships.TooFarAhead", "This day is too far ahead.");
+
+    public static readonly Error SlotTaken = Error.Conflict("Championships.SlotTaken", "The hour is taken.");
+
+    public static readonly Error SlotPending = Error.Conflict("Championships.SlotPending", "The last change of the time is not done yet.");
+
+    public static readonly Error HasResult = Error.Conflict("Championships.HasResult", "The game has a result.");
+
+    public static readonly Error PenaltiesNeeded = Error.Problem(
+        "Championships.PenaltiesNeeded", "A draw in the play-off needs penalties with a winner.");
+
+    public static readonly Error PenaltiesNotAllowed = Error.Problem(
+        "Championships.PenaltiesNotAllowed", "Penalties are only for a draw in the play-off.");
+
+    public static readonly Error LoserNotHere = Error.Validation("Validation.LoserTeamId", "The loser is one of the two teams.");
+
+    public static readonly Error ResultConflict = Error.Conflict("Championships.ResultConflict", "The result was changed meanwhile.");
+
+    public static readonly Error GameNotStarted = Error.Conflict("Championships.GameNotStarted", "The game has not started.");
+
+    public static readonly Error TeamsUnknown = Error.Conflict("Championships.TeamsUnknown", "The teams of the game are not known yet.");
 
     public static readonly Error RequestIdReused = Error.Conflict(
         "Championships.RequestIdReused", "This requestId was used with other data.");
@@ -64,6 +96,22 @@ internal static class ChampionshipsErrors
 
     public static Error PlayerTaken(IReadOnlyList<Guid> players) =>
         Error.Conflict("Championships.PlayerTaken", "Players are in another squad.").WithDetail("players", players);
+
+    /// <param name="teams">Empty when only the database noticed it.</param>
+    public static Error TeamBusy(IReadOnlyList<Guid> teams) =>
+        Error.Conflict("Championships.TeamBusy", "A team plays another game then.").WithDetail("teams", teams);
+
+    public static Error WrongOrder(IReadOnlyList<int> games) =>
+        Error.Conflict("Championships.WrongOrder", "A play-off game starts when the games before it are over.").WithDetail("games", games);
+
+    public static Error NextGamePlayed(IReadOnlyList<int> games) =>
+        Error.Conflict("Championships.NextGamePlayed", "The next games have begun with the other team.").WithDetail("games", games);
+
+    public static Error GamesOutside(IReadOnlyList<int> games) =>
+        Error.Conflict("Championships.GamesOutside", "Games are planned outside these days.").WithDetail("games", games);
+
+    public static Error GoalsNotFit(IReadOnlyList<Guid> players) =>
+        Error.Problem("Championships.GoalsNotFit", "These goals do not fit the squads and the score.").WithDetail("players", players);
 
     public static Error NotEnoughTeams(int needed) =>
         Error.Conflict("Championships.NotEnoughTeams", "There are not enough teams.").WithDetail("needed", needed);

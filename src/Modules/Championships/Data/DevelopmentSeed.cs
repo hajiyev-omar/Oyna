@@ -165,7 +165,8 @@ internal static class DevelopmentSeed
                 championship.Advance(now);
                 if (kind.Status == ChampionshipStatus.Finished)
                 {
-                    Do(championship.Finish(now));
+                    Guid[] first = [.. approved.OrderBy(a => a.DrawOrder).Take(3).Select(a => a.TeamId)];
+                    championship.Finish(new Places(first[0], first[1], first[2]));
                 }
 
                 break;

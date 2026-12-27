@@ -13,7 +13,7 @@ using SharedKernel;
 
 namespace Championships.Features.Admin;
 
-/// <summary>POST /admin/championships/{id}/cancel: the players see the reason.</summary>
+/// <summary>POST /admin/championships/{id}/cancel: the players see the reason, and hours that have not begun are free again.</summary>
 internal static class CancelChampionship
 {
     internal sealed record Request([property: Description("Shown to the players as is")] string Reason);
@@ -25,19 +25,19 @@ internal static class CancelChampionship
         public Validator() => RuleFor(c => c.Reason).ValidReason();
     }
 
-    internal sealed class Handler(ChampionshipStore store, ChampionshipViews views) : ICommandHandler<Command, AdminChampionship>
+    internal sealed class Handler(ChampionshipStore store, GameStore games, ChampionshipViews views) : ICommandHandler<Command, AdminChampionship>
     {
         public async Task<Result<AdminChampionship>> Handle(Command command, CancellationToken cancellationToken)
         {
-            var result = await store.ChangeAsync(command.Id, (championship, now) =>
+            var result = await games.ChangeAsync(command.Id, (tournament, now) =>
             {
-                var changed = championship.Cancel(command.Reason);
+                var changed = tournament.Cancel(command.Reason, command.AdminId, now);
                 if (changed.IsSuccess)
                 {
-                    store.Log(command.AdminId, AdminActionType.Cancelled, championship.Id, now, reason: command.Reason);
+                    store.Log(command.AdminId, AdminActionType.Cancelled, command.Id, now, reason: command.Reason);
                 }
 
-                return Task.FromResult(changed);
+                return changed;
             }, cancellationToken);
             return result.IsFailure ? result.Error : await views.AdminAsync(command.Id, cancellationToken);
         }

@@ -40,7 +40,7 @@ public sealed class ChampionshipRaceTests(PostgresFixture postgres) : IAsyncLife
     [Fact]
     public async Task The_last_place_should_go_to_one_team()
     {
-        var teams = await TeamsAsync(5);
+        var teams = await _harness.TeamsAsync(5);
         for (var round = 0; round < Rounds; round++)
         {
             var id = await _harness.PublishedAsync(("system", "League"), ("places", 3));
@@ -104,7 +104,7 @@ public sealed class ChampionshipRaceTests(PostgresFixture postgres) : IAsyncLife
     [Fact]
     public async Task Applying_against_closing_should_not_leave_an_application_after_the_groups()
     {
-        var teams = await TeamsAsync(4);
+        var teams = await _harness.TeamsAsync(4);
         for (var round = 0; round < Rounds; round++)
         {
             var id = await _harness.PublishedAsync(("system", "League"), ("places", 8));
@@ -152,16 +152,5 @@ public sealed class ChampionshipRaceTests(PostgresFixture postgres) : IAsyncLife
 
             answers.ShouldBe(["Created", "Championships.RequestIdReused"], ignoreOrder: true);
         }
-    }
-
-    private async Task<List<TestTeam>> TeamsAsync(int count)
-    {
-        var teams = new List<TestTeam>();
-        for (var i = 0; i < count; i++)
-        {
-            teams.Add(await _harness.TeamAsync());
-        }
-
-        return teams;
     }
 }

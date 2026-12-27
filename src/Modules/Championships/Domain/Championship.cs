@@ -15,6 +15,9 @@ internal enum ChampionshipStatus
     Cancelled,
 }
 
+/// <summary>Ids of teams.</summary>
+internal sealed record Places(Guid Winner, Guid Second, Guid Third);
+
 /// <summary>
 /// The states and the rules of docs/api/championships.yaml. Changed only through <c>ChampionshipStore.ChangeAsync</c>, under the lock
 /// of its row. Days are Baku days.
@@ -79,6 +82,13 @@ internal sealed class Championship
     public DateTimeOffset? GroupsFormedAt { get; private set; }
 
     public string? CancelReason { get; private set; }
+
+    /// <summary>The first three, only from the results of the games.</summary>
+    public Guid? WinnerTeamId { get; private set; }
+
+    public Guid? SecondTeamId { get; private set; }
+
+    public Guid? ThirdTeamId { get; private set; }
 
     public ChampionshipForm Form => new(
         NameAz, NameRu, NameEn, Format, PlaySystem, Places, StartsOn, EndsOn, RegistrationUntil, SquadSize, ComplexIds, CorporateOnly,
@@ -208,21 +218,20 @@ internal sealed class Championship
         return Result.Success();
     }
 
-    public Result Finish(DateTimeOffset now)
+    /// <summary>After the last result, and again when one is corrected. True when this has finished it.</summary>
+    public bool Finish(Places places)
     {
-        if (Status != ChampionshipStatus.Running)
+        (WinnerTeamId, SecondTeamId, ThirdTeamId) = (places.Winner, places.Second, places.Third);
+        if (Status == ChampionshipStatus.Finished)
         {
-            return WrongStatus();
-        }
-
-        if (BakuTime.DateOf(now) < EndsOn)
-        {
-            return ChampionshipsErrors.NotOverYet;
+            return false;
         }
 
         Move(ChampionshipStatus.Finished);
-        return Result.Success();
+        return true;
     }
+
+    public bool IsDayOfPlay(DateTimeOffset at) => BakuTime.DateOf(at) is var day && day >= StartsOn && day <= EndsOn;
 
     public Result Cancel(string reason)
     {
@@ -257,7 +266,7 @@ internal sealed class Championship
             ChampionshipStatus.Registration =>
                 [Names.Az, Names.Ru, Names.En, Names.ComplexIds, Names.StartsOn, Names.EndsOn, Names.RegistrationUntil],
             ChampionshipStatus.Closed => [Names.Az, Names.Ru, Names.En, Names.ComplexIds, Names.StartsOn, Names.EndsOn],
-            ChampionshipStatus.Running => [Names.Az, Names.Ru, Names.En, Names.ComplexIds],
+            ChampionshipStatus.Running => [Names.Az, Names.Ru, Names.En, Names.ComplexIds, Names.EndsOn],
             _ => [],
         };
         return changed.Except(editable).ToList() is { Count: > 0 } locked ? ChampionshipsErrors.FieldsLocked(locked)

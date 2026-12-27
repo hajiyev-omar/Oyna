@@ -12,6 +12,10 @@ internal sealed class ChampionshipsDbContext(DbContextOptions<ChampionshipsDbCon
 
     public DbSet<SquadPlayer> SquadPlayers => Set<SquadPlayer>();
 
+    public DbSet<Game> Games => Set<Game>();
+
+    public DbSet<TeamTime> TeamTimes => Set<TeamTime>();
+
     public DbSet<AdminAction> AdminActions => Set<AdminAction>();
 
     public DbSet<IdempotentRequest> Requests => Set<IdempotentRequest>();

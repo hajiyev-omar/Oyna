@@ -280,7 +280,6 @@ public sealed class ManageChampionshipTests(PostgresFixture postgres) : IAsyncLi
         await _harness.TimerAtAsync(id, _harness.Today.AddDays(20));
 
         (await _harness.StatusAsync(id)).ShouldBe("Closed");
-        await ShouldFailAsync(await _harness.DoAsync(id, "finish"), HttpStatusCode.Conflict, "Championships.WrongStatus");
     }
 
     [Fact]

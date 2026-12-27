@@ -1,3 +1,5 @@
+using Bookings.Contracts;
+using Championships.Consumers;
 using Championships.Data;
 using Championships.Features;
 using Championships.Features.Admin;
@@ -16,7 +18,8 @@ using Wolverine.EntityFrameworkCore;
 namespace Championships;
 
 /// <summary>
-/// Championships, applications of teams and groups. Needs <c>AddTeams</c>, <c>AddPlayers</c>, <c>AddFields</c> and <c>AddIdentity</c>.
+/// Championships, applications of teams, groups and games. Needs <c>AddTeams</c>, <c>AddPlayers</c>, <c>AddFields</c>, <c>AddBookings</c>
+/// and <c>AddIdentity</c>.
 /// </summary>
 public static class ChampionshipsModule
 {
@@ -37,9 +40,12 @@ public static class ChampionshipsModule
         services.TryAddSingleton(TimeProvider.System);
 
         services.AddScoped<ChampionshipStore>();
+        services.AddScoped<GameStore>();
         services.AddScoped<ChampionshipViews>();
+        services.AddScoped<GameViews>();
         services.AddScoped<AdminApplications>();
         services.AddScoped<DateReachedTimer>();
+        services.AddScoped<GameSlotAnswerConsumer>();
 
         services.AddModuleHandlers(typeof(ChampionshipsModule).Assembly);
         services.AddValidatorsFromAssembly(typeof(ChampionshipsModule).Assembly, includeInternalTypes: true);
@@ -56,6 +62,22 @@ public static class ChampionshipsModule
     {
         await using var scope = scopes.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<DateReachedTimer>().RunAsync(message.ChampionshipId, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleGameSlotTakenAsync(
+        IServiceScopeFactory scopes, GameSlotTakenV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<GameSlotAnswerConsumer>().HandleAsync(message, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleGameSlotRefusedAsync(
+        IServiceScopeFactory scopes, GameSlotRefusedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<GameSlotAnswerConsumer>().HandleAsync(message, cancellationToken);
     }
 
     /// <summary>Applies pending migrations of this module. Called only from the separate --migrate step.</summary>

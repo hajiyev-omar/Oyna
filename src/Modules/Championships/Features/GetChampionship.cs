@@ -74,7 +74,8 @@ internal static class GetChampionship
             var now = clock.GetUtcNow();
             var approved = await db.ApprovedAsync([championship.Id], cancellationToken);
             var complexes = await fields.GetComplexesAsync(championship.ComplexIds, cancellationToken);
-            return new Response(ChampionshipCard.Of(championship, approved.GetValueOrDefault(championship.Id), now))
+            var places = await ChampionshipCard.PlacesAsync(teams, [championship], cancellationToken);
+            return new Response(ChampionshipCard.Of(championship, approved.GetValueOrDefault(championship.Id), places, now))
             {
                 PlannedGroups = championship.PlaySystem == PlaySystem.GroupsPlayOff ? GroupPlan.GroupsFor(championship.Places!.Value) : null,
                 SquadSize = championship.SquadSize!.Value,

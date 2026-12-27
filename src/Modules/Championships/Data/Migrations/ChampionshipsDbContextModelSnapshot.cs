@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+using NpgsqlTypes;
 
 #nullable disable
 
@@ -23,6 +24,34 @@ namespace Championships.Data.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("Championships.Data.TeamTime", b =>
+                {
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("game_id");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("team_id");
+
+                    b.Property<bool>("IsPending")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_pending");
+
+                    b.Property<Guid>("ChampionshipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("championship_id");
+
+                    b.Property<NpgsqlRange<DateTime>>("Period")
+                        .HasColumnType("tstzrange")
+                        .HasColumnName("period");
+
+                    b.HasKey("GameId", "TeamId", "IsPending")
+                        .HasName("pk_team_times");
+
+                    b.ToTable("team_times", "championships");
+                });
 
             modelBuilder.Entity("Championships.Domain.AdminAction", b =>
                 {
@@ -55,6 +84,10 @@ namespace Championships.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("details");
 
+                    b.Property<Guid?>("GameId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("game_id");
+
                     b.Property<string>("Reason")
                         .HasColumnType("text")
                         .HasColumnName("reason");
@@ -65,14 +98,19 @@ namespace Championships.Data.Migrations
                     b.HasIndex("ApplicationId")
                         .HasDatabaseName("ix_admin_actions_application_id");
 
+                    b.HasIndex("GameId")
+                        .HasDatabaseName("ix_admin_actions_game_id");
+
                     b.HasIndex("ChampionshipId", "At")
                         .HasDatabaseName("ix_admin_actions_championship_id_at");
 
                     b.ToTable("admin_actions", "championships", t =>
                         {
-                            t.HasCheckConstraint("ck_action", "action IN ('DraftCreated', 'DraftDeleted', 'Published', 'Changed', 'RegistrationClosed', 'RegistrationReopened', 'GroupsFormed', 'Finished', 'Cancelled', 'ApplicationApproved', 'ApplicationRejected')");
+                            t.HasCheckConstraint("ck_action", "action IN ('DraftCreated', 'DraftDeleted', 'Published', 'Changed', 'RegistrationClosed', 'RegistrationReopened', 'GroupsFormed', 'Finished', 'Cancelled', 'ApplicationApproved', 'ApplicationRejected', 'SlotChanged', 'SlotCleared', 'ResultEntered', 'ResultCorrected', 'ResultRemoved')");
 
                             t.HasCheckConstraint("ck_application", "(action IN ('ApplicationApproved', 'ApplicationRejected')) = (application_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_game", "action = 'Finished' OR (action LIKE 'Slot%' OR action LIKE 'Result%') = (game_id IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_reason", "(action IN ('Cancelled', 'ApplicationRejected')) = (reason IS NOT NULL)");
                         });
@@ -261,6 +299,10 @@ namespace Championships.Data.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("second_prize_minor");
 
+                    b.Property<Guid?>("SecondTeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("second_team_id");
+
                     b.Property<int?>("SquadSize")
                         .HasColumnType("integer")
                         .HasColumnName("squad_size");
@@ -278,9 +320,17 @@ namespace Championships.Data.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("third_prize_minor");
 
+                    b.Property<Guid?>("ThirdTeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("third_team_id");
+
                     b.Property<int>("Version")
                         .HasColumnType("integer")
                         .HasColumnName("version");
+
+                    b.Property<Guid?>("WinnerTeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("winner_team_id");
 
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()
@@ -315,6 +365,206 @@ namespace Championships.Data.Migrations
                             t.HasCheckConstraint("ck_squad_size", "squad_size BETWEEN 5 AND 16");
 
                             t.HasCheckConstraint("ck_status", "status IN ('Draft', 'Registration', 'Closed', 'Running', 'Finished', 'Cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("Championships.Domain.Game", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ApplicationA")
+                        .HasColumnType("uuid")
+                        .HasColumnName("application_a");
+
+                    b.Property<Guid?>("ApplicationB")
+                        .HasColumnType("uuid")
+                        .HasColumnName("application_b");
+
+                    b.Property<Guid>("ChampionshipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("championship_id");
+
+                    b.Property<string>("FromA")
+                        .HasColumnType("text")
+                        .HasColumnName("from_a");
+
+                    b.Property<string>("FromB")
+                        .HasColumnType("text")
+                        .HasColumnName("from_b");
+
+                    b.Property<int?>("GroupNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("group_no");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<Guid?>("PendingBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pending_by");
+
+                    b.Property<long>("RequestNo")
+                        .HasColumnType("bigint")
+                        .HasColumnName("request_no");
+
+                    b.Property<string>("ResultKind")
+                        .HasColumnType("text")
+                        .HasColumnName("result_kind");
+
+                    b.Property<int>("ResultNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("result_no");
+
+                    b.Property<int?>("ResultPenaltiesA")
+                        .HasColumnType("integer")
+                        .HasColumnName("result_penalties_a");
+
+                    b.Property<int?>("ResultPenaltiesB")
+                        .HasColumnType("integer")
+                        .HasColumnName("result_penalties_b");
+
+                    b.Property<int?>("ResultScoreA")
+                        .HasColumnType("integer")
+                        .HasColumnName("result_score_a");
+
+                    b.Property<int?>("ResultScoreB")
+                        .HasColumnType("integer")
+                        .HasColumnName("result_score_b");
+
+                    b.Property<int?>("Round")
+                        .HasColumnType("integer")
+                        .HasColumnName("round");
+
+                    b.Property<string>("SlotProblem")
+                        .HasColumnType("text")
+                        .HasColumnName("slot_problem");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("stage");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Pending", "Championships.Domain.Game.Pending#GameSlot", b1 =>
+                        {
+                            b1.Property<string>("ComplexName")
+                                .IsRequired()
+                                .HasColumnType("text")
+                                .HasColumnName("pending_complex_name");
+
+                            b1.Property<DateTimeOffset>("EndsAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("pending_ends_at");
+
+                            b1.Property<Guid>("FieldId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("pending_field_id");
+
+                            b1.Property<string>("FieldName")
+                                .IsRequired()
+                                .HasColumnType("text")
+                                .HasColumnName("pending_field_name");
+
+                            b1.Property<DateTimeOffset>("StartsAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("pending_starts_at");
+                        });
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Slot", "Championships.Domain.Game.Slot#GameSlot", b1 =>
+                        {
+                            b1.Property<string>("ComplexName")
+                                .IsRequired()
+                                .HasColumnType("text")
+                                .HasColumnName("slot_complex_name");
+
+                            b1.Property<DateTimeOffset>("EndsAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("slot_ends_at");
+
+                            b1.Property<Guid>("FieldId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("slot_field_id");
+
+                            b1.Property<string>("FieldName")
+                                .IsRequired()
+                                .HasColumnType("text")
+                                .HasColumnName("slot_field_name");
+
+                            b1.Property<DateTimeOffset>("StartsAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("slot_starts_at");
+                        });
+
+                    b.HasKey("Id")
+                        .HasName("pk_games");
+
+                    b.HasIndex("ApplicationA", "ChampionshipId")
+                        .HasDatabaseName("ix_games_application_a_championship_id");
+
+                    b.HasIndex("ApplicationB", "ChampionshipId")
+                        .HasDatabaseName("ix_games_application_b_championship_id");
+
+                    b.HasIndex("ChampionshipId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_games_championship_id_number");
+
+                    b.ToTable("games", "championships", t =>
+                        {
+                            t.HasCheckConstraint("ck_group", "num_nonnulls(group_no, round) = CASE stage WHEN 'Group' THEN 2 ELSE 0 END");
+
+                            t.HasCheckConstraint("ck_numbers", "number > 0 AND request_no >= 0 AND result_no >= 0");
+
+                            t.HasCheckConstraint("ck_penalties", "CASE WHEN stage <> 'Group' AND result_score_a = result_score_b\n     THEN num_nulls(result_penalties_a, result_penalties_b) = 0 AND result_penalties_a <> result_penalties_b\n     ELSE num_nonnulls(result_penalties_a, result_penalties_b) = 0 END");
+
+                            t.HasCheckConstraint("ck_pending", "num_nulls(pending_field_id, pending_field_name, pending_complex_name, pending_starts_at, pending_ends_at, pending_by) IN (0, 6)\nAND pending_starts_at < pending_ends_at");
+
+                            t.HasCheckConstraint("ck_result", "CASE WHEN result_kind IS NULL THEN num_nonnulls(result_score_a, result_score_b, result_penalties_a, result_penalties_b) = 0\n     WHEN num_nulls(application_a, application_b, result_score_a, result_score_b) > 0 OR pending_by IS NOT NULL THEN false\n     WHEN result_kind = 'Technical' THEN result_score_a + result_score_b = 3 AND result_score_a * result_score_b = 0\n          AND num_nonnulls(result_penalties_a, result_penalties_b) = 0\n     WHEN result_kind = 'Played' THEN result_score_a BETWEEN 0 AND 99 AND result_score_b BETWEEN 0 AND 99\n     ELSE false END");
+
+                            t.HasCheckConstraint("ck_slot", "num_nulls(slot_field_id, slot_field_name, slot_complex_name, slot_starts_at, slot_ends_at) IN (0, 5) AND slot_starts_at < slot_ends_at");
+
+                            t.HasCheckConstraint("ck_slot_problem", "slot_problem IN ('SlotTaken', 'FieldNotSuitable', 'OutsideOpeningHours', 'TooFarAhead', 'TeamBusy')");
+
+                            t.HasCheckConstraint("ck_stage", "stage IN ('Group', 'RoundOf32', 'RoundOf16', 'QuarterFinal', 'SemiFinal', 'ThirdPlace', 'Final')");
+
+                            t.HasCheckConstraint("ck_teams", "application_a <> application_b AND (stage <> 'Group' OR num_nonnulls(application_a, application_b) = 2)");
+                        });
+                });
+
+            modelBuilder.Entity("Championships.Domain.Goal", b =>
+                {
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("game_id");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("player_id");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("application_id");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer")
+                        .HasColumnName("count");
+
+                    b.HasKey("GameId", "PlayerId")
+                        .HasName("pk_goals");
+
+                    b.HasIndex("ApplicationId", "PlayerId")
+                        .HasDatabaseName("ix_goals_application_id_player_id");
+
+                    b.ToTable("goals", "championships", t =>
+                        {
+                            t.HasCheckConstraint("ck_count", "count BETWEEN 1 AND 99");
                         });
                 });
 
@@ -383,6 +633,16 @@ namespace Championships.Data.Migrations
                     b.ToTable("requests", "championships");
                 });
 
+            modelBuilder.Entity("Championships.Data.TeamTime", b =>
+                {
+                    b.HasOne("Championships.Domain.Game", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_team_times_games_game_id");
+                });
+
             modelBuilder.Entity("Championships.Domain.AdminAction", b =>
                 {
                     b.HasOne("Championships.Domain.Application", null)
@@ -390,6 +650,12 @@ namespace Championships.Data.Migrations
                         .HasForeignKey("ApplicationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_admin_actions_applications_application_id");
+
+                    b.HasOne("Championships.Domain.Game", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_admin_actions_games_game_id");
                 });
 
             modelBuilder.Entity("Championships.Domain.Application", b =>
@@ -400,6 +666,47 @@ namespace Championships.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_applications_championships_championship_id");
+                });
+
+            modelBuilder.Entity("Championships.Domain.Game", b =>
+                {
+                    b.HasOne("Championships.Domain.Championship", null)
+                        .WithMany()
+                        .HasForeignKey("ChampionshipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_games_championships_championship_id");
+
+                    b.HasOne("Championships.Domain.Application", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationA", "ChampionshipId")
+                        .HasPrincipalKey("Id", "ChampionshipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_games_applications_application_a_championship_id");
+
+                    b.HasOne("Championships.Domain.Application", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationB", "ChampionshipId")
+                        .HasPrincipalKey("Id", "ChampionshipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_games_applications_application_b_championship_id");
+                });
+
+            modelBuilder.Entity("Championships.Domain.Goal", b =>
+                {
+                    b.HasOne("Championships.Domain.Game", null)
+                        .WithMany("Goals")
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_goals_games_game_id");
+
+                    b.HasOne("Championships.Domain.SquadPlayer", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId", "PlayerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_goals_squad_players_application_id_player_id");
                 });
 
             modelBuilder.Entity("Championships.Domain.SquadPlayer", b =>
@@ -416,6 +723,11 @@ namespace Championships.Data.Migrations
             modelBuilder.Entity("Championships.Domain.Application", b =>
                 {
                     b.Navigation("Squad");
+                });
+
+            modelBuilder.Entity("Championships.Domain.Game", b =>
+                {
+                    b.Navigation("Goals");
                 });
 #pragma warning restore 612, 618
         }

@@ -205,6 +205,136 @@ internal sealed class ChampionshipHarness : IAsyncDisposable
         return teams;
     }
 
+    // ---- games ----
+
+    /// <summary>With formed groups on the first day, at noon. Team 1 is the strongest.</summary>
+    public async Task<Guid> RunningAsync(IReadOnlyList<TestTeam> teams, params (string Name, object? Value)[] change)
+    {
+        var id = await FormedAsync(teams, change);
+        await StartAsync(id);
+        return id;
+    }
+
+    public async Task StartAsync(Guid id)
+    {
+        MoveTo(DateOnly.Parse(TextOf((await AdminViewAsync(id)).GetProperty("form"), "startsOn")), TimeSpan.FromHours(12));
+        await TimerAsync(id);
+    }
+
+    public async Task<Guid> FormedAsync(IReadOnlyList<TestTeam> teams, params (string Name, object? Value)[] change)
+    {
+        var id = await PublishedAsync(change);
+        foreach (var team in teams)
+        {
+            (await CodeOf(await ApproveAsync(id, await ApplyAsync(team, id)))).ShouldBe("NoContent");
+        }
+
+        await JsonOf(await DoAsync(id, "close"));
+        await JsonOf(await DoAsync(id, "groups"));
+        return id;
+    }
+
+    public async Task<List<TestTeam>> TeamsAsync(int count)
+    {
+        var teams = new List<TestTeam>();
+        for (var i = 0; i < count; i++)
+        {
+            teams.Add(await TeamAsync(rating: 2000 - (100 * i)));
+        }
+
+        return teams;
+    }
+
+    /// <summary>By number, for the admin.</summary>
+    public async Task<List<JsonElement>> GamesAsync(Guid id) =>
+        [.. (await JsonOf(await Admin.GetAsync($"{AdminUrl}/{id}/games"))).GetProperty("games").EnumerateArray()];
+
+    public async Task<JsonElement> GameAsync(Guid id, int number) => (await GamesAsync(id))[number - 1];
+
+    public async Task<HttpResponseMessage> PlanAsync(Guid id, int number, Guid fieldId, DateTimeOffset at) =>
+        await PlanAsync(id, IdOf(await GameAsync(id, number)), fieldId, at);
+
+    public Task<HttpResponseMessage> PlanAsync(Guid id, Guid gameId, Guid fieldId, DateTimeOffset at) =>
+        Admin.PutAsJsonAsync($"{AdminUrl}/{id}/games/{gameId}/slot", new { fieldId, startsAt = at });
+
+    public Task<HttpResponseMessage> ClearAsync(Guid id, Guid gameId) => Admin.DeleteAsync($"{AdminUrl}/{id}/games/{gameId}/slot");
+
+    /// <summary>Waits for the answer of Bookings.</summary>
+    public async Task<JsonElement> SettledAsync(Guid id, int number)
+    {
+        for (var i = 0; ; i++)
+        {
+            var game = await GameAsync(id, number);
+            if (game.GetProperty("pendingSlot").ValueKind == JsonValueKind.Null)
+            {
+                return game;
+            }
+
+            i.ShouldBeLessThan(400, "Bookings has not answered");
+            await Task.Delay(25);
+        }
+    }
+
+    /// <summary>Gives the game a free field and waits until it has the hour.</summary>
+    public async Task<Guid> PlannedAsync(Guid id, int number, DateTimeOffset at)
+    {
+        var field = Guid.NewGuid();
+        var response = await PlanAsync(id, number, field, at);
+        (await CodeOf(response)).ShouldBe("Accepted");
+        (await SettledAsync(id, number)).GetProperty("slot").GetProperty("startsAt").GetDateTimeOffset().ShouldBe(at);
+        return field;
+    }
+
+    public static object Score(int a, int b, int resultNo = 0, int? penaltiesA = null, int? penaltiesB = null, params (Guid Player, int Count)[] goals) => new
+    {
+        resultNo, kind = "Played", scoreA = a, scoreB = b, penaltiesA, penaltiesB, goals = goals.Select(g => new { playerId = g.Player, count = g.Count }),
+    };
+
+    public static object Defeat(TestTeam loser, int resultNo = 0) => new { resultNo, kind = "Technical", loserTeamId = loser.Id };
+
+    public async Task<HttpResponseMessage> ResultAsync(Guid id, int number, object result) =>
+        await ResultAsync(id, IdOf(await GameAsync(id, number)), result);
+
+    public Task<HttpResponseMessage> ResultAsync(Guid id, Guid gameId, object result) =>
+        Admin.PutAsJsonAsync($"{AdminUrl}/{id}/games/{gameId}/result", result);
+
+    public Task<HttpResponseMessage> RemoveResultAsync(Guid id, Guid gameId, int resultNo) =>
+        Admin.DeleteAsync($"{AdminUrl}/{id}/games/{gameId}/result?resultNo={resultNo}");
+
+    /// <summary>Plans the game for the next hour, waits until it is over and enters the score.</summary>
+    public async Task<JsonElement> PlayedAsync(Guid id, int number, int a, int b)
+    {
+        var start = Clock.GetUtcNow().AddMinutes(30);
+        await PlannedAsync(id, number, new DateTimeOffset(start.Ticks - (start.Ticks % TimeSpan.FromMinutes(30).Ticks), TimeSpan.Zero));
+        Clock.Advance(TimeSpan.FromMinutes(90));
+        return await JsonOf(await ResultAsync(id, number, Score(a, b)));
+    }
+
+    public static async Task<JsonElement> PlayerViewAsync(HttpClient player, Guid id) =>
+        await JsonOf(await player.GetAsync($"{Url}/{id}/games"));
+
+    /// <summary>What holds the hours of a field: "Championship Confirmed".</summary>
+    public Task<string> BookingsAsync(Guid fieldId) => ScalarAsync<string>(
+        $"SELECT coalesce(string_agg(kind || ' ' || status, ', ' ORDER BY created_at, status), '') FROM bookings.bookings WHERE field_id = '{fieldId}'");
+
+    public async Task<string> BookingsAsync(Guid fieldId, string expected)
+    {
+        for (var i = 0; i < 400 && await BookingsAsync(fieldId) != expected; i++)
+        {
+            await Task.Delay(25);
+        }
+
+        return await BookingsAsync(fieldId);
+    }
+
+    /// <summary>The names of the two teams, as numbers in this list from 1.</summary>
+    public static string TeamsOf(JsonElement game, IReadOnlyList<TestTeam> teams) => $"{NumberOf(game, "teamA", teams)}-{NumberOf(game, "teamB", teams)}";
+
+    private static string NumberOf(JsonElement game, string side, IReadOnlyList<TestTeam> teams) =>
+        game.GetProperty(side) is { ValueKind: JsonValueKind.Object } team
+            ? (teams.ToList().FindIndex(t => t.Id == IdOf(team)) + 1).ToString()
+            : "?";
+
     // ---- time ----
 
     /// <summary>Handles the timer now, through Wolverine and Api's handler.</summary>
@@ -255,12 +385,15 @@ internal sealed class ChampionshipHarness : IAsyncDisposable
         return (T)(await command.ExecuteScalarAsync())!;
     }
 
-    /// <summary>The actions of a championship in the order they were written: the clock stands still, and nothing is ever deleted there.</summary>
+    /// <summary>
+    /// The actions of a championship by transaction, because the clock stands still and a later row can be on an earlier page. Lines of
+    /// one transaction come by name.
+    /// </summary>
     public Task<string> LogAsync(Guid id) => ScalarAsync<string>(
-        $"SELECT coalesce(string_agg(action, ' ' ORDER BY ctid), '') FROM championships.admin_actions WHERE championship_id = '{id}'");
+        $"SELECT coalesce(string_agg(action, ' ' ORDER BY xmin::text::bigint, action), '') FROM championships.admin_actions WHERE championship_id = '{id}'");
 
     public Task<string> DetailsAsync(Guid id, string action) => ScalarAsync<string>(
-        $"SELECT string_agg(coalesce(reason, details), '|' ORDER BY ctid) FROM championships.admin_actions WHERE championship_id = '{id}' AND action = '{action}'");
+        $"SELECT string_agg(coalesce(reason, details), '|' ORDER BY xmin::text::bigint, details) FROM championships.admin_actions WHERE championship_id = '{id}' AND action = '{action}'");
 
     public static Guid IdOf(JsonElement json) => json.GetProperty("id").GetGuid();
 

@@ -1,3 +1,4 @@
+using Championships.Data.Configurations;
 using Championships.Domain;
 using Common.Data;
 using Microsoft.EntityFrameworkCore;
@@ -51,6 +52,10 @@ internal sealed class ChampionshipStore(
         {
             return ChampionshipsErrors.RequestIdReused;   // at the same moment, for another championship
         }
+        catch (DbUpdateException ex) when (ex.IsExclusionViolation(TeamTimeConfiguration.NoOverlap))
+        {
+            return ChampionshipsErrors.TeamBusy([]);   // GameStore looks first; this is the last line of defence
+        }
 
         await transaction.CommitAsync(cancellationToken);
         await outbox.FlushOutgoingMessagesAsync();
@@ -60,7 +65,7 @@ internal sealed class ChampionshipStore(
     /// <summary>The line for the log, saved with the change.</summary>
     public void Log(
         Guid adminId, AdminActionType action, Guid championshipId, DateTimeOffset now,
-        Guid? applicationId = null, string? reason = null, string? details = null) =>
+        Guid? applicationId = null, string? reason = null, string? details = null, Guid? gameId = null) =>
         db.AdminActions.Add(new AdminAction
         {
             Id = Guid.NewGuid(),
@@ -68,6 +73,7 @@ internal sealed class ChampionshipStore(
             Action = action,
             ChampionshipId = championshipId,
             ApplicationId = applicationId,
+            GameId = gameId,
             Reason = reason,
             Details = details,
             At = now,

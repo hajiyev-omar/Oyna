@@ -88,8 +88,9 @@ internal static class ListChampionships
                 .ToListAsync(cancellationToken);
             var page = rows.Take(query.PageSize).ToList();
             var approved = await db.ApprovedAsync([.. page.Select(c => c.Id)], cancellationToken);
+            var places = await ChampionshipCard.PlacesAsync(teams, page, cancellationToken);
             return new Response(
-                [.. page.Select(c => ChampionshipCard.Of(c, approved.GetValueOrDefault(c.Id), now))],
+                [.. page.Select(c => ChampionshipCard.Of(c, approved.GetValueOrDefault(c.Id), places, now))],
                 rows.Count > page.Count ? CursorOf(page[^1], tab) : null);
         }
 

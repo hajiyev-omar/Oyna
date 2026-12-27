@@ -55,9 +55,14 @@ internal record ChampionshipCard(
     bool CorporateOnly,
     int Teams,
     int Places,
-    PrizesView PrizesMinor)
+    PrizesView PrizesMinor,
+    TeamName? Winner,
+    TeamName? Second,
+    TeamName? Third)
 {
-    public static ChampionshipCard Of(Championship c, int approved, DateTimeOffset now) => new(
+    /// <param name="places">Names of the teams of <see cref="PlacesAsync"/>.</param>
+    public static ChampionshipCard Of(
+        Championship c, int approved, IReadOnlyDictionary<Guid, TeamName> places, DateTimeOffset now) => new(
         c.Id,
         new NameView(c.NameAz, c.NameRu, c.NameEn),
         c.Status.ToString(),
@@ -71,7 +76,22 @@ internal record ChampionshipCard(
         c.CorporateOnly,
         approved,
         c.Places!.Value,
-        new PrizesView(c.FirstPrizeMinor, c.SecondPrizeMinor, c.ThirdPrizeMinor));
+        new PrizesView(c.FirstPrizeMinor, c.SecondPrizeMinor, c.ThirdPrizeMinor),
+        NameOf(c.WinnerTeamId, places),
+        NameOf(c.SecondTeamId, places),
+        NameOf(c.ThirdTeamId, places));
+
+    /// <summary>The first three teams of these championships by id.</summary>
+    public static async Task<IReadOnlyDictionary<Guid, TeamName>> PlacesAsync(
+        ITeamsQueries teams, IEnumerable<Championship> championships, CancellationToken cancellationToken)
+    {
+        var ids = championships.SelectMany(c => new[] { c.WinnerTeamId, c.SecondTeamId, c.ThirdTeamId }).OfType<Guid>().Distinct().ToList();
+        return ids.Count == 0
+            ? new Dictionary<Guid, TeamName>()
+            : (await teams.GetCardsAsync(ids, cancellationToken)).ToDictionary(t => t.Key, t => new TeamName(t.Key, t.Value.Name));
+    }
+
+    private static TeamName? NameOf(Guid? teamId, IReadOnlyDictionary<Guid, TeamName> names) => teamId is { } id ? names[id] : null;
 }
 
 /// <summary>What the admin sees after every change (A-12, A-13).</summary>
@@ -128,7 +148,7 @@ internal sealed class ChampionshipViews(ChampionshipsDbContext db, ITeamsQueries
             formedAt,
             [
                 .. drawn.GroupBy(d => d.GroupNo).OrderBy(g => g.Key).Select(g => new GroupView(
-                    g.Key is { } no ? ((char)('A' + no - 1)).ToString() : null,
+                    g.Key is { } no ? GamePlan.GroupName(no) : null,
                     [.. g.Select(d => new DrawnTeamView(d.TeamId, cards[d.TeamId].Name, d.DrawRating, d.DrawRating is null, d.Order))])),
             ]);
     }
@@ -164,6 +184,8 @@ internal static class ChampionshipRoutes
     public const string AdminOne = "admin/championships/{id:guid}";
     public const string AdminApplication = AdminOne + "/applications/{applicationId:guid}";
 
+    public const string AdminGame = AdminOne + "/games/{gameId:guid}";
+
     public static RouteHandlerBuilder ForPlayers(this RouteHandlerBuilder route) =>
         route.WithTags("Championships").RequireAuthorization().Produces(StatusCodes.Status401Unauthorized);
 
@@ -177,6 +199,13 @@ internal static class ChampionshipRoutes
     public static RouteHandlerBuilder ForAdminActions(this RouteHandlerBuilder route) =>
         route.ForAdmins()
             .Produces<AdminChampionship>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+    /// <summary>For the actions on one game: all of them answer with it.</summary>
+    public static RouteHandlerBuilder ForGameActions(this RouteHandlerBuilder route) =>
+        route.ForAdmins()
+            .Produces<AdminGameView>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 }

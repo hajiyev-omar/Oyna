@@ -12,7 +12,7 @@ using Teams.Contracts;
 
 namespace Championships.Features.Admin;
 
-/// <summary>POST /admin/championships/{id}/groups (A-13). Once: a repeat answers with the same groups.</summary>
+/// <summary>POST /admin/championships/{id}/groups (A-13). Forms the groups and creates all games, once: a repeat changes nothing.</summary>
 internal static class FormGroups
 {
     internal sealed record Command(Guid AdminId, Guid Id) : ICommand<AdminChampionship>;
@@ -48,6 +48,7 @@ internal static class FormGroups
                 var formed = GroupPlan.Form(championship, active, cards, now);
                 if (formed.IsSuccess)
                 {
+                    db.Games.AddRange(Tournament.CreateGames(championship, active));
                     store.Log(command.AdminId, AdminActionType.GroupsFormed, championship.Id, now);
                 }
 

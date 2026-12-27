@@ -62,7 +62,7 @@ public sealed class GroupsTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_championship_should_start_by_itself_and_be_finished_by_the_admin()
+    public async Task The_championship_should_start_by_itself_and_only_its_games_should_finish_it()
     {
         var (start, end) = (_harness.Today.AddDays(20), _harness.Today.AddDays(27));
         var id = await FormedAsync();
@@ -74,15 +74,16 @@ public sealed class GroupsTests(PostgresFixture postgres) : IAsyncLifetime
         await _harness.TimerAtAsync(id, start);
         (await _harness.StatusAsync(id)).ShouldBe("Running");
 
-        var locked = await _harness.ChangeAsync(id, ("startsOn", start.AddDays(1)), ("endsOn", end.AddDays(1)));
-        ListOf(await RefusedAsync(locked, HttpStatusCode.Conflict, "Championships.FieldsLocked"), "fields").ShouldBe(["startsOn", "endsOn"]);
+        var locked = await _harness.ChangeAsync(id, ("startsOn", start.AddDays(1)), ("squadSize", 6));
+        ListOf(await RefusedAsync(locked, HttpStatusCode.Conflict, "Championships.FieldsLocked"), "fields").ShouldBe(["startsOn", "squadSize"]);
+        await JsonOf(await _harness.ChangeAsync(id, ("endsOn", end.AddDays(1))));
         await JsonOf(await _harness.ChangeAsync(id, ("name", new { az = "Yaz Kuboku", ru = "Весенний кубок", en = "Spring Cup" })));
 
-        await ShouldFailAsync(await _harness.DoAsync(id, "finish"), HttpStatusCode.Conflict, "Championships.NotOverYet");
-        _harness.MoveTo(end);
-        TextOf(await JsonOf(await _harness.DoAsync(id, "finish")), "status").ShouldBe("Finished");
-        await ShouldFailAsync(await _harness.DoAsync(id, "cancel", new { reason = "Yağış" }), HttpStatusCode.Conflict, "Championships.WrongStatus");
-        (await _harness.LogAsync(id)).ShouldEndWith("GroupsFormed Changed Finished");
+        _harness.MoveTo(end.AddDays(2));
+        await _harness.TimerAsync(id);
+        (await _harness.StatusAsync(id)).ShouldBe("Running");
+        (await _harness.DoAsync(id, "finish")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await _harness.LogAsync(id)).ShouldEndWith("GroupsFormed Changed Changed");
     }
 
     [Fact]

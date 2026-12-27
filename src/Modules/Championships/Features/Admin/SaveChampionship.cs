@@ -21,7 +21,7 @@ internal static class SaveChampionship
 
     internal sealed record Command(Guid AdminId, Guid Id, int Version, ChampionshipFormRequest Form) : ICommand<AdminChampionship>;
 
-    internal sealed class Handler(ChampionshipStore store, ChampionshipViews views, IFieldsQueries fields)
+    internal sealed class Handler(ChampionshipStore store, GameStore games, ChampionshipViews views, IFieldsQueries fields)
         : ICommandHandler<Command, AdminChampionship>
     {
         public async Task<Result<AdminChampionship>> Handle(Command command, CancellationToken cancellationToken)
@@ -37,17 +37,28 @@ internal static class SaveChampionship
                 return ChampionshipsErrors.ComplexNotFound;
             }
 
-            var result = await store.ChangeAsync(command.Id, (championship, now) =>
+            var result = await games.ChangeAsync(command.Id, (tournament, now) =>
             {
+                var championship = tournament.Championship;
                 var changes = championship.Save(form.Value, command.Version, now);
-                if (changes.IsSuccess && changes.Value.Count > 0 && championship.Status != ChampionshipStatus.Draft)
+                if (changes.IsFailure)
+                {
+                    return changes;
+                }
+
+                if (tournament.Outside() is { Count: > 0 } outside)
+                {
+                    return ChampionshipsErrors.GamesOutside(outside);
+                }
+
+                if (changes.Value.Count > 0 && championship.Status != ChampionshipStatus.Draft)
                 {
                     store.Log(
                         command.AdminId, AdminActionType.Changed, championship.Id, now,
                         details: string.Join('\n', changes.Value.Select(c => $"{c.Name}: {c.From ?? "-"} → {c.To ?? "-"}")));
                 }
 
-                return Task.FromResult<Result>(changes);
+                return Result.Success();
             }, cancellationToken);
             return result.IsFailure ? result.Error : await views.AdminAsync(command.Id, cancellationToken);
         }

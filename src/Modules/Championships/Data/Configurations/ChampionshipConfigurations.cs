@@ -4,7 +4,11 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Championships.Data.Configurations;
 
-/// <summary>The unique key (id, places) for the applications is in the migration: a key of EF cannot have an empty column.</summary>
+/// <summary>
+/// In the migration: the unique key (id, places) for the applications, because a key of EF cannot have an empty column, and
+/// <c>ck_winner</c>, a finished championship has its three places. That one is NOT VALID: the rows of stage 12a have no winner until the
+/// seed step repairs them.
+/// </summary>
 internal sealed class ChampionshipConfiguration : IEntityTypeConfiguration<Championship>
 {
     public void Configure(EntityTypeBuilder<Championship> builder)
@@ -101,12 +105,14 @@ internal sealed class AdminActionConfiguration : IEntityTypeConfiguration<AdminA
             table.HasCheckConstraint("ck_action", $"action IN ({string.Join(", ", Enum.GetNames<AdminActionType>().Select(a => $"'{a}'"))})");
             table.HasCheckConstraint("ck_reason", "(action IN ('Cancelled', 'ApplicationRejected')) = (reason IS NOT NULL)");
             table.HasCheckConstraint("ck_application", "(action IN ('ApplicationApproved', 'ApplicationRejected')) = (application_id IS NOT NULL)");
+            table.HasCheckConstraint("ck_game", "action = 'Finished' OR (action LIKE 'Slot%' OR action LIKE 'Result%') = (game_id IS NOT NULL)");
         });
 
         builder.HasKey(a => a.Id);
         builder.Property(a => a.Id).ValueGeneratedNever();
         builder.Property(a => a.Action).HasConversion<string>().IsRequired();
         builder.HasOne<Application>().WithMany().HasForeignKey(a => a.ApplicationId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Game>().WithMany().HasForeignKey(a => a.GameId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(a => new { a.ChampionshipId, a.At });
     }
 }
