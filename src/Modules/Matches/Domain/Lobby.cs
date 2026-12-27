@@ -219,12 +219,12 @@ internal sealed class Lobby(Match match, IReadOnlyCollection<Seat> seats)
             !place.Any(s => s.IsTaken) && place.MaxBy(s => s.EndedAt)!.Status != SeatStatus.Removed);
 
     /// <summary>
-    /// Players who pay for leaving late: nobody took the place and they did not come back. Ask before <see cref="Cancel"/>.
+    /// Players who pay for leaving late: nobody took the place and they did not come back.
     /// </summary>
     public IReadOnlyList<Guid> LateLeavers =>
     [
         .. _seats.Where(s => s.IsLate && s.ReplacedBySeatId is null).Select(s => s.PlayerId).Distinct()
-            .Where(id => Find(id) is null),
+            .Where(id => !_seats.Exists(s => s.PlayerId == id && s.Status is (SeatStatus.Taken or SeatStatus.Released))),
     ];
 
     /// <summary>S4 for everyone who is in the match.</summary>

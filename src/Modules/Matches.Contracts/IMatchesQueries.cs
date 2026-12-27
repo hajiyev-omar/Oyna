@@ -19,7 +19,22 @@ public interface IMatchesQueries
     /// <summary>Matches that start on these fields from <paramref name="from"/> until before <paramref name="to"/>, soonest first, without cancelled ones.</summary>
     Task<IReadOnlyList<MatchRoster>> FindRostersAsync(
         IReadOnlyCollection<Guid> fieldIds, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
+
+    /// <summary>What an admin sees about a player on A-08. The lists begin at <paramref name="since"/>, the numbers do not.</summary>
+    Task<PlayerHistory> GetHistoryAsync(Guid playerId, DateTimeOffset since, CancellationToken cancellationToken);
 }
+
+/// <param name="FinishedMatches">Where the player had a place to the end, whether they came or not.</param>
+/// <param name="Complaints">How often others said that somebody else played as this player.</param>
+public sealed record PlayerHistory(
+    int FinishedMatches, int Complaints, IReadOnlyList<PlayerMatch> Matches, IReadOnlyList<PlayerComplaint> RecentComplaints);
+
+/// <param name="LeftLate">Left without a replacement, so not among <see cref="PlayerHistory.FinishedMatches"/>.</param>
+public sealed record PlayerMatch(Guid MatchId, DateTimeOffset StartsAt, string ComplexName, bool LeftLate);
+
+/// <param name="Decision">Rejected or NoResult; null while it is open.</param>
+public sealed record PlayerComplaint(
+    Guid DisputeId, DateTimeOffset OpenedAt, Guid MatchId, DateTimeOffset StartsAt, string ComplexName, string? Decision);
 
 public sealed record ActiveMatch(
     Guid MatchId,

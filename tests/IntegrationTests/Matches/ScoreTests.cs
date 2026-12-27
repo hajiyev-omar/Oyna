@@ -224,6 +224,7 @@ public sealed class ScoreTests(PostgresFixture postgres) : IAsyncLifetime
         _harness.Matches.Clock.SetUtcNow(match.Start.AddHours(-10));
         foreach (var player in players.Skip(1).Take(4))
         {
+            _harness.Matches.Clock.Advance(TimeSpan.FromSeconds(1));   // who left first is replaced first
             await LeaveAsync(player, match);
         }
 

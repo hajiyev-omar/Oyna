@@ -243,6 +243,7 @@ public sealed class SplitTests(PostgresFixture postgres) : IAsyncLifetime
 
         var first = pageOne.GetProperty("items").EnumerateArray().ShouldHaveSingleItem();
         (first.GetProperty("id").GetGuid(), TextOf(first, "status"), TextOf(first, "takenSeats")).ShouldBe((cancelled.Id, "Cancelled", "1"));
+        first.GetProperty("result").ValueKind.ShouldBe(JsonValueKind.Null);
         var second = pageTwo.GetProperty("items").EnumerateArray().ShouldHaveSingleItem();
         (second.GetProperty("id").GetGuid(), TextOf(second, "status")).ShouldBe((played.Id, "Finished"));
         pageTwo.GetProperty("nextCursor").ValueKind.ShouldBe(JsonValueKind.Null);

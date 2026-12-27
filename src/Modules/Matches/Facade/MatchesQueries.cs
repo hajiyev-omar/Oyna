@@ -33,6 +33,37 @@ internal sealed class MatchesQueries(MatchesDbContext db, TimeProvider clock) : 
                 && m.Status != MatchStatus.Cancelled),
             cancellationToken);
 
+    public async Task<PlayerHistory> GetHistoryAsync(Guid playerId, DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var over = db.Matches.AsNoTracking().Where(m => m.Status != MatchStatus.Cancelled && m.EndsAt <= now);
+        var finished = over.Where(m => db.Seats.Any(s => s.MatchId == m.Id && s.PlayerId == playerId && s.Status == SeatStatus.Taken));
+        var complaints = db.Disputes.AsNoTracking().Where(d => d.Kind == DisputeKind.Person && d.SecondPlayerId == playerId);
+
+        // A cancelled match counts against who left late only when it failed because of them (F43).
+        var left = await db.Matches.AsNoTracking()
+            .Where(m => m.StartsAt >= since
+                && (m.Status == MatchStatus.Cancelled ? m.WasFullLate && m.CancelReason == CancelReason.NotGathered : m.EndsAt <= now)
+                && db.Seats.Any(s => s.MatchId == m.Id && s.PlayerId == playerId && s.IsLate))
+            .Select(m => new { Match = m, Seats = db.Seats.Where(s => s.MatchId == m.Id).ToList() })
+            .ToListAsync(cancellationToken);
+
+        return new PlayerHistory(
+            await finished.CountAsync(cancellationToken),
+            await complaints.CountAsync(cancellationToken),
+            [
+                .. await finished.Where(m => m.StartsAt >= since)
+                    .Select(m => new PlayerMatch(m.Id, m.StartsAt, m.ComplexName, false))
+                    .ToListAsync(cancellationToken),
+                .. left.Where(l => new Lobby(l.Match, l.Seats).LateLeavers.Contains(playerId))
+                    .Select(l => new PlayerMatch(l.Match.Id, l.Match.StartsAt, l.Match.ComplexName, LeftLate: true)),
+            ],
+            await complaints.Where(d => d.OpenedAt >= since)
+                .Join(db.Matches, d => d.MatchId, m => m.Id, (d, m) => new PlayerComplaint(
+                    d.Id, d.OpenedAt, m.Id, m.StartsAt, m.ComplexName, d.Decision == null ? null : d.Decision.ToString()))
+                .ToListAsync(cancellationToken));
+    }
+
     private async Task<IReadOnlyList<MatchRoster>> RostersAsync(IQueryable<Match> matches, CancellationToken cancellationToken)
     {
         // One statement, so a match and its seats are from the same moment.

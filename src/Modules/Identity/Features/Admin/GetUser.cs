@@ -1,3 +1,4 @@
+using Access.Contracts;
 using Common.Endpoints;
 using Common.Messaging;
 using Identity.Data;
@@ -37,12 +38,18 @@ internal static class GetUser
         IReadOnlyList<PhoneRecord> PhoneHistory,
         DateTimeOffset ServerTime,
         AdminPlayer? Player,
-        IReadOnlyList<UpcomingMatch> UpcomingMatches);
+        IReadOnlyList<UpcomingMatch> UpcomingMatches,
+        UserHistory History);
 
     internal sealed record Query(Guid UserId) : IQuery<Card>;
 
     internal sealed class Handler(
-        IdentityDbContext db, IPlayersQueries players, IMatchesQueries matches, TimeProvider clock, IOptions<IdentityOptions> options)
+        IdentityDbContext db,
+        IPlayersQueries players,
+        IMatchesQueries matches,
+        IAccessQueries access,
+        TimeProvider clock,
+        IOptions<IdentityOptions> options)
         : IQueryHandler<Query, Card>
     {
         public async Task<Result<Card>> Handle(Query query, CancellationToken cancellationToken)
@@ -91,7 +98,8 @@ internal static class GetUser
                 [
                     .. (await matches.GetActiveMatchesAsync(user.Id, cancellationToken))
                         .Select(m => new UpcomingMatch(m.MatchId, m.StartsAt, m.ComplexName, m.FieldName, m.IsCaptain)),
-                ]);
+                ],
+                await UserHistory.LoadAsync(user.Id, now, matches, access, players, cancellationToken));
         }
     }
 

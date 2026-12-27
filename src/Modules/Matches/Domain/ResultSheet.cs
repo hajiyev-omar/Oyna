@@ -214,6 +214,16 @@ internal sealed class ResultSheet(
         return dispute;
     }
 
+    public static bool NeedsStatement(Dispute dispute, Guid playerId) =>
+        dispute.IsOpen && dispute.IsParty(playerId) && dispute.TextOf(playerId) is null;
+
+    /// <summary>Open questions of the moderator to this player, answered or not.</summary>
+    public IEnumerable<Dispute> QuestionsTo(Guid playerId) =>
+        _disputes.Where(d => d.IsOpen && d.AskedAt is not null && AskedAbout(d).Contains(playerId));
+
+    public DisputeAnswer? AnswerOf(Dispute dispute, Guid playerId) =>
+        _answers.Find(a => a.DisputeId == dispute.Id && a.PlayerId == playerId);
+
     /// <summary>Who is asked: everybody who entered, but not the two a dispute about a person is between.</summary>
     public IEnumerable<Guid> AskedAbout(Dispute dispute) =>
         Lobby.Taken.Select(s => s.PlayerId)
@@ -226,7 +236,7 @@ internal sealed class ResultSheet(
             return MatchesErrors.DisputeNotFound;
         }
 
-        if (_answers.Find(a => a.DisputeId == dispute.Id && a.PlayerId == playerId) is { } given)
+        if (AnswerOf(dispute, playerId) is { } given)
         {
             return given.Answer == answer ? SharedKernel.Result.Success() : MatchesErrors.AlreadyAnswered;
         }

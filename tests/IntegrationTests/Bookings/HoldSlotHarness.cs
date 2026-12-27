@@ -137,6 +137,9 @@ internal sealed class FakeMatchesQueries : IMatchesQueries
     public Task<IReadOnlyList<MatchRoster>> FindRostersAsync(
         IReadOnlyCollection<Guid> fieldIds, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
+
+    public Task<PlayerHistory> GetHistoryAsync(Guid playerId, DateTimeOffset since, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
 }
 
 /// <summary>

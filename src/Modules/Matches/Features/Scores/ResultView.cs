@@ -83,14 +83,14 @@ internal sealed record ResultView(
                 sheet.CheckReport(userId, now) is null),
             [
                 .. sheet.Disputes.Where(d => d.IsParty(userId))
-                    .Select(d => new MyDispute(d.Id, d.Kind.ToString(), !d.IsOpen, d.IsOpen && d.TextOf(userId) is null)),
+                    .Select(d => new MyDispute(d.Id, d.Kind.ToString(), !d.IsOpen, ResultSheet.NeedsStatement(d, userId))),
             ],
             [
-                .. sheet.Disputes.Where(d => d.IsOpen && d.AskedAt is not null && sheet.AskedAbout(d).Contains(userId))
+                .. sheet.QuestionsTo(userId)
                     .Select(d => new PlayerQuestion(
                         d.Id, d.Kind.ToString(), ScoreDto.Of(d.FirstScore), ScoreDto.Of(d.SecondScore),
                         d.Kind == DisputeKind.Person ? PersonDto.Of(d.SecondPlayerId, summaries) : null,
-                        sheet.Answers.SingleOrDefault(a => a.DisputeId == d.Id && a.PlayerId == userId)?.Answer.ToString())),
+                        sheet.AnswerOf(d, userId)?.Answer.ToString())),
             ],
             now);
 
