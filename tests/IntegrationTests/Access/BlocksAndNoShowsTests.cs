@@ -5,6 +5,7 @@ using Access;
 using Access.Contracts;
 using Common.Identity;
 using IntegrationTests.Matches;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using static IntegrationTests.Access.AccessHarness;
 using static IntegrationTests.Matches.MatchHarness;
@@ -298,6 +299,35 @@ public sealed class BlocksAndNoShowsTests(PostgresFixture postgres) : IAsyncLife
             $"SELECT count(*) FROM access.no_shows WHERE match_id = '{match.Id}' AND voided_at IS NOT NULL")).ShouldBe(1);
         await MissAsync(player);
         (await AskedForBlocksAsync(player)).ShouldBe(0, "two count, not three");
+    }
+
+    [Fact]
+    public async Task Other_modules_should_read_the_entries_and_the_no_shows_of_a_match()
+    {
+        var (missing, byHand) = (await _harness.PlayerAsync(), await _harness.PlayerAsync());
+        var match = await _harness.MatchAsync(missing, byHand);
+        _harness.OpenEntry(match);
+        await _harness.EnterAsync(_staff, match.Captain, match);
+        _harness.Matches.Clock.Advance(TimeSpan.FromMinutes(1));
+        (await ByHandAsync(_staff, byHand, match)).IsSuccessStatusCode.ShouldBeTrue();
+        await ScanAsync(match.Captain, match);   // entering again is not an entry
+        await FinishAsync(match);
+        await CheckAsync(match);
+        await using var scope = _harness.Matches.Api.Services.CreateAsyncScope();
+        var facade = scope.ServiceProvider.GetRequiredService<IAccessQueries>();
+        var unknown = Guid.NewGuid();
+
+        var attendance = await facade.GetAttendanceAsync([match.Id, unknown], default);
+
+        attendance[match.Id].Entries.Select(e => (e.PlayerId, e.Method, e.ManualReason, e.IsOffline, e.StaffName)).ShouldBe(
+            [(match.Captain.Id, "Qr", null, false, "Vüqar"), (byHand.Id, "Manual", "PhoneOff", false, "Vüqar")]);
+        attendance[match.Id].NoShows.ShouldBe([missing.Id]);
+        (attendance[unknown].Entries.Count, attendance[unknown].NoShows.Count).ShouldBe((0, 0));
+        (await facade.GetNoShowsOfAsync(missing.Id, default)).ShouldBe([new PlayerNoShow(match.Id, match.Start)]);
+        (await facade.GetNoShowsOfAsync(byHand.Id, default)).ShouldBeEmpty();
+        return;
+
+        Task<HttpResponseMessage> ScanAsync(TestPlayer player, TestMatch where) => _harness.ScanAsync(_staff, player, where);
     }
 
     // ---- helpers ----

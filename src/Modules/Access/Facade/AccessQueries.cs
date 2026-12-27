@@ -11,4 +11,41 @@ internal sealed class AccessQueries(AccessDbContext db) : IAccessQueries
 
     public Task<bool> HasEnteredAsync(Guid matchId, Guid playerId, CancellationToken cancellationToken) =>
         db.CheckIns.Entries().AnyAsync(c => c.MatchId == matchId && c.PlayerId == playerId, cancellationToken);
+
+    public async Task<IReadOnlyDictionary<Guid, MatchAttendance>> GetAttendanceAsync(
+        IReadOnlyCollection<Guid> matchIds, CancellationToken cancellationToken)
+    {
+        if (matchIds.Count == 0)
+        {
+            return new Dictionary<Guid, MatchAttendance>();
+        }
+
+        var entries = await db.CheckIns.Entries()
+            .Where(c => matchIds.Contains(c.MatchId))
+            .OrderBy(c => c.DecidedAt).ThenBy(c => c.Id)
+            .Select(c => new
+            {
+                c.MatchId, c.PlayerId, EnteredAt = c.DecidedAt!.Value, c.Method, c.ManualReason, c.IsOffline,
+                StaffName = db.Staff.Where(s => s.Id == c.StaffId).Select(s => s.Name).Single(),
+            })
+            .ToListAsync(cancellationToken);
+        var noShows = await db.NoShows.AsNoTracking()
+            .Where(n => matchIds.Contains(n.MatchId) && n.VoidedAt == null)
+            .Select(n => new { n.MatchId, n.PlayerId })
+            .ToListAsync(cancellationToken);
+
+        return matchIds.Distinct().ToDictionary(id => id, id => new MatchAttendance(
+            [
+                .. entries.Where(e => e.MatchId == id).Select(e => new MatchEntry(
+                    e.PlayerId, e.EnteredAt, e.Method.ToString(), e.ManualReason?.ToString(), e.IsOffline, e.StaffName)),
+            ],
+            [.. noShows.Where(n => n.MatchId == id).Select(n => n.PlayerId)]));
+    }
+
+    public async Task<IReadOnlyList<PlayerNoShow>> GetNoShowsOfAsync(Guid playerId, CancellationToken cancellationToken) =>
+        await db.NoShows.AsNoTracking()
+            .Where(n => n.PlayerId == playerId && n.VoidedAt == null)
+            .OrderByDescending(n => n.StartsAt)
+            .Select(n => new PlayerNoShow(n.MatchId, n.StartsAt))
+            .ToListAsync(cancellationToken);
 }

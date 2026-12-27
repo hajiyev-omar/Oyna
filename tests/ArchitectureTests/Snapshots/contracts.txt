@@ -1,4 +1,7 @@
+Access.Contracts.MatchAttendance(IReadOnlyList<MatchEntry> Entries, IReadOnlyList<Guid> NoShows)
+Access.Contracts.MatchEntry(Guid PlayerId, DateTimeOffset EnteredAt, String Method, String? ManualReason, Boolean IsOffline, String StaffName)
 Access.Contracts.NoShowLimitReachedV1(Guid EventId, DateTimeOffset OccurredAt, Int64 Version, Guid PlayerId, Int32 NoShows)
+Access.Contracts.PlayerNoShow(Guid MatchId, DateTimeOffset StartsAt)
 Access.Contracts.StaffChangedV1(Guid EventId, DateTimeOffset OccurredAt, Int64 Version, Guid StaffId, String Phone, Guid? UserId, Guid ChangedBy)
 Bookings.Contracts.BookingCancelledV1(Guid EventId, DateTimeOffset OccurredAt, Int64 Version, Guid BookingId, String Reason)
 Bookings.Contracts.BookingCompletedV1(Guid EventId, DateTimeOffset OccurredAt, Int64 Version, Guid BookingId, Guid OwnerId)
