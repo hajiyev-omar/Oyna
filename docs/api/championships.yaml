@@ -976,7 +976,7 @@ components:
           description: From `GET /admin/complexes?status=Active` of `fields.yaml`.
           items: { type: string, format: uuid }
         corporateOnly: { type: boolean, default: false }
-        minTeamRating: { type: [integer, 'null'], minimum: 1, maximum: 5000, description: Empty by default, see above. }
+        minTeamRating: { type: [integer, 'null'], minimum: 1, maximum: 5000, description: "Empty by default, see above." }
         entryFeeMinor: { type: [integer, 'null'], format: int64, minimum: 0, maximum: 10000000 }
         prizesMinor:
           description: Each 0 to 10000000.
@@ -1165,7 +1165,7 @@ components:
                 - type: string
                   enum: [SlotTaken, FieldNotSuitable, OutsideOpeningHours, TooFarAhead, TeamBusy]
                 - type: 'null'
-            resultNo: { type: integer, description: Changes with every result, correction and removal. }
+            resultNo: { type: integer, description: "Changes with every result, correction and removal." }
     Games:
       type: object
       required: [serverTime, groups, games, scorers, myNextGame]
@@ -1297,7 +1297,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/Status' }
-        version: { type: integer, description: Changes with the form and the status, not with applications. }
+        version: { type: integer, description: "Changes with the form and the status, not with applications." }
         form: { $ref: '#/components/schemas/Form' }
         teams: { type: integer }
         waiting: { type: integer }

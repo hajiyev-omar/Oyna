@@ -476,7 +476,7 @@ components:
               rating: { $ref: '#/components/schemas/Rating' }
               isNew: { type: boolean }
         nextCursor: { type: [string, 'null'] }
-        total: { type: integer, description: All that match, not only this page. }
+        total: { type: integer, description: "All that match, not only this page." }
     Problem:
       type: object
       required: [status, title, code]
