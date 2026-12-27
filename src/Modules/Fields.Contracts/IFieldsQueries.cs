@@ -21,7 +21,15 @@ public interface IFieldsQueries
 
     /// <summary>By name, hidden ones too.</summary>
     Task<IReadOnlyList<ComplexCard>> GetComplexesAsync(IReadOnlyCollection<Guid> complexIds, CancellationToken cancellationToken);
+
+    /// <summary>The numbers of the admin dashboard.</summary>
+    Task<FieldStats> GetStatsAsync(DateTimeOffset now, CancellationToken cancellationToken);
 }
+
+/// <param name="Active">Fields of the complexes that are not hidden.</param>
+/// <param name="ActiveBefore">At the same day and time of the month before.</param>
+/// <param name="WaitingApplications">Sent and not decided.</param>
+public sealed record FieldStats(int Active, int ActiveBefore, int WaitingApplications);
 
 /// <param name="Fields">By name.</param>
 public sealed record ComplexCard(Guid Id, string Name, string Address, IReadOnlyList<ComplexField> Fields);

@@ -64,6 +64,9 @@ internal sealed class MatchesQueries(MatchesDbContext db, TimeProvider clock) : 
                 .ToListAsync(cancellationToken));
     }
 
+    public Task<int> CountOpenDisputesAsync(CancellationToken cancellationToken) =>
+        db.Disputes.CountAsync(d => d.Decision == null, cancellationToken);
+
     private async Task<IReadOnlyList<MatchRoster>> RostersAsync(IQueryable<Match> matches, CancellationToken cancellationToken)
     {
         // One statement, so a match and its seats are from the same moment.

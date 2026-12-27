@@ -1,7 +1,9 @@
 using Common.Endpoints;
 using Common.Files;
 using Common.Messaging;
+using Companies.Contracts;
 using Companies.Data;
+using Companies.Facade;
 using FluentValidation;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +25,7 @@ public static class CompaniesModule
 
         services.AddDbContext<CompaniesDbContext>(options => ConfigureDbContext(options, connectionString));
         services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<ICompaniesQueries, CompaniesQueries>();
 
         services.AddModuleHandlers(typeof(CompaniesModule).Assembly);
         services.AddValidatorsFromAssembly(typeof(CompaniesModule).Assembly, includeInternalTypes: true);

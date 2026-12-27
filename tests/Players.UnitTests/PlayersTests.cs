@@ -177,6 +177,15 @@ public sealed class PlayersTests
     public void A_month_should_start_at_midnight_in_Baku(string now, string start) =>
         BakuTime.MonthStart(DateTimeOffset.Parse(now)).ShouldBe(DateTimeOffset.Parse(start));
 
+    /// <summary>The month before may be shorter, and the day is the one in Baku.</summary>
+    [Theory]
+    [InlineData("2026-12-27T10:00:00Z", "2026-11-27T10:00:00Z")]
+    [InlineData("2026-12-31T10:00:00Z", "2026-11-30T10:00:00Z")]
+    [InlineData("2027-01-31T21:00:00Z", "2026-12-31T21:00:00Z")]
+    [InlineData("2027-03-30T21:00:00Z", "2027-02-27T21:00:00Z")]
+    public void A_month_before_should_keep_the_day_and_time_in_Baku(string now, string before) =>
+        BakuTime.MonthBefore(DateTimeOffset.Parse(now)).ShouldBe(DateTimeOffset.Parse(before));
+
     // ---- cursor ----
 
     [Fact]

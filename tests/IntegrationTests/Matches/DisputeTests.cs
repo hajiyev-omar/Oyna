@@ -5,6 +5,8 @@ using System.Text;
 using System.Text.Json;
 using Common.Identity;
 using IntegrationTests.Fields;
+using Matches.Contracts;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Shouldly;
 using static IntegrationTests.Matches.MatchHarness;
@@ -201,8 +203,13 @@ public sealed class DisputeTests(PostgresFixture postgres, FilesFixture files) :
         rows.Select(d => TextOf(d.GetProperty("openedBy"), "isCaptain")).ShouldBe(["True", "False"]);
         rows.Select(d => TextOf(d.GetProperty("openedBy"), "side")).ShouldBe(["B", "B"]);
         TextOf(open, "openCount").ShouldBe(TextOf(open, "total"));
+        await using var scope = _harness.Matches.Api.Services.CreateAsyncScope();
+        var facade = scope.ServiceProvider.GetRequiredService<IMatchesQueries>();
+        var waiting = await facade.CountOpenDisputesAsync(CancellationToken.None);
+        waiting.ToString().ShouldBe(TextOf(open, "openCount"));
 
         await NoContentAsync(await DecideAsync(_admin, firstId, "NoResult"));
+        (await facade.CountOpenDisputesAsync(CancellationToken.None)).ShouldBeLessThan(waiting);
         var decided = await JsonOf(await _admin.GetAsync($"{Admin}?tab=Decided&pageSize=100"));
         decided.GetProperty("items").EnumerateArray()
             .Count(d => TextOf(d.GetProperty("match"), "id") == first.Id.ToString() && TextOf(d, "decision") == "NoResult").ShouldBe(2);

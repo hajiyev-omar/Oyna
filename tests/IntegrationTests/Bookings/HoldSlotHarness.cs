@@ -97,6 +97,8 @@ internal sealed class FakeFieldsQueries : IFieldsQueries
         IReadOnlyCollection<Guid> complexIds, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ComplexCard>>(
             [.. Owned.Values.SelectMany(c => c).Append(Complex).Where(c => complexIds.Contains(c.Id))]);
+
+    public Task<FieldStats> GetStatsAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
 }
 
 /// <summary>Stands in for the Settings module: the defaults until a test changes them.</summary>
@@ -140,6 +142,8 @@ internal sealed class FakeMatchesQueries : IMatchesQueries
 
     public Task<PlayerHistory> GetHistoryAsync(Guid playerId, DateTimeOffset since, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
+
+    public Task<int> CountOpenDisputesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 }
 
 /// <summary>

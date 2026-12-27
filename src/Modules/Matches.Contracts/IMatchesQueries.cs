@@ -22,6 +22,9 @@ public interface IMatchesQueries
 
     /// <summary>What an admin sees about a player on A-08. The lists begin at <paramref name="since"/>, the numbers do not.</summary>
     Task<PlayerHistory> GetHistoryAsync(Guid playerId, DateTimeOffset since, CancellationToken cancellationToken);
+
+    /// <summary>Disputes that wait for the decision of an admin.</summary>
+    Task<int> CountOpenDisputesAsync(CancellationToken cancellationToken);
 }
 
 /// <param name="FinishedMatches">Where the player had a place to the end, whether they came or not.</param>

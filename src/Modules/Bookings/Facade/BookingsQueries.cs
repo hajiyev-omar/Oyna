@@ -1,6 +1,7 @@
 using Bookings.Contracts;
 using Bookings.Data;
 using Bookings.Domain;
+using Common.Text;
 using Microsoft.EntityFrameworkCore;
 using NpgsqlTypes;
 
@@ -37,6 +38,39 @@ internal sealed class BookingsQueries(BookingsDbContext db, TimeProvider clock) 
         return ToHold(await db.Bookings.AsNoTracking().SingleOrDefaultAsync(
             b => b.HeldBy == playerId && b.Status == BookingStatus.Held && b.HoldExpiresAt > now, cancellationToken));
     }
+
+    public async Task<BookingStats> GetStatsAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var today = BakuTime.DateOf(now);
+        var month = new DateOnly(today.Year, today.Month, 1);
+        var from = BakuTime.DayStart(month.AddMonths(-1));
+        var to = BakuTime.DayStart(month.AddMonths(1));
+        var weekAgo = now.ToUniversalTime().AddDays(-7);
+        var monthAgo = BakuTime.MonthBefore(now);
+
+        var days = await db.Database.SqlQuery<DayRow>($"""
+                SELECT (lower(period) AT TIME ZONE 'Asia/Baku')::date AS day,
+                       count(*)::int AS count,
+                       (count(*) FILTER (WHERE created_at <= {weekAgo}))::int AS count_week_ago,
+                       sum(price_minor)::bigint AS turnover,
+                       coalesce(sum(price_minor) FILTER (WHERE created_at <= {monthAgo}), 0)::bigint AS turnover_month_ago
+                FROM bookings.bookings
+                WHERE kind = 'Match' AND status IN ('Confirmed', 'Completed') AND lower(period) >= {from} AND lower(period) < {to}
+                GROUP BY 1
+                """)
+            .ToDictionaryAsync(d => d.Day, cancellationToken);
+
+        return new BookingStats(
+            days.GetValueOrDefault(today.AddDays(-7))?.CountWeekAgo ?? 0,
+            days.Values.Where(d => d.Day >= month).Sum(d => d.Turnover),
+            days.Values.Where(d => d.Day < month).Sum(d => d.TurnoverMonthAgo),
+            [
+                .. Enumerable.Range(0, today.Day).Select(month.AddDays)
+                    .Select(day => new DayBookings(day, days.GetValueOrDefault(day)?.Count ?? 0)),
+            ]);
+    }
+
+    private sealed record DayRow(DateOnly Day, int Count, int CountWeekAgo, long Turnover, long TurnoverMonthAgo);
 
     private static SlotHold? ToHold(Booking? booking) => booking is null ? null : new SlotHold(
         booking.Id,

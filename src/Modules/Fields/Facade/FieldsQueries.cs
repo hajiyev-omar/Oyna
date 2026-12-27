@@ -1,3 +1,4 @@
+using Common.Text;
 using Fields.Contracts;
 using Fields.Data;
 using Fields.Domain;
@@ -50,6 +51,27 @@ internal sealed class FieldsQueries(FieldsDbContext db, TimeProvider clock) : IF
     public Task<IReadOnlyList<ComplexCard>> GetComplexesAsync(
         IReadOnlyCollection<Guid> complexIds, CancellationToken cancellationToken) =>
         CardsAsync(db.Complexes.Where(c => complexIds.Contains(c.Id)), cancellationToken);
+
+    public async Task<FieldStats> GetStatsAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        now = now.ToUniversalTime();
+        var before = BakuTime.MonthBefore(now);
+
+        // The row knows only the last hiding, so the past comes from the log. A complex gets all its fields when it is created.
+        var activeBefore = db.Complexes
+            .Where(c => c.CreatedAt <= before)
+            .Where(c => !db.AdminActions
+                .Where(a => a.ComplexId == c.Id && a.At <= before
+                    && (a.Action == AdminActionType.ComplexHidden || a.Action == AdminActionType.ComplexShown))
+                .OrderByDescending(a => a.At)
+                .Take(1)
+                .Any(a => a.Action == AdminActionType.ComplexHidden && (a.HiddenUntil == null || a.HiddenUntil > before)));
+
+        return new FieldStats(
+            await db.Complexes.Where(Complex.VisibleAt(now)).SelectMany(c => c.Fields).CountAsync(cancellationToken),
+            await activeBefore.SelectMany(c => c.Fields).CountAsync(cancellationToken),
+            await db.Applications.CountAsync(a => a.Status == ApplicationStatus.Submitted, cancellationToken));
+    }
 
     private static async Task<IReadOnlyList<ComplexCard>> CardsAsync(
         IQueryable<Complex> complexes, CancellationToken cancellationToken) =>

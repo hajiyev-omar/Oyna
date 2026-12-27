@@ -16,6 +16,15 @@ public static class BakuTime
 
     public static DateTimeOffset Local(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, Zone);
 
+    public static DateOnly DateOf(DateTimeOffset at) => DateOnly.FromDateTime(Local(at).DateTime);
+
+    /// <summary>The same day and time of the month before, or its last day when it was shorter.</summary>
+    public static DateTimeOffset MonthBefore(DateTimeOffset at)
+    {
+        var before = Local(at).DateTime.AddMonths(-1);
+        return new DateTimeOffset(before, Zone.GetUtcOffset(before)).ToUniversalTime();
+    }
+
     public static DateTimeOffset MonthStart(DateTimeOffset now)
     {
         var local = Local(now);
