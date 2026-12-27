@@ -11,6 +11,7 @@ using Identity.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
+using static IntegrationTests.Api.DashboardData;
 using AdminAction = Fields.Domain.AdminAction;
 using AdminActionType = Fields.Domain.AdminActionType;
 
@@ -26,13 +27,13 @@ public sealed class DashboardNumbersTests(PostgresFixture postgres)
     [Fact]
     public async Task Only_confirmed_and_played_bookings_should_count_on_the_Baku_day_of_the_start()
     {
-        await BookAsync("2041-03-31 00:00", "Completed");
-        await BookAsync("2041-03-31 23:30", "Confirmed");
-        await BookAsync("2041-03-30 23:30", "Completed");
-        await BookAsync("2041-04-01 00:00", "Confirmed");
+        await postgres.BookAsync("2041-03-31 00:00", "Completed");
+        await postgres.BookAsync("2041-03-31 23:30", "Confirmed");
+        await postgres.BookAsync("2041-03-30 23:30", "Completed");
+        await postgres.BookAsync("2041-04-01 00:00", "Confirmed");
         foreach (var status in new[] { "Held", "Expired", "Cancelled", "OwnerBlock" })
         {
-            await BookAsync("2041-03-31 20:00", status);
+            await postgres.BookAsync("2041-03-31 20:00", status);
         }
 
         var stats = await BookingsAsync("2041-03-31 12:00");
@@ -45,10 +46,10 @@ public sealed class DashboardNumbersTests(PostgresFixture postgres)
     [Fact]
     public async Task Last_week_should_count_as_it_was_booked_a_week_ago()
     {
-        await BookAsync("2042-05-07 21:00", "Completed", made: "2042-05-07 15:00");
-        await BookAsync("2042-05-07 22:00", "Completed", made: "2042-05-07 15:01");
-        await BookAsync("2042-05-07 10:00", "Cancelled", made: "2042-05-06 10:00");
-        await BookAsync("2042-05-08 10:00", "Completed", made: "2042-05-06 10:00");
+        await postgres.BookAsync("2042-05-07 21:00", "Completed", made: "2042-05-07 15:00");
+        await postgres.BookAsync("2042-05-07 22:00", "Completed", made: "2042-05-07 15:01");
+        await postgres.BookAsync("2042-05-07 10:00", "Cancelled", made: "2042-05-06 10:00");
+        await postgres.BookAsync("2042-05-08 10:00", "Completed", made: "2042-05-06 10:00");
 
         var stats = await BookingsAsync("2042-05-14 15:00");
 
@@ -62,13 +63,13 @@ public sealed class DashboardNumbersTests(PostgresFixture postgres)
     [Fact]
     public async Task Turnover_should_be_the_whole_month_against_the_month_before_as_it_was_booked()
     {
-        await BookAsync("2043-03-01 00:00", "Completed", price: 100);
-        await BookAsync("2043-03-31 23:30", "Confirmed", price: 200);
-        await BookAsync("2043-04-01 00:00", "Confirmed", price: 5000);
-        await BookAsync("2043-02-01 00:00", "Completed", made: "2043-01-30 10:00", price: 10);
-        await BookAsync("2043-02-28 23:00", "Completed", made: "2043-02-28 09:00", price: 20);
-        await BookAsync("2043-02-28 22:00", "Completed", made: "2043-02-28 09:01", price: 7000);
-        await BookAsync("2043-01-31 23:30", "Completed", made: "2043-01-30 10:00", price: 9000);
+        await postgres.BookAsync("2043-03-01 00:00", "Completed", price: 100);
+        await postgres.BookAsync("2043-03-31 23:30", "Confirmed", price: 200);
+        await postgres.BookAsync("2043-04-01 00:00", "Confirmed", price: 5000);
+        await postgres.BookAsync("2043-02-01 00:00", "Completed", made: "2043-01-30 10:00", price: 10);
+        await postgres.BookAsync("2043-02-28 23:00", "Completed", made: "2043-02-28 09:00", price: 20);
+        await postgres.BookAsync("2043-02-28 22:00", "Completed", made: "2043-02-28 09:01", price: 7000);
+        await postgres.BookAsync("2043-01-31 23:30", "Completed", made: "2043-01-30 10:00", price: 9000);
 
         var end = await BookingsAsync("2043-03-31 09:00");
         var start = await BookingsAsync("2043-03-01 00:30");
@@ -184,41 +185,16 @@ public sealed class DashboardNumbersTests(PostgresFixture postgres)
     /// <param name="Days">Null: until it is shown.</param>
     private sealed record Hiding(int DaysAgo, int? Days, int? ShownDaysAgo = null);
 
-    private static readonly ApplicationForm Form = new(
+    internal static readonly ApplicationForm Form = new(
         "Test MMC", "1400000001", "Test Director", "Test Arena", "Test küç. 1", "Yasamal", 40.38, 49.80, [], "08:00", "24:00",
         [
             new FieldForm("№1", "5x5", "ArtificialGrass", true, 40, 20, 6000),
             new FieldForm("№2", "5x5", "ArtificialGrass", true, 40, 20, 6000),
         ]);
 
-    private static DateTimeOffset Baku(string local) =>
-        new DateTimeOffset(DateTime.Parse(local, System.Globalization.CultureInfo.InvariantCulture), TimeSpan.FromHours(4)).ToUniversalTime();
-
     private async Task<BookingStats> BookingsAsync(string now)
     {
         await using var scope = postgres.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IBookingsQueries>().GetStatsAsync(Baku(now), CancellationToken.None);
-    }
-
-    /// <param name="start">In Baku, for half an hour, on a field of its own.</param>
-    /// <param name="status">A status of a match, or OwnerBlock.</param>
-    private async Task BookAsync(string start, string status, string made = "2040-01-01 00:00", long price = 1000)
-    {
-        await using var command = postgres.DataSource.CreateCommand("""
-            INSERT INTO bookings.bookings
-                (id, field_id, owner_id, kind, held_by, period, status, cancel_reason, price_minor, hold_expires_at, created_at, updated_at)
-            VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
-                CASE @status WHEN 'OwnerBlock' THEN 'OwnerBlock' ELSE 'Match' END,
-                CASE @status WHEN 'OwnerBlock' THEN NULL ELSE gen_random_uuid() END,
-                tstzrange(@start, @start + interval '30 minutes'),
-                CASE @status WHEN 'OwnerBlock' THEN 'Confirmed' ELSE @status END,
-                CASE @status WHEN 'Cancelled' THEN 'ByCaptain' END, @price,
-                CASE @status WHEN 'OwnerBlock' THEN NULL ELSE @made END, @made, @made)
-            """);
-        command.Parameters.AddWithValue("status", status);
-        command.Parameters.AddWithValue("start", Baku(start));
-        command.Parameters.AddWithValue("made", Baku(made));
-        command.Parameters.AddWithValue("price", price);
-        await command.ExecuteNonQueryAsync();
     }
 }

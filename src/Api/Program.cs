@@ -4,6 +4,7 @@ using Api.Docs;
 using Api.Messaging;
 using Api.Security;
 using Bookings;
+using Common.Endpoints;
 using Common.Files;
 using Common.Identity;
 using Common.Messaging;
@@ -31,6 +32,7 @@ builder.Services.AddSettings(builder.Configuration);
 builder.Services.AddBookings(builder.Configuration);
 builder.Services.AddMatches(builder.Configuration);
 builder.Services.AddAccess(builder.Configuration);
+builder.Services.AddModuleHandlers(typeof(Program).Assembly);   // the dashboard, which belongs to no module
 builder.Services.AddHandlerDecorators();   // once, after every module: see HandlerRegistration
 builder.Host.UseOynaMessaging(builder.Configuration);
 if (builder.Environment.IsDevelopment())
@@ -89,6 +91,7 @@ api.MapSettings();
 api.MapBookings();
 api.MapMatches();
 api.MapAccess();
+api.MapModuleEndpoints(typeof(Program).Assembly);   // the dashboard
 
 app.Run();
 
