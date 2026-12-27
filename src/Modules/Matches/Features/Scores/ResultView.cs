@@ -26,7 +26,13 @@ internal sealed record RatingChangeDto(
         change is null ? null : new RatingChangeDto(change.Kind, change.Delta, change.Before, change.After, change.IsNew);
 }
 
-internal sealed record MyResultPart(string? Side, bool HasEntered, bool CanSendScore, ScoreDto? SentScore);
+internal sealed record MyResultPart(string? Side, bool HasEntered, bool CanSendScore, ScoreDto? SentScore, bool CanDisputeScore, bool CanReportPlayer);
+
+internal sealed record MyDispute(Guid Id, string Kind, bool IsDecided, bool NeedsStatement);
+
+/// <param name="ScoreA">What the answer ScoreA means.</param>
+internal sealed record PlayerQuestion(
+    Guid DisputeId, string Kind, ScoreDto? ScoreA, ScoreDto? ScoreB, PersonDto? Player, string? Answer);
 
 /// <summary>The result as one of its players sees it (M-26, M-26b). The score of the other side stays a secret until both are here.</summary>
 internal sealed record ResultView(
@@ -43,6 +49,8 @@ internal sealed record ResultView(
     DateTimeOffset? RatingAt,
     RatingChangeDto? RatingChange,
     MyResultPart Me,
+    IReadOnlyList<MyDispute> Disputes,
+    IReadOnlyList<PlayerQuestion> Questions,
     DateTimeOffset ServerTime)
 {
     /// <param name="userId">Has a place in the match.</param>
@@ -70,7 +78,20 @@ internal sealed record ResultView(
                 sheet.SideOf(userId)?.ToString(),
                 sheet.HasEntered(userId),
                 sheet.CheckScore(userId, now) is null,
-                ScoreDto.Of(sheet.Reports.SingleOrDefault(r => r.PlayerId == userId)?.Score)),
+                ScoreDto.Of(sheet.Reports.SingleOrDefault(r => r.PlayerId == userId)?.Score),
+                sheet.CheckDispute(userId, now) is null,
+                sheet.CheckReport(userId, now) is null),
+            [
+                .. sheet.Disputes.Where(d => d.IsParty(userId))
+                    .Select(d => new MyDispute(d.Id, d.Kind.ToString(), !d.IsOpen, d.IsOpen && d.TextOf(userId) is null)),
+            ],
+            [
+                .. sheet.Disputes.Where(d => d.IsOpen && d.AskedAt is not null && sheet.AskedAbout(d).Contains(userId))
+                    .Select(d => new PlayerQuestion(
+                        d.Id, d.Kind.ToString(), ScoreDto.Of(d.FirstScore), ScoreDto.Of(d.SecondScore),
+                        d.Kind == DisputeKind.Person ? PersonDto.Of(d.SecondPlayerId, summaries) : null,
+                        sheet.Answers.SingleOrDefault(a => a.DisputeId == d.Id && a.PlayerId == userId)?.Answer.ToString())),
+            ],
             now);
 
         ResultSideDto SideOf(Side side) => new(

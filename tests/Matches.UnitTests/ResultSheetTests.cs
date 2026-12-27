@@ -143,9 +143,105 @@ public sealed class ResultSheetTests
         sheet.Pass(ResultDeadline.ResultFinal, End.AddHours(24));
         (sheet.IsFinalizedNow, sheet.Result.FinalizedAt).ShouldBe((true, End.AddHours(24)));
 
-        var saved = new ResultSheet(sheet.Lobby, sheet.Result, sheet.Reports, sheet.Disputes, sheet.Attendance, new MatchesOptions());
+        var saved = new ResultSheet(sheet.Lobby, sheet.Result, sheet.Reports, sheet.Disputes, [], sheet.Attendance, new MatchesOptions());
         saved.Pass(ResultDeadline.ResultFinal, End.AddHours(25));
         saved.IsFinalizedNow.ShouldBeFalse();
+    }
+
+    // ---- disputes ----
+
+    [Fact]
+    public void A_player_should_dispute_an_agreed_score_once_and_in_24_hours()
+    {
+        var sheet = Agreed();
+        var until = End.AddHours(24);
+        sheet.OpenDispute(_b[1], new Score(5, 3), "why", End.AddHours(1)).Error.ShouldBe(MatchesErrors.SameScore);
+        sheet.CheckDispute(_b[1], until).ShouldBe(MatchesErrors.DisputeClosed);
+
+        var dispute = sheet.OpenDispute(_b[1], new Score(5, 4), "4 goals", until.AddTicks(-1)).Value;
+
+        (sheet.Result.Status, sheet.Result.Score).ShouldBe((ResultStatus.Disputed, null));
+        (dispute.FirstPlayerId, dispute.FirstScore, dispute.FirstText).ShouldBe((_a[0], new Score(5, 3), null));
+        (dispute.SecondPlayerId, dispute.SecondScore, dispute.SecondText).ShouldBe((_b[1], new Score(5, 4), "4 goals"));
+        sheet.OpenDispute(_b[1], new Score(5, 4), "4 goals", until).Value.ShouldBeSameAs(dispute);
+        sheet.OpenDispute(_a[1], new Score(1, 0), "other", End.AddHours(2)).Error.ShouldBe(MatchesErrors.DisputeExists);
+
+        sheet.Decide(dispute, DisputeDecision.ScoreB, Guid.NewGuid(), "video", End.AddHours(30));
+        (sheet.Result.Status, sheet.Result.Source, sheet.Result.Score).ShouldBe((ResultStatus.Final, ResultSource.Admin, new Score(5, 4)));
+        sheet.CheckDispute(_a[1], End.AddHours(31)).ShouldBe(MatchesErrors.DisputeExists);
+    }
+
+    [Fact]
+    public void Only_a_player_who_entered_should_open_a_dispute()
+    {
+        var sheet = SheetOf(2);
+        Enter(_a[0]);
+        Enter(_b[0]);
+
+        sheet.CheckReport(_a[0], End.AddTicks(-1)).ShouldBe(MatchesErrors.NotOver);
+        sheet.CheckDispute(_a[1], End).ShouldBe(MatchesErrors.NotEntered);
+        sheet.CheckReport(Guid.NewGuid(), End).ShouldBe(MatchesErrors.MatchNotFound);
+        sheet.CheckDispute(_a[0], End).ShouldBe(MatchesErrors.DisputeClosed, "there is no score yet");
+        sheet.Report(_a[0], _a[0], "me", End).Error.ShouldBe(MatchesErrors.OwnReport);
+        sheet.Report(_a[0], _b[1], "not in", End).Error.ShouldBe(MatchesErrors.PlayerNotInMatch);
+        sheet.Report(_a[0], _b[0], "not him", End).IsSuccess.ShouldBeTrue();
+        sheet.Report(_b[0], _a[0], "not him", End).IsSuccess.ShouldBeTrue();
+        sheet.Report(_a[0], _b[0], "again", End).Error.ShouldBe(MatchesErrors.DisputeExists);
+    }
+
+    [Fact]
+    public void An_open_dispute_about_a_person_should_hold_the_rating_back()
+    {
+        var sheet = Agreed();
+        var dispute = sheet.Report(_a[1], _b[1], "not that person", End.AddHours(23)).Value;
+        sheet.Pass(ResultDeadline.ResultFinal, End.AddHours(24));
+        sheet.Result.Status.ShouldBe(ResultStatus.Accepted);
+
+        sheet.Decide(dispute, DisputeDecision.ScoreA, Guid.NewGuid(), "no", End.AddHours(25)).Error.ShouldBe(MatchesErrors.WrongDecision);
+        sheet.Decide(dispute, DisputeDecision.Rejected, _a[0], "own", End.AddHours(25)).Error.ShouldBe(MatchesErrors.OwnMatch);
+        sheet.Decide(dispute, DisputeDecision.Rejected, Guid.NewGuid(), "it was", End.AddHours(25)).IsSuccess.ShouldBeTrue();
+
+        (sheet.IsFinalizedNow, sheet.Result.Score, sheet.Result.Source).ShouldBe((true, new Score(5, 3), ResultSource.Agreed));
+        sheet.Decide(dispute, DisputeDecision.NoResult, Guid.NewGuid(), "no", End.AddHours(26)).Error.ShouldBe(MatchesErrors.DisputeDecided);
+        sheet.CheckReport(_a[1], End.AddHours(26)).ShouldBe(MatchesErrors.DisputeClosed);
+    }
+
+    [Fact]
+    public void No_result_should_close_every_dispute_of_the_match()
+    {
+        var sheet = Agreed();
+        var person = sheet.Report(_a[1], _b[1], "not that person", End.AddHours(1)).Value;
+        var score = sheet.OpenDispute(_b[0], new Score(3, 3), "a draw", End.AddHours(1)).Value;
+
+        sheet.Decide(person, DisputeDecision.NoResult, Guid.NewGuid(), "another man", End.AddHours(2)).Value.ShouldBe([person, score]);
+
+        score.Decision.ShouldBe(DisputeDecision.NoResult);
+        (sheet.Result.Status, sheet.Result.Source, sheet.Result.Score).ShouldBe((ResultStatus.Accepted, ResultSource.NoResult, null));
+        sheet.CheckReport(_a[0], End.AddHours(3)).ShouldBe(MatchesErrors.DisputeClosed);
+        sheet.Pass(ResultDeadline.ResultFinal, End.AddHours(24));
+        sheet.IsFinalizedNow.ShouldBeTrue("the penalties wait for late entries");
+    }
+
+    [Fact]
+    public void Players_should_answer_once_and_only_when_asked()
+    {
+        var sheet = Agreed();
+        var dispute = sheet.Report(_a[1], _b[1], "not that person", End).Value;
+        sheet.Answer(dispute, _a[0], DisputeAnswerValue.DontKnow, End).Error.ShouldBe(MatchesErrors.DisputeNotFound, "not asked yet");
+        dispute.Ask(End.AddMinutes(1));
+        dispute.Ask(End.AddMinutes(2));
+        dispute.AskedAt.ShouldBe(End.AddMinutes(1));
+
+        sheet.AskedAbout(dispute).ShouldBe([_a[0], _b[0]], ignoreOrder: true);
+        sheet.Answer(dispute, _b[1], DisputeAnswerValue.SamePerson, End).Error.ShouldBe(MatchesErrors.DisputeNotFound, "a party");
+        sheet.Answer(dispute, _a[0], DisputeAnswerValue.ScoreA, End).Error.ShouldBe(MatchesErrors.WrongAnswer);
+        sheet.Answer(dispute, _a[0], DisputeAnswerValue.OtherPerson, End).IsSuccess.ShouldBeTrue();
+        sheet.Answer(dispute, _a[0], DisputeAnswerValue.OtherPerson, End).IsSuccess.ShouldBeTrue();
+        sheet.Answer(dispute, _a[0], DisputeAnswerValue.DontKnow, End).Error.ShouldBe(MatchesErrors.AlreadyAnswered);
+        sheet.Answers.Count.ShouldBe(1);
+
+        sheet.Decide(dispute, DisputeDecision.Rejected, Guid.NewGuid(), "it was", End.AddHours(1));
+        sheet.Answer(dispute, _b[0], DisputeAnswerValue.SamePerson, End.AddHours(1)).Error.ShouldBe(MatchesErrors.DisputeDecided);
     }
 
     // ---- late leavers ----
@@ -172,6 +268,15 @@ public sealed class ResultSheetTests
 
     // ---- helpers ----
 
+    /// <summary>5:3 at the end of the match.</summary>
+    private ResultSheet Agreed()
+    {
+        var sheet = Entered(2);
+        sheet.SendScore(_a[0], new Score(5, 3), End);
+        sheet.SendScore(_b[0], new Score(5, 3), End);
+        return sheet;
+    }
+
     private ResultSheet Entered(int perSide)
     {
         var sheet = SheetOf(perSide);
@@ -195,7 +300,7 @@ public sealed class ResultSheetTests
             lobby.Split(_a, _b, _b[0], Start.AddHours(-1)).IsSuccess.ShouldBeTrue();
         }
 
-        return new ResultSheet(lobby, MatchResult.Of(lobby.Match), [], [], new MatchAttendance(_entries, []), new MatchesOptions());
+        return new ResultSheet(lobby, MatchResult.Of(lobby.Match), [], [], [], new MatchAttendance(_entries, []), new MatchesOptions());
     }
 
     private static Lobby LobbyOf(int players)

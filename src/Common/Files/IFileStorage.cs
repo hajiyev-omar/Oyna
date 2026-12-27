@@ -8,6 +8,9 @@ public interface IFileStorage
 {
     Task SaveAsync(string key, ReadOnlyMemory<byte> content, string contentType, CancellationToken cancellationToken);
 
+    /// <summary>For a file that is too large for the memory. The stream can seek and stays open.</summary>
+    Task SaveAsync(string key, Stream content, string contentType, CancellationToken cancellationToken);
+
     /// <summary>Null when there is no such file. The caller disposes the stream.</summary>
     Task<Stream?> OpenAsync(string key, CancellationToken cancellationToken);
 

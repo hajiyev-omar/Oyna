@@ -84,3 +84,54 @@ internal sealed class DisputeConfiguration : IEntityTypeConfiguration<Dispute>
         builder.HasIndex(d => d.SecondPlayerId);
     }
 }
+
+internal sealed class DisputeFileConfiguration : IEntityTypeConfiguration<DisputeFile>
+{
+    public void Configure(EntityTypeBuilder<DisputeFile> builder)
+    {
+        builder.ToTable("dispute_files", table =>
+        {
+            table.HasCheckConstraint("ck_type", "content_type IN ('image/jpeg', 'image/png', 'video/mp4', 'video/quicktime')");
+            table.HasCheckConstraint("ck_size", "size_bytes > 0");
+        });
+
+        builder.HasKey(f => f.Id);
+        builder.Property(f => f.Id).ValueGeneratedNever();
+        builder.HasOne<Dispute>().WithMany().HasForeignKey(f => f.DisputeId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(f => f.StorageKey).IsUnique();
+        builder.HasIndex(f => f.DisputeId);
+    }
+}
+
+internal sealed class DisputeAnswerConfiguration : IEntityTypeConfiguration<DisputeAnswer>
+{
+    public void Configure(EntityTypeBuilder<DisputeAnswer> builder)
+    {
+        builder.ToTable("dispute_answers", table =>
+            table.HasCheckConstraint("ck_answer", "answer IN ('ScoreA', 'ScoreB', 'SamePerson', 'OtherPerson', 'DontKnow')"));
+
+        builder.HasKey(a => new { a.DisputeId, a.PlayerId });
+        builder.Property(a => a.Answer).HasConversion<string>();
+        builder.HasOne<Dispute>().WithMany().HasForeignKey(a => a.DisputeId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class AdminActionConfiguration : IEntityTypeConfiguration<AdminAction>
+{
+    public void Configure(EntityTypeBuilder<AdminAction> builder)
+    {
+        builder.ToTable("admin_actions", table =>
+        {
+            table.HasCheckConstraint("ck_action", "action IN ('DisputeAsked', 'DisputeDecided')");
+            table.HasCheckConstraint("ck_decision", "num_nonnulls(decision, reason) = CASE action WHEN 'DisputeDecided' THEN 2 ELSE 0 END");
+        });
+
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.Id).ValueGeneratedNever();
+        builder.Property(a => a.Action).HasConversion<string>();
+        builder.Property(a => a.Decision).HasConversion<string>();
+        builder.HasOne<Dispute>().WithMany().HasForeignKey(a => a.DisputeId).OnDelete(DeleteBehavior.Restrict);
+
+        // tr_admin_actions_append_only is added by raw SQL in the migration.
+    }
+}

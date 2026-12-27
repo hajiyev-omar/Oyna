@@ -18,6 +18,12 @@ internal sealed class MatchesDbContext(DbContextOptions<MatchesDbContext> option
 
     public DbSet<Dispute> Disputes => Set<Dispute>();
 
+    public DbSet<DisputeFile> DisputeFiles => Set<DisputeFile>();
+
+    public DbSet<DisputeAnswer> DisputeAnswers => Set<DisputeAnswer>();
+
+    public DbSet<AdminAction> AdminActions => Set<AdminAction>();
+
     public DbSet<IdempotentRequest> Requests => Set<IdempotentRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

@@ -85,6 +85,39 @@ internal static class MatchesErrors
 
     public static readonly Error ScoreClosed = Error.Conflict("Matches.ScoreClosed", "The time to send a score is over.");
 
+    public static readonly Error NotEntered = Error.Forbidden("Matches.NotEntered", "Only players who entered the field can do this.");
+
+    public static readonly Error DisputeNotFound = Error.NotFound("Matches.DisputeNotFound", "No such dispute.");
+
+    public static readonly Error DisputeExists = Error.Conflict("Matches.DisputeExists", "There is a dispute about this already.");
+
+    public static readonly Error DisputeClosed = Error.Conflict("Matches.DisputeClosed", "This cannot be disputed now.");
+
+    public static readonly Error SameScore = Error.Conflict("Matches.SameScore", "This is the accepted score.");
+
+    public static readonly Error OwnReport = Error.Validation("Validation.PlayerId", "The dispute is about another player.");
+
+    public static readonly Error DisputeDecided = Error.Conflict("Matches.DisputeDecided", "The moderator has decided.");
+
+    public static readonly Error AlreadyAnswered = Error.Conflict("Matches.AlreadyAnswered", "You have given another answer.");
+
+    public static readonly Error WrongAnswer = Error.Validation("Validation.Answer", "This is not an answer to this dispute.");
+
+    public static readonly Error WrongDecision = Error.Validation("Validation.Decision", "This does not decide such a dispute.");
+
+    public static readonly Error OwnMatch = Error.Forbidden("Matches.OwnMatch", "You had a place in this match.");
+
+    public static readonly Error FileNotFound = Error.NotFound("Matches.FileNotFound", "No such file.");
+
+    public static readonly Error FileTooLarge = Error.Validation(
+        "Matches.FileTooLarge", "A photo has at most 10 MB, a video at most 50 MB.");
+
+    public static readonly Error FileTypeNotAllowed = Error.Validation(
+        "Matches.FileTypeNotAllowed", "Send a JPEG or PNG photo, or an MP4 or MOV video.");
+
+    public static readonly Error TooManyFiles = Error.Conflict(
+        "Matches.TooManyFiles", $"At most {DisputeFile.MaxPhotos} photos and {DisputeFile.MaxVideos} video.");
+
     public static readonly Error InvalidCursor = Error.Validation(
         "Validation.Cursor", "Send nextCursor of the page before, unchanged.");
 }

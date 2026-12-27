@@ -28,7 +28,7 @@ internal sealed class ResultStore(
             var match = lobby.Match;
             var saved = await db.Results.SingleOrDefaultAsync(r => r.MatchId == match.Id, cancellationToken);
             var sheet = await SheetAsync(
-                lobby, saved ?? MatchResult.Of(match), db.ScoreReports, db.Disputes, cancellationToken);
+                lobby, saved ?? MatchResult.Of(match), db.ScoreReports, db.Disputes, db.DisputeAnswers, cancellationToken);
             if (saved is null && match.StatusAt(clock.GetUtcNow()) == MatchStatus.Finished)
             {
                 db.Results.Add(sheet.Result);
@@ -43,6 +43,7 @@ internal sealed class ResultStore(
 
             db.ScoreReports.AddRange(sheet.Reports.Where(r => db.Entry(r).State == EntityState.Detached));
             db.Disputes.AddRange(sheet.Disputes.Where(d => db.Entry(d).State == EntityState.Detached));
+            db.DisputeAnswers.AddRange(sheet.Answers.Where(a => db.Entry(a).State == EntityState.Detached));
             foreach (var (deadline, at) in sheet.Deadlines)
             {
                 await outbox.ScheduleAsync(MessageFor(deadline, match.Id), at + Match.TimerDelay);
@@ -67,11 +68,34 @@ internal sealed class ResultStore(
         var lobby = new Lobby(match, await db.Seats.AsNoTracking().Where(s => s.MatchId == matchId).ToListAsync(cancellationToken));
         var saved = await db.Results.AsNoTracking().SingleOrDefaultAsync(r => r.MatchId == matchId, cancellationToken);
         return await SheetAsync(
-            lobby, saved ?? MatchResult.Of(match), db.ScoreReports.AsNoTracking(), db.Disputes.AsNoTracking(), cancellationToken);
+            lobby, saved ?? MatchResult.Of(match),
+            db.ScoreReports.AsNoTracking(), db.Disputes.AsNoTracking(), db.DisputeAnswers.AsNoTracking(), cancellationToken);
     }
 
+    /// <summary><see cref="ChangeAsync"/> for the match of a dispute.</summary>
+    public async Task<Result> ChangeDisputeAsync(
+        Guid disputeId, Func<ResultSheet, Dispute, Result> change, CancellationToken cancellationToken) =>
+        await MatchOfAsync(disputeId, cancellationToken) is { } matchId
+            ? await ChangeAsync(matchId, sheet => change(sheet, sheet.Disputes.Single(d => d.Id == disputeId)), cancellationToken)
+            : MatchesErrors.DisputeNotFound;
+
+    /// <summary><see cref="ReadAsync"/> for the match of a dispute. Null when there is no such dispute.</summary>
+    public async Task<(ResultSheet Sheet, Dispute Dispute)?> ReadDisputeAsync(Guid disputeId, CancellationToken cancellationToken) =>
+        await MatchOfAsync(disputeId, cancellationToken) is { } matchId
+        && await ReadAsync(matchId, cancellationToken) is { } sheet
+            ? (sheet, sheet.Disputes.Single(d => d.Id == disputeId))
+            : null;
+
+    private Task<Guid?> MatchOfAsync(Guid disputeId, CancellationToken cancellationToken) =>
+        db.Disputes.Where(d => d.Id == disputeId).Select(d => (Guid?)d.MatchId).SingleOrDefaultAsync(cancellationToken);
+
     private async Task<ResultSheet> SheetAsync(
-        Lobby lobby, MatchResult result, IQueryable<ScoreReport> reports, IQueryable<Dispute> disputes, CancellationToken cancellationToken)
+        Lobby lobby,
+        MatchResult result,
+        IQueryable<ScoreReport> reports,
+        IQueryable<Dispute> disputes,
+        IQueryable<DisputeAnswer> answers,
+        CancellationToken cancellationToken)
     {
         var id = lobby.Match.Id;
         return new ResultSheet(
@@ -79,6 +103,7 @@ internal sealed class ResultStore(
             result,
             await reports.Where(r => r.MatchId == id).ToListAsync(cancellationToken),
             await disputes.Where(d => d.MatchId == id).OrderBy(d => d.Number).ToListAsync(cancellationToken),
+            await answers.Where(a => db.Disputes.Any(d => d.Id == a.DisputeId && d.MatchId == id)).ToListAsync(cancellationToken),
             (await access.GetAttendanceAsync([id], cancellationToken))[id],
             options.Value);
     }

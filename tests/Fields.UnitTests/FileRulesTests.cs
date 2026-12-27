@@ -19,6 +19,21 @@ public sealed class FileRulesTests
     }
 
     [Theory]
+    [InlineData("isom", "video/mp4")]
+    [InlineData("mp42", "video/mp4")]
+    [InlineData("qt  ", "video/quicktime")]
+    [InlineData("heic", null)]   // a photo of an iPhone
+    [InlineData("M4A ", null)]   // sound
+    public void A_video_should_be_told_by_its_brand_and_never_pass_as_another_file(string brand, string? type)
+    {
+        byte[] content = [0, 0, 0, 24, .. Encoding.ASCII.GetBytes("ftyp" + brand)];
+
+        FileType.DetectVideo(content).ShouldBe(type);
+        FileType.DetectVideo(content.AsSpan(0, 11)).ShouldBeNull();
+        FileType.Detect(content).ShouldBeNull();
+    }
+
+    [Theory]
     [InlineData("çıxarış.pdf", "çıxarış.pdf")]
     [InlineData("../../etc/passwd", "passwd")]
     [InlineData("C:\\docs\\a.pdf", "a.pdf")]

@@ -96,5 +96,133 @@ internal sealed class Dispute
         SecondScoreB = scoreB.B,
     };
 
+    public static Dispute AboutPerson(
+        Guid matchId, Guid openedBy, Guid playerId, string text, DateTimeOffset now, TimeSpan due) => new()
+    {
+        Id = Guid.NewGuid(),
+        MatchId = matchId,
+        Kind = DisputeKind.Person,
+        OpenedBy = openedBy,
+        OpenedAt = now,
+        DueAt = now + due,
+        FirstPlayerId = openedBy,
+        FirstText = text,
+        SecondPlayerId = playerId,
+    };
+
+    public bool IsParty(Guid playerId) => FirstPlayerId == playerId || SecondPlayerId == playerId;
+
+    /// <param name="playerId">A party, here and below.</param>
+    public string? TextOf(Guid playerId) => FirstPlayerId == playerId ? FirstText : SecondText;
+
+    public Score? ScoreOf(Guid playerId) => FirstPlayerId == playerId ? FirstScore : SecondScore;
+
+    /// <summary>The other party of this one.</summary>
+    public (Guid? PlayerId, Score? Score) Against(Guid playerId) =>
+        FirstPlayerId == playerId ? (SecondPlayerId, SecondScore) : (FirstPlayerId, FirstScore);
+
+    public void Write(Guid playerId, string text)
+    {
+        if (FirstPlayerId == playerId)
+        {
+            FirstText = text;
+        }
+        else
+        {
+            SecondText = text;
+        }
+    }
+
+    public void Ask(DateTimeOffset now) => AskedAt ??= now;
+
+    public bool Allows(DisputeDecision decision) => decision switch
+    {
+        DisputeDecision.NoResult => true,
+        DisputeDecision.Rejected => Kind == DisputeKind.Person,
+        _ => Kind == DisputeKind.Score,
+    };
+
+    public bool Allows(DisputeAnswerValue answer) => answer switch
+    {
+        DisputeAnswerValue.DontKnow => true,
+        DisputeAnswerValue.SamePerson or DisputeAnswerValue.OtherPerson => Kind == DisputeKind.Person,
+        _ => Kind == DisputeKind.Score,
+    };
+
+    public void Decide(DisputeDecision decision, Guid adminId, string reason, DateTimeOffset now) =>
+        (Decision, DecidedBy, Reason, DecidedAt) = (decision, adminId, reason, now);
+
     private static Score? ToScore(int? a, int? b) => a is { } x && b is { } y ? new Score(x, y) : null;
+}
+
+internal enum DisputeAnswerValue
+{
+    ScoreA,
+    ScoreB,
+    SamePerson,
+    OtherPerson,
+    DontKnow,
+}
+
+/// <summary>What a player said when the moderator asked. One per player, never changed.</summary>
+internal sealed class DisputeAnswer
+{
+    public Guid DisputeId { get; init; }
+
+    public Guid PlayerId { get; init; }
+
+    public DisputeAnswerValue Answer { get; init; }
+
+    public DateTimeOffset AnsweredAt { get; init; }
+}
+
+/// <summary>A photo or a video in the statement of a party. Only its author and admins can open it.</summary>
+internal sealed class DisputeFile
+{
+    public const int MaxPhotoBytes = 10 * 1024 * 1024;
+    public const int MaxVideoBytes = 50 * 1024 * 1024;
+    public const int MaxPhotos = 3;
+    public const int MaxVideos = 1;
+
+    public Guid Id { get; init; }
+
+    public Guid DisputeId { get; init; }
+
+    public Guid PlayerId { get; init; }
+
+    /// <summary>Key in the storage, never leaves the server.</summary>
+    public string StorageKey { get; init; } = null!;
+
+    public string ContentType { get; init; } = null!;
+
+    public long SizeBytes { get; init; }
+
+    public DateTimeOffset UploadedAt { get; init; }
+}
+
+internal enum AdminActionType
+{
+    DisputeAsked,
+    DisputeDecided,
+}
+
+/// <summary>Append-only log, saved in the same transaction as the change. A trigger refuses UPDATE, DELETE and TRUNCATE.</summary>
+internal sealed class AdminAction
+{
+    public Guid Id { get; init; }
+
+    public Guid AdminId { get; init; }
+
+    public AdminActionType Action { get; init; }
+
+    public Guid DisputeId { get; init; }
+
+    public Guid MatchId { get; init; }
+
+    /// <summary>Only for a decision, as the reason.</summary>
+    public DisputeDecision? Decision { get; init; }
+
+    public string? Reason { get; init; }
+
+    public DateTimeOffset At { get; init; }
 }

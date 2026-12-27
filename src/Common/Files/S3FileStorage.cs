@@ -75,10 +75,16 @@ internal sealed class S3FileStorage(IAmazonS3 s3, IOptions<FileStorageOptions> o
         string key, ReadOnlyMemory<byte> content, string contentType, CancellationToken cancellationToken)
     {
         using var stream = new MemoryStream(content.ToArray(), writable: false);
-        await s3.PutObjectAsync(
-            new PutObjectRequest { BucketName = _bucket, Key = key, InputStream = stream, ContentType = contentType },
-            cancellationToken);
+        await SaveAsync(key, stream, contentType, cancellationToken);
     }
+
+    public Task SaveAsync(string key, Stream content, string contentType, CancellationToken cancellationToken) =>
+        s3.PutObjectAsync(
+            new PutObjectRequest
+            {
+                BucketName = _bucket, Key = key, InputStream = content, ContentType = contentType, AutoCloseStream = false,
+            },
+            cancellationToken);
 
     public async Task<Stream?> OpenAsync(string key, CancellationToken cancellationToken)
     {
