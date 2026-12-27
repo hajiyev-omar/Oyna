@@ -26,7 +26,7 @@ internal sealed record MembershipResponse(string Membership)
 
 internal sealed record TeamMember(Guid Id, string Name, string Position, int? Rating, bool IsNew, string Role);
 
-/// <summary>Rated matches, from the rating log.</summary>
+/// <summary>Rated matches with their results as they are now, from the rating log.</summary>
 internal sealed record TeamRecord(int Matches, int Wins, int Draws, int Losses, IReadOnlyList<string> Last);
 
 internal sealed record MyPart(string Membership, string? Role, int? RequestCount);
@@ -88,11 +88,15 @@ internal sealed record TeamView(
 
     private static async Task<TeamRecord> RecordAsync(TeamsDbContext db, Guid teamId, CancellationToken cancellationToken)
     {
-        var matches = db.RatingChanges.AsNoTracking().Where(c => c.TeamId == teamId && c.Kind == RatingChangeKind.Match);
+        var log = db.RatingChanges.AsNoTracking().Where(c => c.TeamId == teamId);
+        var matches = log.Where(c => c.Result != null && !log.Any(l => l.MatchId == c.MatchId && l.ResultNo > c.ResultNo));
         var counts = await matches.GroupBy(c => c.Result!.Value)
             .Select(g => new { Result = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.Result, g => g.Count, cancellationToken);
-        var last = await matches.OrderByDescending(c => c.At).ThenByDescending(c => c.Id)
+        // A corrected match stays where it was.
+        var last = await matches
+            .OrderByDescending(c => log.Where(l => l.MatchId == c.MatchId).Min(l => l.At))
+            .ThenByDescending(c => log.Where(l => l.MatchId == c.MatchId).Min(l => l.Id))
             .Take(LastMatches).Select(c => c.Result!.Value).ToListAsync(cancellationToken);
         return new TeamRecord(
             counts.Values.Sum(),

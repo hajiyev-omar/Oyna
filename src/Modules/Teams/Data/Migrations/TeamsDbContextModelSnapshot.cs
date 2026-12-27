@@ -137,13 +137,31 @@ namespace Teams.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("match_id");
 
+                    b.Property<Guid?>("OpponentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("opponent_id");
+
+                    b.Property<int?>("OpponentRating")
+                        .HasColumnType("integer")
+                        .HasColumnName("opponent_rating");
+
                     b.Property<int>("RatingAfter")
                         .HasColumnType("integer")
                         .HasColumnName("rating_after");
 
+                    b.Property<int?>("RatingBefore")
+                        .HasColumnType("integer")
+                        .HasColumnName("rating_before");
+
                     b.Property<string>("Result")
                         .HasColumnType("text")
                         .HasColumnName("result");
+
+                    b.Property<int>("ResultNo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("result_no");
 
                     b.Property<Guid>("TeamId")
                         .HasColumnType("uuid")
@@ -155,9 +173,14 @@ namespace Teams.Data.Migrations
                     b.HasIndex("TeamId", "At")
                         .HasDatabaseName("ix_rating_changes_team_id_at");
 
-                    b.HasIndex("TeamId", "MatchId")
+                    b.HasIndex("TeamId", "MatchId", "ResultNo")
                         .IsUnique()
-                        .HasDatabaseName("ix_rating_changes_team_id_match_id");
+                        .HasDatabaseName("ix_rating_changes_team_id_match_id_result_no");
+
+                    b.HasIndex(new[] { "TeamId", "MatchId" }, "ux_rating_changes_one_match")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rating_changes_one_match")
+                        .HasFilter("kind = 'Match'");
 
                     b.HasIndex(new[] { "TeamId" }, "ux_rating_changes_one_start")
                         .IsUnique()
@@ -166,11 +189,13 @@ namespace Teams.Data.Migrations
 
                     b.ToTable("rating_changes", "teams", t =>
                         {
-                            t.HasCheckConstraint("ck_kind", "kind IN ('Start', 'Match')");
+                            t.HasCheckConstraint("ck_kind", "kind IN ('Start', 'Match', 'Correction')");
 
                             t.HasCheckConstraint("ck_result", "result IN ('Win', 'Draw', 'Loss')");
 
-                            t.HasCheckConstraint("ck_shape", "CASE kind WHEN 'Start' THEN num_nonnulls(match_id, result, k_factor) = 0 AND delta = 0\nELSE num_nulls(match_id, result, k_factor) = 0 AND abs(delta) <= k_factor END");
+                            t.HasCheckConstraint("ck_shape", "CASE kind WHEN 'Start' THEN num_nonnulls(match_id, result, k_factor) = 0 AND delta = 0\nWHEN 'Match' THEN num_nulls(match_id, result, k_factor) = 0 AND abs(delta) <= k_factor\nELSE match_id IS NOT NULL AND num_nulls(result, k_factor) IN (0, 2) END");
+
+                            t.HasCheckConstraint("ck_snapshot", "num_nulls(rating_before, opponent_id, opponent_rating) IN (0, 3) AND (rating_before IS NULL OR k_factor IS NOT NULL)");
                         });
                 });
 

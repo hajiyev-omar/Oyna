@@ -105,6 +105,16 @@ internal sealed class Team
         return RatingChange.Match(this, matchId, result, delta, kFactor, now);
     }
 
+    /// <summary>A result of a championship game, by the rules of <see cref="GameRating"/>.</summary>
+    /// <param name="result">Null when it does not count.</param>
+    public RatingChange ApplyGame(
+        GameOutcome game, MatchResult? result, int delta, GameSnapshot? snapshot, bool isFirst, bool wasCounted, DateTimeOffset now)
+    {
+        Rating += delta;
+        RatedMatches += (result is null ? 0 : 1) - (wasCounted ? 1 : 0);
+        return RatingChange.Game(this, game, result, delta, snapshot, isFirst, now);
+    }
+
     /// <summary>The key of the logo this one replaces, if any.</summary>
     public string? SetLogo(string key, string type, DateTimeOffset now)
     {

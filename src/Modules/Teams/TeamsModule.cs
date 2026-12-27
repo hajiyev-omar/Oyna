@@ -1,3 +1,4 @@
+using Championships.Contracts;
 using Common.Endpoints;
 using Common.Messaging;
 using FluentValidation;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Teams.Consumers;
 using Teams.Contracts;
 using Teams.Data;
 using Teams.Domain;
@@ -33,6 +35,7 @@ public static class TeamsModule
         services.TryAddSingleton(TimeProvider.System);
 
         services.AddScoped<ITeamsQueries, TeamsQueries>();
+        services.AddScoped<GameResultConsumer>();
 
         services.AddModuleHandlers(typeof(TeamsModule).Assembly);
         services.AddValidatorsFromAssembly(typeof(TeamsModule).Assembly, includeInternalTypes: true);
@@ -42,6 +45,14 @@ public static class TeamsModule
 
     public static IEndpointRouteBuilder MapTeams(this IEndpointRouteBuilder app) =>
         app.MapModuleEndpoints(typeof(TeamsModule).Assembly);
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleGameResultChangedAsync(
+        IServiceScopeFactory scopes, GameResultChangedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<GameResultConsumer>().HandleAsync(message, cancellationToken);
+    }
 
     /// <summary>Applies pending migrations of this module. Called only from the separate --migrate step.</summary>
     public static async Task MigrateTeamsAsync(this IServiceProvider services, CancellationToken cancellationToken)

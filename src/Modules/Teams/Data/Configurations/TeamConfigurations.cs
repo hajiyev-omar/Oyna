@@ -78,12 +78,15 @@ internal sealed class RatingChangeConfiguration : IEntityTypeConfiguration<Ratin
     {
         builder.ToTable("rating_changes", table =>
         {
-            table.HasCheckConstraint("ck_kind", "kind IN ('Start', 'Match')");
+            table.HasCheckConstraint("ck_kind", "kind IN ('Start', 'Match', 'Correction')");
             table.HasCheckConstraint("ck_result", "result IN ('Win', 'Draw', 'Loss')");
             table.HasCheckConstraint("ck_shape", """
                 CASE kind WHEN 'Start' THEN num_nonnulls(match_id, result, k_factor) = 0 AND delta = 0
-                ELSE num_nulls(match_id, result, k_factor) = 0 AND abs(delta) <= k_factor END
+                WHEN 'Match' THEN num_nulls(match_id, result, k_factor) = 0 AND abs(delta) <= k_factor
+                ELSE match_id IS NOT NULL AND num_nulls(result, k_factor) IN (0, 2) END
                 """);
+            table.HasCheckConstraint("ck_snapshot",
+                "num_nulls(rating_before, opponent_id, opponent_rating) IN (0, 3) AND (rating_before IS NULL OR k_factor IS NOT NULL)");
         });
 
         builder.HasKey(c => c.Id);
@@ -92,8 +95,13 @@ internal sealed class RatingChangeConfiguration : IEntityTypeConfiguration<Ratin
         builder.Property(c => c.Result).HasConversion<string>();
         builder.HasOne<Team>().WithMany().HasForeignKey(c => c.TeamId).OnDelete(DeleteBehavior.Restrict);
 
-        // The business key of the match event (rule 6), and one start per team.
-        builder.HasIndex(c => new { c.TeamId, c.MatchId }).IsUnique();
+        builder.Property(c => c.ResultNo).HasDefaultValue(0);
+        builder.Ignore(c => c.Snapshot);
+
+        // The business key of the event (rule 6): a match counts once, then come its corrections. And one start per team.
+        builder.HasIndex(c => new { c.TeamId, c.MatchId, c.ResultNo }).IsUnique();
+        builder.HasIndex(c => new { c.TeamId, c.MatchId }, "ux_rating_changes_one_match")
+            .HasDatabaseName("ux_rating_changes_one_match").IsUnique().HasFilter("kind = 'Match'");
         builder.HasIndex(c => c.TeamId, "ux_rating_changes_one_start")
             .HasDatabaseName("ux_rating_changes_one_start").IsUnique().HasFilter("kind = 'Start'");
         builder.HasIndex(c => new { c.TeamId, c.At });
