@@ -10,7 +10,7 @@ If code and that document disagree, stop and ask. The API contracts are
 `docs/api/auth.yaml`, `docs/api/admin-users.yaml`, `docs/api/fields.yaml`, `docs/api/companies.yaml`,
 `docs/api/settings.yaml`, `docs/api/players.yaml`, `docs/api/teams.yaml`, `docs/api/matches.yaml` (with `/bookings/holds`),
 `docs/api/results.yaml` (score, disputes), `docs/api/access.yaml` (staff, tickets, scanner),
-`docs/api/dashboard.yaml` (A-02) and `docs/api/championships.yaml`.
+`docs/api/dashboard.yaml` (A-02), `docs/api/championships.yaml` and `docs/api/community.yaml` (the forum, A-14).
 
 **No online payment.** The price is information only and is paid at the field. There is no Payments module,
 no ledger, no refunds and no group payment.
@@ -39,7 +39,7 @@ tests/
   {Module}.UnitTests/          Pure domain logic, validators.
 docs/
   core-booking.md              Core flow specification (source of truth for Bookings, Matches, Access).
-  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml, matches.yaml, results.yaml, access.yaml, dashboard.yaml, championships.yaml).
+  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml, matches.yaml, results.yaml, access.yaml, dashboard.yaml, championships.yaml, community.yaml).
 frontend/                      Clients. Has its own CLAUDE.md; backend rules do not apply there.
 ```
 
@@ -58,7 +58,7 @@ frontend/                      Clients. Has its own CLAUDE.md; backend rules do 
 | Notifications | Push, SMS, SignalR; delivery records are the source of truth, unique `(event_id, channel, recipient)`; clients re-read state after reconnect | `notifications` | thin |
 | Teams | Teams, rosters (at most 16), team rating log, challenges (later). Every change of a team runs in `RosterStore.ChangeAsync`, under the lock of its row | `teams` | thin |
 | Championships | Championships with their timers, applications with squads, groups, games with their hours, results, goals and the bracket. Every change runs in `ChampionshipStore.ChangeAsync`, or `GameStore.ChangeAsync` for games, under the lock of its row; the rules of games are in `Tournament` | `championships` | thin |
-| Community | Forum | `community` | light |
+| Community | The forum: topics, replies, likes, complaints, writing bans. What a player writes runs in `ForumStore.WriteAsync` under their lock, what an admin decides in `ForumStore.ModerateAsync` under the lock of the author and the message | `community` | light |
 
 *core* = full depth, concurrency tests first. *thin* = real rules, few features. *light* = simple CRUD with the
 same conventions; required in scope (the supervisor asked for them), but no extra machinery.
@@ -187,6 +187,17 @@ The last result finishes the championship: `Finished` always has its three place
 Every slot, result, correction and removal is a line in `championships.admin_actions` with the old and the new value.
 Teams changes the team ratings by `GameResultChangedV1`: a correction adds a line with the difference, a technical defeat changes nothing.
 
+## Forum
+
+Four fixed sections. The first message of a topic has the id of the topic, so likes, complaints and hiding have one path for both.
+Text is plain and stored as typed; the client shows it as text, never as HTML. There is no editing and no deleting by the author.
+A review names a complex and needs an entry by QR in a match that is over, on any of its fields (`IAccessQueries.GetPlayedComplexesAsync`);
+manual entry does not count. Likes, replies and "popular" are counted, never stored: `TopicQueries.Scored` is the one definition.
+A text goes to players only through `ForumViews`: a hidden message is left without text and author, also in quotes and for its author.
+A decision closes all open complaints of a message at once. Hiding deletes nothing and only sets `hidden_at`, so showing again brings everything back.
+A writing ban stops topics and replies, not likes and complaints, and is not a block of the account.
+Only admins pin, at most 3 per section. Every decision and every undo is a line in `community.admin_actions`; the old line stays.
+
 ## Files
 
 `IFileStorage` (`Common/Files`) over S3: SeaweedFS in docker-compose and in tests. The bucket is private; bytes leave
@@ -227,6 +238,8 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
 - N parallel holds on one slot → exactly one succeeds.
 - Both captains at once, a score or a dispute against its timer, two admins → one outcome; the final event twice → one rating line.
 - Race for the last seat of a match, and for the last place of a championship; one player in two squads at once.
+- Forum: parallel likes, complaints, repeats and daily limits; two admins with one decision, one undo, one lifted ban; no call of a player
+  returns a hidden text; after showing again every answer is as before.
 - One team in two games at once, also in two championships; a move of a game against its cancellation; two admins with one result.
 - Messages about hours and results of games repeated and in the wrong order → one booking, one change of the rating.
 - A deadline or a start that was moved: the old timer changes nothing.
@@ -258,6 +271,8 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
   gathered) and one that is open for entry now (three are in, `…0318` has no photo); 6 played ones: waits for the score, for the second captain, accepted (final some minutes later), final with a
   late leave and a no-show, a dispute about the score and one about a person; a scanner `+994500000400` and a manager `+994500000401`. When the coming matches, the open one or the registration of a championship are
   over, another `--seed` adds new ones; played ones that wait for something come again after some days. Needs the file storage running.
+  The forum has topics in every section, a pinned official one and hidden replies, and five open complaints on three messages: when all are decided,
+  another `--seed` adds five new ones. `…0316` has a writing ban, `…0300` can review Nəsimi Park only, `…0319` nothing.
   Also ordinary bookings without matches for the chart of A-02, from the 1st of the last month to 6 days ahead; on the coming days
   18:00 to 23:00 stays free on `…0102` and `…0201`, for a booking shown live.
 - Local secrets: `dotnet user-secrets set ... --project src/Api` (see `docs/devlog.md` for the list).

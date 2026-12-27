@@ -43,6 +43,7 @@ All requests go through the api/ layer. Users in the admin (A-07, A-08):
 ../docs/api/matches.yaml. The score, the rating after a match and disputes (M-26 to M-26d, A-09, A-10): ../docs/api/results.yaml. Staff, tickets and the scanner (O-11, M-25, M-25b, S-00 to S-04b): ../docs/api/access.yaml.
 The dashboard and the menu badges (A-02): ../docs/api/dashboard.yaml.
 Championships and their games (A-11 to A-13, M-42 to M-45): ../docs/api/championships.yaml.
+Forum and its complaints (A-14, M-38 to M-41): ../docs/api/community.yaml.
 Other endpoints have no contract yet: use mocks and do not invent final shapes.
 
 ## Design
