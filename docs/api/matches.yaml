@@ -27,6 +27,8 @@ info:
     apply to them, but only 2 of them can come through the open list: 409 `Matches.TooManyNewPlayers`. Averages of a side
     count visible ratings only.
 
+    **After the match**: the score, the rating and disputes are in `results.yaml`.
+
     **Leaving** is free until `freeLeaveUntil`. Later the leave is recorded, and so is whether somebody took the place. If the
     match was created less than `freeCancellationHours` ahead, `freeLeaveUntil` is already over: warn before joining.
 
@@ -46,7 +48,6 @@ info:
     **Money** is in qəpik and is information only: it is paid at the field. Show `priceMinor / capacity` as "təxminən".
 
     **Not available yet**, the API does not send placeholders. Hide it or show "—":
-    - the score, disputes, the change of the rating after a match and for a late leave;
     - matches of teams against teams (M-33 to M-34b), stars and reviews, the number of played matches;
     - every notification, also "Xatırlat" of M-18: players see changes when they open the app;
     - cancelling by the owner of the field.
@@ -252,7 +253,7 @@ paths:
                 type: object
                 required: [items, nextCursor]
                 properties:
-                  items: { type: array, items: { $ref: '#/components/schemas/MatchCard' } }
+                  items: { type: array, items: { $ref: '#/components/schemas/PastMatchCard' } }
                   nextCursor: { $ref: '#/components/schemas/NextCursor' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -650,7 +651,8 @@ paths:
       summary: Confirm the sides (captain; M-23)
       description: |
         Everyone in the match sees them from now on. The captain plays on side A ("Ağlar") and is its captain. Can be sent again until
-        the start. A player who joins later goes to the smaller side.
+        the start. Sides that were never confirmed can still be confirmed until the end, once: without them there is no score. A player
+        who joins later goes to the smaller side.
       requestBody:
         required: true
         content:
@@ -769,7 +771,8 @@ components:
       description: '`Matches.NotActive` — cancelled or finished; `Matches.Started`.'
       content: *problem
     NoSplitYet:
-      description: '`Matches.NotGathered` — the match is not full and its deadline is not over; `Matches.NotActive`, `Matches.Started`.'
+      description: '`Matches.NotGathered` — the match is not full and its deadline is not over; `Matches.NotActive`; `Matches.Started` —
+        the match has started with confirmed sides.'
       content: *problem
     TooManyRequests:
       description: Too many requests in a minute. Wait and retry.
@@ -846,6 +849,30 @@ components:
         priceMinor: { type: integer, format: int64 }
         entryOpensAt: { type: string, format: date-time }
         isCaptain: { type: boolean }
+    PastMatchCard:
+      allOf:
+        - $ref: '#/components/schemas/MatchCard'
+        - type: object
+          required: [result, actionNeeded]
+          properties:
+            result:
+              description: Null for a cancelled match.
+              oneOf:
+                - type: object
+                  required: [status, source, scoreA, scoreB, mySide, outcome, ratingChange]
+                  properties:
+                    status: { type: string, enum: [AwaitingScores, OneSubmitted, Disputed, Accepted, Final], description: See `results.yaml`. }
+                    source: { type: [string, 'null'], enum: [Agreed, Timeout, Admin, NoResult, null] }
+                    scoreA: { type: [integer, 'null'], description: Null until the score is accepted and when there is no result. }
+                    scoreB: { type: [integer, 'null'] }
+                    mySide: { type: [string, 'null'], enum: [A, B, null] }
+                    outcome: { type: [string, 'null'], enum: [Win, Draw, Loss, null], description: '"Q", "H", "M".' }
+                    ratingChange: { type: [integer, 'null'], description: '"+18". Null before `Final`, for a new player ("Yeni") and when the rating did not change.' }
+                - type: 'null'
+            actionNeeded:
+              type: [string, 'null']
+              enum: [SendScore, WriteStatement, AnswerQuestion, null]
+              description: What the match waits for from the caller. There are no notifications yet.
     MyMatches:
       type: object
       required: [upcoming, requests, invitations, serverTime]

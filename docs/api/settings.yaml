@@ -13,10 +13,10 @@ info:
     **Confirmation.** The panel "Təsdiq lazımdır" is built by the client from the old and new values; the API has one
     call to save.
 
-    **In use now:** `holdMinutes`, `minLeadMinutes`, `freeCancellationHours`, `activeMatchLimit`. A match keeps the values it was
-    created with; `activeMatchLimit` belongs to the player and is read at every hold and join. `entryOpensMinutes`,
-    `secondCaptainHours` and `noResultHours` are stored in the match and start to work with tickets and scores;
-    `autoBlockNoShows` waits for check-ins.
+    **All of them are in use:** `holdMinutes`, `minLeadMinutes`, `freeCancellationHours`, `activeMatchLimit`. A match keeps the values it was
+    created with; `activeMatchLimit` belongs to the player and is read at every hold and join. `entryOpensMinutes` (tickets),
+    `secondCaptainHours` and `noResultHours` (scores, `results.yaml`) are stored in the match too. `autoBlockNoShows` is read at every
+    no-show.
 
     **`minLeadMinutes` is at least `holdMinutes` + 45**, otherwise 400 `Validation.MinLeadMinutes`: a match created in the last
     minute of the hold still has 30 minutes to gather players, and 15 are left before the start.

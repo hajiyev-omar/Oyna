@@ -33,6 +33,9 @@
 | `entry_opens_minutes` | 30 | `matches.entry_opens_at`, начало срока билета в Access |
 | `score_timeout_hours` (`secondCaptainHours`) | 24 | таймер ответа второго капитана в Matches |
 | `no_result_hours` | 72 | таймер матча без счёта в Matches |
+| `dispute_window`, `offline_entry_wait` | 24 ч, 24 ч | `Matches:DisputeWindow`, `Matches:OfflineEntryWait`: сроки до записи рейтинга (B3). В Development по 1 мин, чтобы показать изменение рейтинга; неявок через 6 ч тогда ещё нет |
+| `rating_penalty` | 20 | поздний уход и неявка (F45) |
+| `dispute_due_hours` | 48 | срок ответа модератора, только на экране |
 | `auto_block_no_shows` | 3 | неявок за 30 дней до автоматической блокировки; читается при каждой новой неявке |
 | `no_show_block_days` | 7 | длина автоматической блокировки (M-08b) |
 | `no_show_delay_hours` | 6 | неявки пишутся через столько часов после матча: входы без интернета успевают прийти |
@@ -56,8 +59,9 @@
 | `HoldExpired` | Bookings | `hold_expires_at + 60 с` | T3 |
 | `BookingEnded` | Bookings | конец периода | T8 |
 | `GatheringEnded` | Matches | `gather_deadline + 60 с` | не собран → матч `Cancelled (NotGathered)` |
-| `ScoreTimeout` | Matches | первый счёт + 24 ч | счёт финален |
-| `NoResult` | Matches | конец матча + 72 ч | результата нет, рейтинг не меняется |
+| `ScoreTimeout` | Matches | первый счёт + 24 ч + 60 с | второй капитан молчит → счёт принят |
+| `NoResult` | Matches | конец матча + 72 ч + 60 с | счёта нет ни от кого → `NoResult` |
+| `ResultFinal` | Matches | `rating_at` + 60 с | `Accepted` без открытых споров → `Final` |
 | `NoShowCheck` | Access | конец матча + 6 ч | факты неявок, затем блокировка (F38) |
 
 ## A. Машина состояний
@@ -193,7 +197,27 @@ sequenceDiagram
 
 ### B3. Счёт, спор, рейтинг
 
-Рейтинг меняется один раз, по `MatchResultFinalizedV1`, каким бы путём счёт ни стал финальным. Счёт принимается только от капитана стороны, чей вход подтверждён (`CheckInConfirmedV1`, копия в Matches). Если за 72 ч счёт не ввёл никто — `NoResult`, рейтинг не меняется (F7). Рейтинг меняется только у вошедших по QR и только при равном числе вошедших в составах (F21).
+Контракт — `docs/api/results.yaml`. Рейтинг меняется один раз на матч, по `MatchResultFinalizedV1`, каким бы путём счёт ни стал финальным. Компенсирующих строк нет: рейтинг ждёт, пока результат нельзя изменить.
+
+```mermaid
+stateDiagram-v2
+    [*] --> AwaitingScores: матч закончился
+    AwaitingScores --> OneSubmitted: счёт одной стороны
+    AwaitingScores --> Accepted: 72 ч без счёта (NoResult)
+    OneSubmitted --> Accepted: тот же счёт (Agreed) или 24 ч тишины (Timeout)
+    OneSubmitted --> Disputed: другой счёт
+    Accepted --> Disputed: вошедший игрок оспорил за 24 ч
+    Disputed --> Accepted: решение админа (Admin или NoResult)
+    AwaitingScores --> Accepted: спор о человеке, решение NoResult
+    OneSubmitted --> Accepted: спор о человеке, решение NoResult
+    Accepted --> Final: прошёл срок и нет открытых споров
+```
+
+- **Кто вводит.** Капитан стороны. Если он не вошёл на поле — тот из вошедших игроков стороны, чьё место создано раньше всех. Вход по QR или вручную. Проверяется в момент отправки: офлайн-входы приходят позже. Отправленный счёт не меняется. Второй капитан видит, что счёт отправлен, но не сам счёт.
+- **Никто из стороны не вошёл** — сторона молчит. Не вошёл никто или нет деления на стороны — счёта нет, через 72 ч `NoResult`.
+- **Срок рейтинга** `rating_at` = позже из двух: принятие счёта + `dispute_window`, конец матча + `offline_entry_wait`. После решения админа и для `NoResult` остаётся только второе. Ко второму сроку пришли все офлайн-входы: Access не принимает их позже 24 ч после входа.
+- **Споры.** `Score` — один на матч: сам, когда счета разные, или от вошедшего игрока. `Person` («bu o deyildi») — один на игрока, от конца матча до `Final`. Пока открыт любой спор, `Final` не наступает.
+- **Решение** — одно на спор, с причиной: счёт A, счёт B, без результата; для `Person` — отклонить или без результата. Решение «без результата» закрывает остальные споры матча. Админ, у которого было место в матче, решать не может.
 
 ```mermaid
 sequenceDiagram
@@ -203,26 +227,34 @@ sequenceDiagram
     participant Adm as Админ
     participant B as Bookings
     participant M as Matches
+    participant Acc as Access
     participant R as Players
     Note over B: таймер BookingEnded, T8 Confirmed → Completed
     B-)M: BookingCompletedV1
-    Note over M: матч Finished, результат AwaitingScores
+    Note over M: матч Finished, AwaitingScores, таймер NoResult
     CA->>M: POST /matches/{id}/score 5-3
-    Note over M: OneSubmitted, таймер ScoreTimeout через 24 ч
+    M->>Acc: кто вошёл (IAccessQueries)
+    Note over M: OneSubmitted, таймер ScoreTimeout
     alt B ввёл тот же счёт
         CB->>M: POST /matches/{id}/score 5-3
-        Note over M: Final (Agreed)
+        Note over M: Accepted (Agreed), таймер ResultFinal
     else B ввёл другой счёт
         CB->>M: POST /matches/{id}/score 4-4
-        Note over M: Disputed
-        Adm->>M: POST /matches/{id}/result/resolve 5-3
-        Note over M: Final (Admin)
+        Note over M: Disputed, спор открыт
+        Adm->>M: POST /admin/disputes/{id}/decide ScoreA
+        Note over M: Accepted (Admin)
     else B молчит 24 ч
-        Note over M: таймер, guard status = OneSubmitted, Final (Timeout)
+        Note over M: ScoreTimeout, guard OneSubmitted, Accepted (Timeout)
     end
+    Note over M: ResultFinal, guard Accepted, срок прошёл, споров нет → Final
+    M->>Acc: входы и неявки
     M-)R: MatchResultFinalizedV1
-    Note over R: только вошедшие по QR, равные составы, rating_changes UNIQUE (player_id, match_id), K в k_factor
+    Note over R: rating_changes UNIQUE (player_id, match_id)
 ```
+
+**Elo (F21).** Рейтинг стороны — среднее видимых рейтингов вошедших; «Yeni» считаются как среднее видимых рейтингов матча (1200, если таких нет): иначе видимое изменение выдало бы скрытый рейтинг. `E = 1 / (1 + 10^((Rb − Ra) / 400))`, `Δ = round(K · (S − E))`, S = 1, 0,5 или 0. Меняется у вошедших по QR и только при равном числе вошедших на сторонах; впущенные вручную входят в это число.
+
+**Штрафы** по 20 очков, рейтинговым матчем не считаются, действуют и при `NoResult`: поздний уход, если место не заняли и игрок не вернулся, и неявка (F38). Матч с `was_full_late`, отменённый дедлайном сбора, тоже берёт штраф за поздний уход: событие уходит сразу, с `Source = NotGathered`. При других отменах штрафа нет.
 
 ## D. Интеграционные события
 
@@ -238,8 +270,7 @@ sequenceDiagram
 | `SeatTakenV1` | Matches | `SeatId`, `MatchId`, `BookingId`, `PlayerId`, `Source` (Captain, Join, Request, Invite, WrittenIn), `FieldId`, `StartsAt`, `EndsAt`, `EntryOpensAt` | Access: выпускает билет |
 | `SeatReleasedV1` | Matches | те же без `Source`, `Reason` (Left, Removed, Blocked, Cancelled) | Access: отзывает билет, при любой причине. Может прийти раньше `SeatTakenV1` |
 | `MatchCancelledV1` | Matches | `MatchId`, `BookingId`, `Reason` (ByCaptain, NotGathered) | Bookings: T9 |
-| `MatchResultFinalizedV1` | Matches | `MatchId`, `BookingId`, `ScoreA`, `ScoreB`, `SideA[]`, `SideB[]`, `Source` (Agreed, Timeout, Admin, NoResult), `FinalizedAt` | Players: Elo (F21). Teams: опционально |
-| `CheckInConfirmedV1` | Access | `CheckInId`, `BookingId`, `PlayerId`, `Method` (Qr, Manual), `ConfirmedAt` | Появится вместе со счётом. До него кто вошёл, спрашивают у `IAccessQueries` |
+| `MatchResultFinalizedV1` | Matches | `MatchId`, `BookingId`, `ScoreA`, `ScoreB`, `SideA[]`, `SideB[]`, `Source` (Agreed, Timeout, Admin, NoResult, NotGathered), `LateLeavers[]`, `NoShows[]`; в сторонах — кто вошёл и как (Qr, Manual) | Players: Elo (F21) и штрафы. Teams: позже |
 | `PlayerSelfieAcceptedV1` | Players | `PlayerId`, `Status` (AutoChecked, ManualReview) | Access: выпускает отложенный билет |
 | `StaffChangedV1` | Access | `StaffId`, `Phone`, `UserId`, `ChangedBy` | Identity: спрашивает `IAccessQueries` и выдаёт или снимает `Staff`; аккаунта нет — создаёт |
 | `NoShowLimitReachedV1` | Access | `PlayerId`, `NoShows` | Identity: блокирует на 7 дней, запись в журнал без админа |
@@ -257,6 +288,7 @@ Inbox Wolverine ловит повтор одного сообщения в ко�
 | Access, выпуск и отзыв билета | `tickets.seat_id` UNIQUE: отзыв, пришедший первым, сразу пишет отозванный билет |
 | Access, неявки | `no_shows (match_id, player_id)` |
 | Identity, роли и автоблокировка | строка журнала с id события |
+| Matches, результат | строка `results` под блокировкой матча: таймер ничего не делает, если состояние уже другое |
 | Players, Elo | `rating_changes (player_id, match_id)` UNIQUE |
 
 ## E. Таблицы и ограничения
@@ -394,6 +426,77 @@ CREATE TABLE matches.open_joins (
 
 **Блокировки.** Порядок один у всех: игрок → поле → строка матча. Игрока блокирует всё, что даёт ему место или hold: иначе два параллельных входа в разные матчи обходят лимит. Игрока и поле блокирует `CreateMatch`, поэтому он не пересекается с ленивым гашением. Таймер, выход и отмена берут только строку матча.
 
+**Результат и споры (B3).** Всё меняется под блокировкой строки матча. Файлы лежат в `IFileStorage`.
+
+```sql
+CREATE TABLE matches.results (
+    match_id      uuid        PRIMARY KEY REFERENCES matches.matches (id),
+    status        text        NOT NULL CHECK (status IN ('AwaitingScores', 'OneSubmitted', 'Disputed', 'Accepted', 'Final')),
+    source        text        CHECK (source IN ('Agreed', 'Timeout', 'Admin', 'NoResult')),
+    score_a       int,                              -- только принятый счёт
+    score_b       int,
+    no_result_at  timestamptz NOT NULL,
+    answer_until  timestamptz,
+    dispute_until timestamptz,
+    rating_at     timestamptz,
+    finalized_at  timestamptz,
+    CONSTRAINT ck_source CHECK ((status IN ('Accepted', 'Final')) = (source IS NOT NULL)),
+    CONSTRAINT ck_score  CHECK (num_nonnulls(score_a, score_b) = CASE WHEN source IS NULL OR source = 'NoResult' THEN 0 ELSE 2 END),
+    CONSTRAINT ck_final  CHECK ((status = 'Final') = (finalized_at IS NOT NULL))
+);
+
+-- счёт стороны, один и без правок
+CREATE TABLE matches.score_reports (
+    match_id  uuid NOT NULL REFERENCES matches.matches (id),
+    side      text NOT NULL CHECK (side IN ('A', 'B')),
+    player_id uuid NOT NULL,
+    score_a   int  NOT NULL CHECK (score_a BETWEEN 0 AND 99),
+    score_b   int  NOT NULL CHECK (score_b BETWEEN 0 AND 99),
+    sent_at   timestamptz NOT NULL,
+    PRIMARY KEY (match_id, side)
+);
+
+-- first и second: сторона A и B; для Person — кто открыл и о ком
+CREATE TABLE matches.disputes (
+    id               uuid        PRIMARY KEY,
+    number           bigint      GENERATED ALWAYS AS IDENTITY UNIQUE,   -- D-311
+    match_id         uuid        NOT NULL REFERENCES matches.matches (id),
+    kind             text        NOT NULL CHECK (kind IN ('Score', 'Person')),
+    opened_by        uuid        NOT NULL,
+    opened_at        timestamptz NOT NULL,
+    due_at           timestamptz NOT NULL,
+    first_player_id  uuid        NOT NULL,
+    first_score_a    int, first_score_b int, first_text text,
+    second_player_id uuid,                          -- NULL: из второй стороны никто не вошёл
+    second_score_a   int, second_score_b int, second_text text,
+    asked_at         timestamptz,
+    decision         text        CHECK (decision IN ('ScoreA', 'ScoreB', 'Rejected', 'NoResult')),
+    decided_by       uuid, decided_at timestamptz, reason text
+);
+CREATE UNIQUE INDEX ux_disputes_score  ON matches.disputes (match_id) WHERE kind = 'Score';
+CREATE UNIQUE INDEX ux_disputes_person ON matches.disputes (match_id, second_player_id) WHERE kind = 'Person';
+
+CREATE TABLE matches.dispute_files (
+    id           uuid   PRIMARY KEY,
+    dispute_id   uuid   NOT NULL REFERENCES matches.disputes (id),
+    player_id    uuid   NOT NULL,
+    storage_key  text   NOT NULL UNIQUE,
+    content_type text   NOT NULL,
+    size_bytes   bigint NOT NULL,
+    uploaded_at  timestamptz NOT NULL
+);
+
+CREATE TABLE matches.dispute_answers (
+    dispute_id  uuid NOT NULL REFERENCES matches.disputes (id),
+    player_id   uuid NOT NULL,
+    answer      text NOT NULL CHECK (answer IN ('ScoreA', 'ScoreB', 'SamePerson', 'OtherPerson', 'DontKnow')),
+    answered_at timestamptz NOT NULL,
+    PRIMARY KEY (dispute_id, player_id)
+);
+```
+
+`matches.admin_actions` — журнал решений и вопросов админа, только на добавление. Матчи, законченные до этапа 10, получили `Final` с `NoResult` без события.
+
 ### E3. Access: персонал, билеты, входы, неявки
 
 ```sql
@@ -484,14 +587,14 @@ CREATE TABLE access.no_shows (
 
 - `experience` (`Rare`, `Regular`, `Club`), `rating` int, `rated_matches` int;
 - `selfie_status` (`None`, `AutoChecked`, `ManualReview`, `Rejected`), `selfie_updated_at`, `selfie_entry_confirmations` int;
-- `rating_changes.k_factor smallint` рядом с уникальным ключом `(player_id, match_id)`;
+- `rating_changes`: `kind` (`Start`, `Match`, `LateLeave`, `NoShow`), `k_factor smallint` только для `Match`, `was_new` (F46), уникальный ключ `(player_id, match_id)`;
 
 ## F. Решения
 
 | № | Вопрос | Решение |
 | --- | --- | --- |
 | F6 | Второй капитан | Сторона A — капитан матча, капитана стороны B назначает капитан матча при делении |
-| F7 | Счёт не ввёл никто | `NoResult` через 72 ч, рейтинг не меняется. Счёт принимается только от капитана с подтверждённым входом |
+| F7 | Счёт не ввёл никто | `NoResult` через 72 ч, Elo не меняется, штрафы остаются (F45). Кто вводит счёт — F42 |
 | F10 | Кого впускать вручную | Только игрока с местом `Taken` в этом матче |
 | F11 | Клиент обгоняет событие | Read-only фасады для чтения; команды между модулями — событиями; 409 `NotReady` с повтором — страховка |
 | F12 | `held_by` устаревает | Bookings не использует `held_by` для прав после создания; отмена капитаном — через Matches (T9) |
@@ -518,9 +621,19 @@ CREATE TABLE access.no_shows (
 | F39 | Автоблокировка | `auto_block_no_shows` неявок за 30 дней → 7 дней. Считает Access, блокирует Identity. Засчитанные неявки второй раз не считаются. Более долгую блокировку не сокращает; админов не трогает |
 | F40 | Блокировка и матчи | Освобождает места только в матчах, которые начинаются до её конца. Админ выбирает на A-08: убрать или оставить; оставленного можно впустить. Автоблокировка всегда убирает. Заблокированного нельзя принять или вписать |
 | F41 | Вошёл — не уходит | После входа нельзя выйти, удалить игрока или передать матч с выходом |
+| F42 | Кто вводит счёт (27 дек.) | Капитан стороны; не вошёл — вошедший игрок стороны, который раньше всех занял место. Один счёт от стороны, без правок |
+| F43 | Рейтинг ждёт, а не исправляется | 24 ч на спор после принятия счёта и не раньше конца матча + 24 ч. После решения админа — только второй срок. Строки журнала не компенсируются |
+| F44 | Кто вошёл | Matches спрашивает `IAccessQueries` под блокировкой матча; события `CheckInConfirmedV1` нет. Офлайн-входы после счёта учитываются: к `rating_at` пришли все |
+| F45 | Штраф −20 | Поздний уход без замены и неявка; и без результата. Не берётся, если место заняли, игрок вернулся или матч отменили капитан, админ или владелец. Матч, который был полным поздно и не собрался к дедлайну, штраф берёт |
+| F46 | «Yeni» и изменения | Изменения первых 10 матчей не показываются никогда: журнал хранит `was_new`. В «Bu ay» они тоже не входят |
+| F47 | Спор после согласия | Любой вошедший игрок со своим счётом; вторая сторона — кто отправил её счёт. Один спор о счёте на матч |
+| F48 | «Bu o deyildi» | Спор о вошедшем игроке, второе заявление — его. Блокировка — отдельный шаг на A-08 |
+| F49 | Файлы спора | До 3 фото (10 МБ) и 1 видео (50 МБ) от стороны. Открывают автор и админ |
+| F50 | Вопрос игрокам | Один ответ от каждого вошедшего; в споре о человеке обе его стороны не отвечают. Игроки видят числа без имён |
+| F51 | Деление после начала | Если сторон ещё нет, капитан делит до конца матча, один раз |
 
 ### Не в первой версии
 
 - Смена номера телефона, проверка нового устройства, бюджет SMS.
 - Подписка Teams на результат матча.
-- Счёт матча (`score_reports`) — DDL добавить до API этих экранов.
+- Рейтинг команд, отзывы и жалобы на игроков (M-27), уведомления о споре.

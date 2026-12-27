@@ -20,7 +20,7 @@ info:
 
     **Not available yet.** These parts of the screens have no data, and the API does not send placeholders. Hide them
     or show "—":
-    - played matches, no-shows, complaints and the event history of A-08;
+    - the columns "Matç" and "Gəlməmə" of A-07;
     - "captain" and "manager" next to the role (modules Matches and Fields);
     - a push or SMS about a warning or a block (module Notifications).
 
@@ -386,7 +386,7 @@ components:
         total: { type: integer, description: Users that match the filters. }
     UserCard:
       type: object
-      required: [id, number, phone, roles, status, createdAt, block, warning, loginLockedUntil, phoneHistory, serverTime, player, upcomingMatches]
+      required: [id, number, phone, roles, status, createdAt, block, warning, loginLockedUntil, phoneHistory, serverTime, player, upcomingMatches, history]
       properties:
         id: { type: string, format: uuid }
         number: { type: integer }
@@ -427,6 +427,29 @@ components:
               complexName: { type: string }
               fieldName: { type: string }
               isCaptain: { type: boolean }
+        history:
+          type: object
+          description: The numbers and the table of A-08. All zero and empty for a user who never played.
+          required: [matches, noShows, complaints, events]
+          properties:
+            matches: { type: integer, description: 'Finished matches where the user had a place, no-shows included. "11%" is `noShows / matches`.' }
+            noShows: { type: integer }
+            complaints: { type: integer, description: '"Şikayət": how often others said "bu o deyildi".' }
+            events:
+              type: array
+              description: The last 30 days, newest first.
+              items:
+                type: object
+                required: [kind, at, matchId, startsAt, complexName, ratingChange, disputeId, decision]
+                properties:
+                  kind: { type: string, enum: [Played, NoShow, LateLeave, Complaint] }
+                  at: { type: string, format: date-time, description: 'Start of the match; for `Complaint` when it was opened.' }
+                  matchId: { type: string, format: uuid }
+                  startsAt: { type: string, format: date-time }
+                  complexName: { type: string }
+                  ratingChange: { type: [integer, 'null'], description: 'Null: not written yet, not changed, or a new player.' }
+                  disputeId: { type: [string, 'null'], format: uuid, description: Only for `Complaint`. }
+                  decision: { type: [string, 'null'], enum: [Rejected, NoResult, null], description: 'Only for `Complaint`; null there: "Araşdırılır".' }
     Block:
       type: object
       required: [reason, since, until, noShows]

@@ -54,12 +54,11 @@ info:
 
     **No-shows** are written 6 hours after the match for players who had a place and did not enter. Not for players who left or
     were removed, were written in by the captain, or were blocked at the start; and not when nobody was let in at all: then the
-    field did not scan. `autoBlockNoShows` of them in 30 days block the player for 7 days (M-08b, `auth.yaml`).
+    field did not scan. A no-show also costs rating (`results.yaml`). `autoBlockNoShows` of them in 30 days block the player for 7 days (M-08b, `auth.yaml`).
 
     **Not available yet**, the API does not send placeholders:
     - an SMS with a link (O-11, S-00) and "Yenidən göndər" (module Notifications);
-    - the screens of managers, the entries on O-05, the no-shows on A-08;
-    - the score and the rating, which count only players who entered by QR.
+    - the screens of managers, the entries on O-05.
 
     **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
 servers:

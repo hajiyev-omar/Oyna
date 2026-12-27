@@ -1,0 +1,654 @@
+openapi: 3.1.0
+info:
+  title: Oyna — results and disputes
+  version: 1.0.0
+  description: |
+    The score of a match, the change of the rating and disputes (M-26 to M-26d, A-09, A-10). Before the end of a match:
+    `matches.yaml`.
+
+    **States** of a result:
+
+    | `status` | Meaning |
+    |---|---|
+    | `AwaitingScores` | Nobody has sent a score. Until `noResultAt` |
+    | `OneSubmitted` | One side has. The other one has time until `answerUntil`, then the first score stands |
+    | `Disputed` | Two scores, an admin decides |
+    | `Accepted` | There is a score, or it is known that there is none. The rating waits until `ratingAt` |
+    | `Final` | Nothing changes any more, the rating is written |
+
+    `source` tells why: `Agreed`, `Timeout` (the second captain was silent), `Admin` or `NoResult`.
+
+    **Who sends the score.** The captain of the side. If they did not enter the field: the player of that side who joined the match
+    first among those who entered. It is `scorer` of the side, asked again at every call, because entries made without internet
+    come later. A side sends one score and cannot change it. The other side learns only that it was sent (`hasSent`).
+    A match without confirmed sides gets no score: the captain can confirm them until the end (`matches.yaml`).
+
+    **The rating** waits 24 h after the score is accepted, the time to open a dispute, and is never written earlier than 24 h after
+    the match: by then every entry made without internet is here. After the decision of an admin only the second rule is left.
+    It changes only for players who entered by QR, and only when both sides had the same number of players on the field; players
+    let in by hand count in the number. Show "Gözləyir" until `Final`. In Development both times are 1 minute,
+    so a no-show (known 6 h after the match) costs nothing there.
+
+    **Penalties**, 20 points each, also when there is no result: a player who left late and whose place stayed free, and a player who
+    had a place and did not come. A match that had been full after `freeLeaveUntil` and was cancelled at the gathering deadline
+    also costs those who left late. No other cancellation does.
+
+    **New players** ("Yeni"): `delta`, `before` and `after` are null and `isNew` is true, also later for the matches of that time.
+    Show the line "reytinq 2× sürətli dəyişir" for them instead of numbers.
+
+    **Disputes.** `Score` opens by itself when the scores differ (M-26c: add a statement), or by a player who entered and sends
+    another score until `disputeUntil`; one per match. `Person` — "bu o deyildi" — is about a player who entered, from the end of the
+    match until `Final`; one per player. A dispute has two parties: for `Score` side A and side B, for `Person` who opened it and
+    whom it is about. A party writes a statement and adds up to 3 photos and 1 video until the decision. `dueAt` (48 h) is a promise
+    of people: nothing happens by itself.
+
+    **Not available yet**, the API does not send placeholders:
+    - the rating of teams, "Sizin qollar", stars and reviews (M-27), the name of the moderator (show "Moderator");
+    - every notification: `actionNeeded` in `GET /matches/mine/past` tells what a match waits for;
+    - parts of a video (`Range`): a player has to load the whole file.
+
+    **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
+servers:
+  - url: http://localhost:5010
+    description: Local development
+tags:
+  - name: results
+    description: Players of the match.
+  - name: disputes
+    description: The parties of a dispute, and players who are asked.
+  - name: admin-disputes
+    description: Role `Admin`.
+security:
+  - bearer: []
+paths:
+  /api/v1/matches/{id}/result:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    get:
+      tags: [results]
+      operationId: getMatchResult
+      summary: The result as the caller sees it (M-26, M-26b)
+      description: Only for players who had a place at the end; for others 404.
+      responses:
+        '200': { $ref: '#/components/responses/Result' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+        '409': { $ref: '#/components/responses/NoResultYet' }
+  /api/v1/matches/{id}/score:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    post:
+      tags: [results]
+      operationId: sendScore
+      summary: Send the score (M-26b)
+      description: |
+        The same scores of both sides are accepted, different ones open a dispute. Safe to repeat: the same score answers 200 again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Score' }
+      responses:
+        '200': { $ref: '#/components/responses/Result' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`Matches.NotScorer` — not the one who sends the score of this side.'
+          content: &problem
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404': { $ref: '#/components/responses/MatchNotFound' }
+        '409':
+          description: |
+            `Matches.NotOver`, `Matches.NotActive` (cancelled), `Matches.NoSides`, `Matches.NobodyEntered` — also when the entries of the
+            field were made without internet and are not here yet; `Matches.ScoreAlreadySent`, `Matches.ScoreClosed`.
+          content: *problem
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/matches/{id}/disputes:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    post:
+      tags: [disputes]
+      operationId: openDispute
+      summary: Open a dispute (M-26 "mübahisə açın", "bu o deyildi")
+      description: |
+        For players who entered. `Score` needs `score`, `Person` needs `playerId`. Safe to repeat: the same dispute of the same caller
+        answers 200.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, text]
+              properties:
+                kind: { $ref: '#/components/schemas/DisputeKind' }
+                score: { oneOf: [{ $ref: '#/components/schemas/Score' }, { type: 'null' }] }
+                playerId: { type: [string, 'null'], format: uuid }
+                text: { $ref: '#/components/schemas/Text' }
+      responses:
+        '200': { $ref: '#/components/responses/Dispute' }
+        '201': { $ref: '#/components/responses/Dispute' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`Matches.NotEntered` — the caller did not enter the field.'
+          content: *problem
+        '404':
+          description: '`Matches.MatchNotFound`, `Matches.PlayerNotInMatch` — `playerId` did not enter.'
+          content: *problem
+        '409':
+          description: |
+            `Matches.NotOver`, `Matches.NotActive`, `Matches.DisputeExists`, `Matches.DisputeClosed` — too late, or there is no accepted score to
+            dispute; `Matches.SameScore`.
+          content: *problem
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/disputes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/DisputeId'
+    get:
+      tags: [disputes]
+      operationId: getDispute
+      summary: A dispute as its party sees it (M-26c, M-26d)
+      responses:
+        '200': { $ref: '#/components/responses/Dispute' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/DisputeNotFound' }
+  /api/v1/disputes/{id}/statement:
+    parameters:
+      - $ref: '#/components/parameters/DisputeId'
+    put:
+      tags: [disputes]
+      operationId: writeStatement
+      summary: My statement ("Nə olub?" of M-26c)
+      description: Can be sent again until the decision; the last text counts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { $ref: '#/components/schemas/Text' }
+      responses:
+        '200': { $ref: '#/components/responses/Dispute' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/DisputeNotFound' }
+        '409': { $ref: '#/components/responses/DisputeDecided' }
+  /api/v1/disputes/{id}/files:
+    parameters:
+      - $ref: '#/components/parameters/DisputeId'
+    post:
+      tags: [disputes]
+      operationId: addDisputeFile
+      summary: Add a photo or a video to my statement
+      description: |
+        JPEG or PNG up to 10 MB, at most 3; MP4 or MOV up to 50 MB, at most 1. The type is read from the content.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, contentMediaType: application/octet-stream }
+      responses:
+        '201':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/File' }
+        '400':
+          description: '`Matches.FileTooLarge`, `Matches.FileTypeNotAllowed`.'
+          content: *problem
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/DisputeNotFound' }
+        '409':
+          description: '`Matches.TooManyFiles`, `Matches.DisputeDecided`.'
+          content: *problem
+        '413': { description: Far above the limits (no body). }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/disputes/{id}/files/{fileId}:
+    parameters:
+      - $ref: '#/components/parameters/DisputeId'
+      - name: fileId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [disputes]
+      operationId: getDisputeFile
+      summary: A file, only for the party who added it and for admins
+      responses:
+        '200':
+          description: The file.
+          content:
+            image/jpeg: {}
+            image/png: {}
+            video/mp4: {}
+            video/quicktime: {}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`Matches.FileNotFound`.'
+          content: *problem
+  /api/v1/disputes/{id}/answer:
+    parameters:
+      - $ref: '#/components/parameters/DisputeId'
+    post:
+      tags: [disputes]
+      operationId: answerDispute
+      summary: Answer the question of the moderator
+      description: |
+        For players who entered, after an admin has asked; the questions are in `questions` of the result. The two parties of a
+        `Person` dispute are not asked. One answer, it cannot be changed; the same answer again is 204.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answer]
+              properties:
+                answer: { $ref: '#/components/schemas/Answer' }
+      responses:
+        '204': { description: Saved. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`Matches.DisputeNotFound` — also when the caller is not asked.'
+          content: *problem
+        '409':
+          description: '`Matches.AlreadyAnswered`, `Matches.DisputeDecided`.'
+          content: *problem
+  /api/v1/admin/disputes:
+    get:
+      tags: [admin-disputes]
+      operationId: listDisputes
+      summary: Disputes (A-09)
+      description: Open ones oldest first, decided ones newest first.
+      parameters:
+        - name: tab
+          in: query
+          schema: { type: string, enum: [Open, Decided], default: Open }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DisputePage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/admin/disputes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/DisputeId'
+    get:
+      tags: [admin-disputes]
+      operationId: getDisputeForAdmin
+      summary: Everything about a dispute (A-10)
+      description: The photo of a player to compare is `GET /admin/players/{id}/photo` in `players.yaml`.
+      responses:
+        '200':
+          description: The dispute.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminDispute' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/DisputeNotFound' }
+  /api/v1/admin/disputes/{id}/ask:
+    parameters:
+      - $ref: '#/components/parameters/DisputeId'
+    post:
+      tags: [admin-disputes]
+      operationId: askPlayers
+      summary: Ask the players ("Oyunçulardan soruş")
+      description: Once; a repeat changes nothing.
+      responses:
+        '204': { description: The players see the question. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/DisputeNotFound' }
+        '409': { $ref: '#/components/responses/DisputeDecided' }
+  /api/v1/admin/disputes/{id}/decide:
+    parameters:
+      - $ref: '#/components/parameters/DisputeId'
+    post:
+      tags: [admin-disputes]
+      operationId: decideDispute
+      summary: Decide ("Qərarı ver")
+      description: |
+        Once. `Score`: `ScoreA`, `ScoreB` or `NoResult`. `Person`: `Rejected` — it was the player, the result stays — or `NoResult`.
+        `NoResult` also closes the other open disputes of the match. Blocking the player is a separate step on A-08.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reason]
+              properties:
+                decision: { $ref: '#/components/schemas/Decision' }
+                reason: { type: string, minLength: 3, maxLength: 500, description: Both parties see it. }
+      responses:
+        '204': { description: Decided. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: 'No body: not an admin. `Matches.OwnMatch` — the admin had a place in this match.'
+          content: *problem
+        '404': { $ref: '#/components/responses/DisputeNotFound' }
+        '409': { $ref: '#/components/responses/DisputeDecided' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from `auth.yaml`.
+  parameters:
+    MatchId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    DisputeId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Result:
+      description: The result as the caller sees it.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Result' }
+    Dispute:
+      description: The dispute as the caller sees it.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Dispute' }
+    ValidationError:
+      description: '`Validation.{Property}`, e.g. `Validation.ScoreA`, `Validation.Text`, `Validation.Kind`, `Validation.Decision`.'
+      content: *problem
+    Unauthorized:
+      description: No, expired or ended access token (no body). Refresh once and retry.
+    Forbidden:
+      description: The caller is not an admin (no body).
+    MatchNotFound:
+      description: '`Matches.MatchNotFound` — also when the caller had no place in it at the end.'
+      content: *problem
+    DisputeNotFound:
+      description: '`Matches.DisputeNotFound` — also when the caller is not a party.'
+      content: *problem
+    NoResultYet:
+      description: '`Matches.NotOver`; `Matches.NotActive` — cancelled.'
+      content: *problem
+    DisputeDecided:
+      description: '`Matches.DisputeDecided`.'
+      content: *problem
+    TooManyRequests:
+      description: Too many requests in a minute (no body). Wait for `Retry-After`.
+  schemas:
+    Score:
+      type: object
+      required: [scoreA, scoreB]
+      properties:
+        scoreA: { type: integer, minimum: 0, maximum: 99, description: 'Ağlar, the side of the captain of the match.' }
+        scoreB: { type: integer, minimum: 0, maximum: 99, description: Qaralar. }
+    Text: { type: string, minLength: 3, maxLength: 1000 }
+    SideName: { type: string, enum: [A, B] }
+    ResultStatus: { type: string, enum: [AwaitingScores, OneSubmitted, Disputed, Accepted, Final] }
+    ResultSource: { type: string, enum: [Agreed, Timeout, Admin, NoResult] }
+    DisputeKind: { type: string, enum: [Score, Person] }
+    Answer:
+      type: string
+      enum: [ScoreA, ScoreB, SamePerson, OtherPerson, DontKnow]
+      description: '`ScoreA`, `ScoreB` for `Score`; `SamePerson`, `OtherPerson` for `Person`; `DontKnow` for both.'
+    Decision: { type: string, enum: [ScoreA, ScoreB, Rejected, NoResult] }
+    Person:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    NullablePerson: { oneOf: [{ $ref: '#/components/schemas/Person' }, { type: 'null' }] }
+    NullableScore: { oneOf: [{ $ref: '#/components/schemas/Score' }, { type: 'null' }] }
+    NullableTime: { type: [string, 'null'], format: date-time }
+    ResultSide:
+      type: object
+      required: [captain, scorer, hasSent]
+      properties:
+        captain: { $ref: '#/components/schemas/NullablePerson' }
+        scorer: { $ref: '#/components/schemas/NullablePerson', description: Null when nobody of the side has entered. }
+        hasSent: { type: boolean }
+    RatingChange:
+      type: object
+      required: [kind, delta, before, after, isNew]
+      properties:
+        kind: { type: string, enum: [Match, LateLeave, NoShow] }
+        delta: { type: [integer, 'null'], description: '"+18". 0 for a draw of equal sides. Null while new.' }
+        before: { type: [integer, 'null'] }
+        after: { type: [integer, 'null'] }
+        isNew: { type: boolean }
+    Result:
+      type: object
+      required: [matchId, status, source, score, sides, enteredCount, seatCount, noResultAt, answerUntil, disputeUntil, ratingAt, ratingChange, me, disputes, questions, serverTime]
+      properties:
+        matchId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/ResultStatus' }
+        source: { oneOf: [{ $ref: '#/components/schemas/ResultSource' }, { type: 'null' }] }
+        score: { $ref: '#/components/schemas/NullableScore', description: Only when accepted. Null for `NoResult`. }
+        sides:
+          description: Null when the captain has not confirmed the sides; there will be no result.
+          oneOf:
+            - type: object
+              required: [a, b]
+              properties:
+                a: { $ref: '#/components/schemas/ResultSide' }
+                b: { $ref: '#/components/schemas/ResultSide' }
+            - type: 'null'
+        enteredCount: { type: integer, description: '"Bütün oyunçular gəlib 10 / 10".' }
+        seatCount: { type: integer }
+        noResultAt: { type: string, format: date-time }
+        answerUntil: { $ref: '#/components/schemas/NullableTime' }
+        disputeUntil: { $ref: '#/components/schemas/NullableTime', description: Null when a `Score` dispute cannot be opened. }
+        ratingAt: { $ref: '#/components/schemas/NullableTime', description: 'For `Accepted`: an open dispute moves it further.' }
+        ratingChange:
+          description: Of the caller. Null before `Final`, for a moment after it, and when the match did not change their rating.
+          oneOf: [{ $ref: '#/components/schemas/RatingChange' }, { type: 'null' }]
+        me:
+          type: object
+          required: [side, hasEntered, canSendScore, sentScore, canDisputeScore, canReportPlayer]
+          properties:
+            side: { oneOf: [{ $ref: '#/components/schemas/SideName' }, { type: 'null' }] }
+            hasEntered: { type: boolean }
+            canSendScore: { type: boolean }
+            sentScore: { $ref: '#/components/schemas/NullableScore', description: The score this caller has sent. }
+            canDisputeScore: { type: boolean }
+            canReportPlayer: { type: boolean }
+        disputes:
+          type: array
+          description: Disputes where the caller is a party.
+          items:
+            type: object
+            required: [id, kind, isDecided, needsStatement]
+            properties:
+              id: { type: string, format: uuid }
+              kind: { $ref: '#/components/schemas/DisputeKind' }
+              isDecided: { type: boolean }
+              needsStatement: { type: boolean }
+        questions:
+          type: array
+          description: Open questions of the moderator to the caller.
+          items:
+            type: object
+            required: [disputeId, kind, scoreA, scoreB, player, answer]
+            properties:
+              disputeId: { type: string, format: uuid }
+              kind: { $ref: '#/components/schemas/DisputeKind' }
+              scoreA: { $ref: '#/components/schemas/NullableScore', description: What the answer `ScoreA` means. }
+              scoreB: { $ref: '#/components/schemas/NullableScore' }
+              player: { $ref: '#/components/schemas/NullablePerson', description: 'For `Person`: was it this player?' }
+              answer: { oneOf: [{ $ref: '#/components/schemas/Answer' }, { type: 'null' }] }
+        serverTime: { type: string, format: date-time }
+    File:
+      type: object
+      required: [id, contentType, sizeBytes, uploadedAt]
+      properties:
+        id: { type: string, format: uuid }
+        contentType: { type: string, enum: [image/jpeg, image/png, video/mp4, video/quicktime] }
+        sizeBytes: { type: integer, format: int64 }
+        uploadedAt: { type: string, format: date-time }
+    AnswerCounts:
+      type: object
+      required: [scoreA, scoreB, samePerson, otherPerson, dontKnow, notAnswered]
+      properties:
+        scoreA: { type: integer }
+        scoreB: { type: integer }
+        samePerson: { type: integer }
+        otherPerson: { type: integer }
+        dontKnow: { type: integer }
+        notAnswered: { type: integer }
+    DecisionView:
+      type: object
+      required: [decision, reason, at]
+      properties:
+        decision: { $ref: '#/components/schemas/Decision' }
+        reason: { type: string }
+        at: { type: string, format: date-time }
+    Dispute:
+      type: object
+      required: [id, number, matchId, kind, player, openedAt, openedByMe, dueAt, myScore, otherScore, otherParty, text, files, answers, decision]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer, format: int64, description: '"D-311".' }
+        matchId: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/DisputeKind' }
+        player: { $ref: '#/components/schemas/NullablePerson', description: 'For `Person`: whom it is about.' }
+        openedAt: { type: string, format: date-time }
+        openedByMe: { type: boolean }
+        dueAt: { type: string, format: date-time }
+        myScore: { $ref: '#/components/schemas/NullableScore' }
+        otherScore: { $ref: '#/components/schemas/NullableScore' }
+        otherParty: { $ref: '#/components/schemas/NullablePerson', description: Null when nobody of the other side has entered. }
+        text: { type: [string, 'null'], description: Of the caller. The statement of the other party is only for the admin. }
+        files: { type: array, items: { $ref: '#/components/schemas/File' }, description: Of the caller. }
+        answers:
+          description: Null until the players are asked. Numbers only, no names.
+          oneOf: [{ $ref: '#/components/schemas/AnswerCounts' }, { type: 'null' }]
+        decision: { oneOf: [{ $ref: '#/components/schemas/DecisionView' }, { type: 'null' }] }
+    DisputeMatch:
+      type: object
+      required: [id, startsAt, complexName, fieldName, format]
+      properties:
+        id: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        complexName: { type: string }
+        fieldName: { type: string }
+        format: { type: string }
+    Opener:
+      type: object
+      required: [id, name, side, isCaptain]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        side: { oneOf: [{ $ref: '#/components/schemas/SideName' }, { type: 'null' }] }
+        isCaptain: { type: boolean, description: Of the match or of side B. }
+    DisputePage:
+      type: object
+      required: [items, page, pageSize, total, openCount]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, number, kind, match, openedBy, openedAt, dueAt, decision, decidedAt]
+            properties:
+              id: { type: string, format: uuid }
+              number: { type: integer, format: int64 }
+              kind: { $ref: '#/components/schemas/DisputeKind' }
+              match: { $ref: '#/components/schemas/DisputeMatch' }
+              openedBy: { $ref: '#/components/schemas/Opener' }
+              openedAt: { type: string, format: date-time }
+              dueAt: { type: string, format: date-time }
+              decision: { oneOf: [{ $ref: '#/components/schemas/Decision' }, { type: 'null' }] }
+              decidedAt: { $ref: '#/components/schemas/NullableTime' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        openCount: { type: integer, description: The badge of the menu. }
+    AdminDispute:
+      type: object
+      required: [id, number, kind, match, openedBy, openedAt, dueAt, player, first, second, entries, enteredCount, seatCount, question, decision]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer, format: int64 }
+        kind: { $ref: '#/components/schemas/DisputeKind' }
+        match: { $ref: '#/components/schemas/DisputeMatch' }
+        openedBy: { $ref: '#/components/schemas/Opener' }
+        openedAt: { type: string, format: date-time }
+        dueAt: { type: string, format: date-time }
+        player: { $ref: '#/components/schemas/NullablePerson' }
+        first: { $ref: '#/components/schemas/Party', description: 'Side A; for `Person` who opened it.' }
+        second: { $ref: '#/components/schemas/Party', description: 'Side B; for `Person` whom it is about.' }
+        entries:
+          type: array
+          description: '"QR giriş jurnalı", by time.'
+          items:
+            type: object
+            required: [player, side, enteredAt, method, manualReason, isOffline, staffName]
+            properties:
+              player: { $ref: '#/components/schemas/Person' }
+              side: { oneOf: [{ $ref: '#/components/schemas/SideName' }, { type: 'null' }] }
+              enteredAt: { type: string, format: date-time }
+              method: { type: string, enum: [Qr, Manual] }
+              manualReason: { type: [string, 'null'], enum: [PhoneOff, NoPhone, CodeNotRead, Other, null] }
+              isOffline: { type: boolean }
+              staffName: { type: string }
+        enteredCount: { type: integer }
+        seatCount: { type: integer }
+        question:
+          description: Null until the players are asked.
+          oneOf:
+            - type: object
+              required: [askedAt, counts, answers]
+              properties:
+                askedAt: { type: string, format: date-time }
+                counts: { $ref: '#/components/schemas/AnswerCounts' }
+                answers:
+                  type: array
+                  items:
+                    type: object
+                    required: [player, answer, at]
+                    properties:
+                      player: { $ref: '#/components/schemas/Person' }
+                      answer: { $ref: '#/components/schemas/Answer' }
+                      at: { type: string, format: date-time }
+            - type: 'null'
+        decision: { oneOf: [{ $ref: '#/components/schemas/DecisionView' }, { type: 'null' }] }
+    Party:
+      type: object
+      required: [player, score, text, files]
+      properties:
+        player: { $ref: '#/components/schemas/NullablePerson' }
+        score: { $ref: '#/components/schemas/NullableScore' }
+        text: { type: [string, 'null'] }
+        files: { type: array, items: { $ref: '#/components/schemas/File' } }
+    Problem:
+      type: object
+      required: [title, status, code]
+      properties:
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string, description: English text for developers. }
+        code: { type: string, description: Stable; localise by it. }
