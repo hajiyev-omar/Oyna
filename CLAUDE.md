@@ -9,8 +9,8 @@ diagrams, integration events and DDL. Read it before touching Bookings, Matches 
 If code and that document disagree, stop and ask. The API contracts are
 `docs/api/auth.yaml`, `docs/api/admin-users.yaml`, `docs/api/fields.yaml`, `docs/api/companies.yaml`,
 `docs/api/settings.yaml`, `docs/api/players.yaml`, `docs/api/teams.yaml`, `docs/api/matches.yaml` (with `/bookings/holds`),
-`docs/api/results.yaml` (score, disputes), `docs/api/access.yaml` (staff, tickets, scanner) and
-`docs/api/dashboard.yaml` (A-02).
+`docs/api/results.yaml` (score, disputes), `docs/api/access.yaml` (staff, tickets, scanner),
+`docs/api/dashboard.yaml` (A-02) and `docs/api/championships.yaml`.
 
 **No online payment.** The price is information only and is paid at the field. There is no Payments module,
 no ledger, no refunds and no group payment.
@@ -39,7 +39,7 @@ tests/
   {Module}.UnitTests/          Pure domain logic, validators.
 docs/
   core-booking.md              Core flow specification (source of truth for Bookings, Matches, Access).
-  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml, matches.yaml, results.yaml, access.yaml, dashboard.yaml).
+  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml, matches.yaml, results.yaml, access.yaml, dashboard.yaml, championships.yaml).
 frontend/                      Clients. Has its own CLAUDE.md; backend rules do not apply there.
 ```
 
@@ -57,7 +57,7 @@ frontend/                      Clients. Has its own CLAUDE.md; backend rules do 
 | Settings | Platform settings of A-16, typed, append-only versions. Others read `ISettingsQueries` once per command and store what they need | `settings` | thin |
 | Notifications | Push, SMS, SignalR; delivery records are the source of truth, unique `(event_id, channel, recipient)`; clients re-read state after reconnect | `notifications` | thin |
 | Teams | Teams, rosters (at most 16), team rating log, challenges (later). Every change of a team runs in `RosterStore.ChangeAsync`, under the lock of its row | `teams` | thin |
-| Championships | Championships, applications, groups, brackets | `championships` | light |
+| Championships | Championships with their timers, applications with squads, groups. Games, scores and the bracket come later. Every change runs in `ChampionshipStore.ChangeAsync`, under the lock of its row | `championships` | thin |
 | Community | Forum | `community` | light |
 
 *core* = full depth, concurrency tests first. *thin* = real rules, few features. *light* = simple CRUD with the
@@ -166,6 +166,18 @@ the like), `Api/Dashboard` only joins them. A module that fails or needs more th
 Days are Baku days of the start of play; `Confirmed` and `Completed` bookings of matches count. Changes compare with the earlier period as it
 was booked at the same moment. A new number goes to the module that owns the data, never into a query in Api.
 
+## Championships
+
+`Draft` → `Registration` → `Closed` → `Running` → `Finished`, or `Cancelled`; `Closed` can go back to `Registration` until the groups are
+formed. Days are Baku days, `registration_until` is a whole day. There is one timer message, `DateReached`, and it decides nothing:
+`Championship.Advance` does what is due by the dates of now, so a timer of a date that was moved does nothing.
+After publishing only names, complexes and dates change (`FieldsLocked`); `version` guards the autosave.
+An application holds its players while it waits or is approved: one squad per player per championship. Approved ones have a numbered `place`,
+the same guarantee as the seats of a match. An approved application is the participant: games and goals will point to it and its squad.
+Who leaves the team or is blocked is only shown to the admin (`squadProblems`), never removed.
+Groups come from the ratings of the teams and their ids alone (`GroupPlan`), and the ratings used are stored.
+Busy complexes are a warning from `IFieldsQueries.GetLoadAsync`, nothing is booked.
+
 ## Files
 
 `IFileStorage` (`Common/Files`) over S3: SeaweedFS in docker-compose and in tests. The bucket is private; bytes leave
@@ -205,7 +217,8 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
 
 - N parallel holds on one slot → exactly one succeeds.
 - Both captains at once, a score or a dispute against its timer, two admins → one outcome; the final event twice → one rating line.
-- Race for the last seat of a match.
+- Race for the last seat of a match, and for the last place of a championship; one player in two squads at once.
+- A deadline or a start that was moved: the old timer changes nothing.
 - Repeat with the same `RequestId` → same result; different payload → 409.
 - Deadline vs. action with `FakeTimeProvider` (an expired hold is not resurrected by creating the match).
 - Auth: code attempts cannot exceed the limit under parallel guesses; parallel refreshes with one token →
@@ -223,11 +236,14 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
   come from a bootstrap migration in Api. Apply with `dotnet run --project src/Api -- --migrate`
   (a separate step, never on app start in production).
 - Test data: `dotnet run --project src/Api -- --seed` (Development only, safe to repeat): 3 complexes, 6 fields,
-  owner `+994500000100`; a company application to review, applicant `+994500000200`;
-  20 players with ratings and friends, `+994500000300` to `…0319`; 6 teams of these players; 6 matches of the first player and
+  owner `+994500000100`; a company application to review, applicant `+994500000200`; two complete field applications,
+  applicants `…0201` and `…0202`;
+  20 players with ratings and friends, `+994500000300` to `…0319`; 6 teams of these players; 64 more players
+  `+994500000500` to `…0563` in 8 teams of their own; a championship in every status: `…0300` can apply to one (a player of theirs is in another
+  squad there), one is an approval away from full, one is ready for the groups, the draft is corporate; 6 matches of the first player and
   their friends (requests, full with sides, closed, open, no result, not gathered) and one that is open for entry now (three are in,
   `…0318` has no photo); 6 played ones: waits for the score, for the second captain, accepted (final some minutes later), final with a
-  late leave and a no-show, a dispute about the score and one about a person; a scanner `+994500000400` and a manager `+994500000401`. When the coming matches or the open one are
+  late leave and a no-show, a dispute about the score and one about a person; a scanner `+994500000400` and a manager `+994500000401`. When the coming matches, the open one or the registration of a championship are
   over, another `--seed` adds new ones; played ones that wait for something come again after some days. Needs the file storage running.
   Also ordinary bookings without matches for the chart of A-02, from the 1st of the last month to 6 days ahead; on the coming days
   18:00 to 23:00 stays free on `…0102` and `…0201`, for a booking shown live.
