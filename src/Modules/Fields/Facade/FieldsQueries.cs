@@ -1,3 +1,4 @@
+using Bookings.Contracts;
 using Common.Text;
 using Fields.Contracts;
 using Fields.Data;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Fields.Facade;
 
-internal sealed class FieldsQueries(FieldsDbContext db, TimeProvider clock) : IFieldsQueries
+internal sealed class FieldsQueries(FieldsDbContext db, IBookingsQueries bookings, TimeProvider clock) : IFieldsQueries
 {
     public async Task<FieldSlotQuote> GetSlotQuoteAsync(
         Guid fieldId, DateTimeOffset startsAt, DateTimeOffset endsAt, CancellationToken cancellationToken)
@@ -51,6 +52,45 @@ internal sealed class FieldsQueries(FieldsDbContext db, TimeProvider clock) : IF
     public Task<IReadOnlyList<ComplexCard>> GetComplexesAsync(
         IReadOnlyCollection<Guid> complexIds, CancellationToken cancellationToken) =>
         CardsAsync(db.Complexes.Where(c => complexIds.Contains(c.Id)), cancellationToken);
+
+    public async Task<ComplexLoad> GetLoadAsync(
+        IReadOnlyCollection<Guid> complexIds, string format, DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var today = BakuTime.DateOf(now);
+        var (first, last) = (from > today ? from : today, today.AddDays(FreeHours.MaxDaysAhead));
+        last = to < last ? to : last;
+
+        var complexes = await db.Complexes.AsNoTracking()
+            .Where(c => complexIds.Contains(c.Id))
+            .OrderBy(c => c.Name).ThenBy(c => c.Id)
+            .Select(c => new { Complex = c, c.Hours, FieldIds = c.Fields.Where(f => f.Format == format).Select(f => f.Id).ToList() })
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+        var fieldIds = complexes.SelectMany(c => c.FieldIds).ToList();
+
+        // A working day can last until 06:00 of the next one.
+        var busy = first > last || fieldIds.Count == 0 ? [] : await bookings.GetBusyPeriodsAsync(
+            fieldIds, BakuTime.DayStart(first), BakuTime.DayStart(last.AddDays(2)), cancellationToken);
+        var ofField = busy.ToLookup(b => b.FieldId);
+
+        return new ComplexLoad(
+            first > last ? null : last,
+            [
+                .. complexes.Select(c => new LoadedComplex(
+                    c.Complex.Id,
+                    c.Complex.Name,
+                    c.Complex.IsHiddenAt(now),
+                    c.FieldIds.Count > 0,
+                    FullHours.Of(
+                        TimeZoneInfo.FindSystemTimeZoneById(c.Complex.TimeZone),
+                        c.Hours,
+                        [.. c.FieldIds.Select(id => ofField[id].ToList())],
+                        first,
+                        last,
+                        now))),
+            ]);
+    }
 
     public async Task<FieldStats> GetStatsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {

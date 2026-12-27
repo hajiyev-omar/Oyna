@@ -98,6 +98,10 @@ internal sealed class FakeFieldsQueries : IFieldsQueries
         Task.FromResult<IReadOnlyList<ComplexCard>>(
             [.. Owned.Values.SelectMany(c => c).Append(Complex).Where(c => complexIds.Contains(c.Id))]);
 
+    public Task<ComplexLoad> GetLoadAsync(
+        IReadOnlyCollection<Guid> complexIds, string format, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
     public Task<FieldStats> GetStatsAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
 }
 

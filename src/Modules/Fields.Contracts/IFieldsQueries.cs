@@ -22,9 +22,26 @@ public interface IFieldsQueries
     /// <summary>By name, hidden ones too.</summary>
     Task<IReadOnlyList<ComplexCard>> GetComplexesAsync(IReadOnlyCollection<Guid> complexIds, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// When no field of this format is free in a complex for an hour or longer, on the working days from <paramref name="from"/> to
+    /// <paramref name="to"/>. Without the past and only as far ahead as slots can be held. A hint: nothing is reserved.
+    /// </summary>
+    Task<ComplexLoad> GetLoadAsync(
+        IReadOnlyCollection<Guid> complexIds, string format, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+
     /// <summary>The numbers of the admin dashboard.</summary>
     Task<FieldStats> GetStatsAsync(DateTimeOffset now, CancellationToken cancellationToken);
 }
+
+/// <param name="CheckedUntil">The last working day that was looked at. Null when there was none.</param>
+/// <param name="Complexes">By name. Complexes that do not exist are absent.</param>
+public sealed record ComplexLoad(DateOnly? CheckedUntil, IReadOnlyList<LoadedComplex> Complexes);
+
+/// <param name="HasField">False: no field of this format at all, so no periods either.</param>
+public sealed record LoadedComplex(Guid Id, string Name, bool IsHidden, bool HasField, IReadOnlyList<FullPeriod> Periods);
+
+/// <param name="Day">The working day: 01:00 in the night belongs to the day before.</param>
+public sealed record FullPeriod(DateOnly Day, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
 
 /// <param name="Active">Fields of the complexes that are not hidden.</param>
 /// <param name="ActiveBefore">At the same day and time of the month before.</param>

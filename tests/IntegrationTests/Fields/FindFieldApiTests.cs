@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Common.Identity;
+using Fields.Contracts;
 using Fields.Data;
 using Fields.Domain;
 using IntegrationTests.Bookings;
@@ -329,6 +330,38 @@ public sealed class FindFieldApiTests : IAsyncLifetime
             .ShouldBe((complex.Name, "Nəsimi", "7x7"));
         (field.GetProperty("latitude").GetDouble(), field.GetProperty("longitude").GetDouble())
             .ShouldBe((complex.Location.Y, complex.Location.X));
+    }
+
+    // ---- the facade for championships ----
+
+    [Fact]
+    public async Task A_complex_should_be_full_only_when_all_its_fields_of_the_format_are_taken()
+    {
+        var arena = await AddAsync("Arena", "Nəsimi", fields: [Field("5x5"), Field("5x5"), Field("7x7")]);
+        var hidden = await AddAsync("Bağ", "Xətai", fields: [Field("7x7")], hiddenUntil: At(20, 12));
+        await TakenAsync(Ids(arena)[0], At(8, 18), hours: 4);
+        await TakenAsync(Ids(arena)[1], At(8, 19), hours: 3);
+        await TakenAsync(Ids(arena)[2], At(9, 18));
+
+        var load = await LoadAsync(new DateOnly(2030, 6, 1), new DateOnly(2030, 9, 30), arena.Id, hidden.Id, Guid.NewGuid());
+
+        load.CheckedUntil.ShouldBe(new DateOnly(2030, 8, 6));   // 60 days, as far as a hold reaches
+        load.Complexes.Select(c => (c.Id, c.IsHidden, c.HasField)).ShouldBe([(arena.Id, false, true), (hidden.Id, true, false)]);
+        load.Complexes[0].Periods.ShouldBe([new FullPeriod(new DateOnly(2030, 6, 8), At(8, 19).ToUniversalTime(), At(8, 22).ToUniversalTime())]);
+        load.Complexes[1].Periods.ShouldBeEmpty();
+
+        (await LoadAsync(new DateOnly(2030, 6, 9), new DateOnly(2030, 6, 10), arena.Id)).Complexes.ShouldHaveSingleItem().Periods.ShouldBeEmpty();
+        (await LoadAsync(new DateOnly(2030, 6, 1), new DateOnly(2030, 6, 6), arena.Id)).CheckedUntil.ShouldBeNull();
+        (await LoadAsync(new DateOnly(2030, 9, 1), new DateOnly(2030, 9, 6), arena.Id)).CheckedUntil.ShouldBeNull();
+    }
+
+    private async Task TakenAsync(Guid fieldId, DateTimeOffset start, int hours = 1) =>
+        (await HoldAsync(fieldId, start, hours)).StatusCode.ShouldBe(HttpStatusCode.Created);
+
+    private async Task<ComplexLoad> LoadAsync(DateOnly from, DateOnly to, params Guid[] complexIds)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IFieldsQueries>().GetLoadAsync(complexIds, "5x5", from, to, CancellationToken.None);
     }
 
     private static DateTimeOffset At(int day, int hour) => new(2030, 6, day, hour, 0, 0, BakuOffset);

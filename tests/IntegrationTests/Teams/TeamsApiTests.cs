@@ -7,9 +7,11 @@ using Common.Identity;
 using Common.Text;
 using IntegrationTests.Bookings;
 using IntegrationTests.Fields;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using Shouldly;
+using Teams.Contracts;
 
 namespace IntegrationTests.Teams;
 
@@ -557,6 +559,35 @@ public sealed class TeamsApiTests(PostgresFixture postgres, FilesFixture files) 
 
         (await PostAsync(player, team, "join")).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         (await PostAsync(player, team, "leave")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    // ---- the facade for championships ----
+
+    [Fact]
+    public async Task A_card_should_name_the_captain_and_hide_the_rating_of_a_new_team()
+    {
+        var team = await NewTeamAsync();
+        var deputy = await JoinedAsync(team, "Deputy");
+        var player = await JoinedAsync(team, "Player");
+        await RateAsync(team, 1333, matches: 4);
+
+        var fresh = (await CardsAsync(q => q.GetTeamsOfCaptainAsync(team.Captain.Id, default))).ShouldHaveSingleItem();
+        (fresh.Id, fresh.CaptainId, fresh.Rating, fresh.IsNew, fresh.RatingForOrder).ShouldBe((team.Id, team.Captain.Id, null, true, 1200));
+        fresh.Players.ShouldBe([team.Captain.Id, deputy.Id, player.Id]);
+        (await CardsAsync(q => q.GetTeamsOfCaptainAsync(deputy.Id, default))).ShouldBeEmpty();
+
+        await RateAsync(team, 1333);
+        (await HandOverAsync(team.Captain, team, player)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var cards = await CardsAsync(q => q.GetCardsAsync([team.Id, Guid.NewGuid()], default));
+        var rated = cards.ShouldHaveSingleItem().Value;
+        (rated.CaptainId, rated.Rating, rated.IsNew, rated.RatingForOrder).ShouldBe((player.Id, 1333, false, 1333));
+        rated.Players[0].ShouldBe(player.Id);
+    }
+
+    private async Task<T> CardsAsync<T>(Func<ITeamsQueries, Task<T>> read)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        return await read(scope.ServiceProvider.GetRequiredService<ITeamsQueries>());
     }
 
     // ---- helpers ----
