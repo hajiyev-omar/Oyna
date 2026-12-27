@@ -55,6 +55,9 @@ internal static class DevelopmentSeed
         new(FirstPast + 2, "5eed0000-0000-4000-8000-000000000202", 0, -9, 18, BookingStatus.Completed),
     ];
 
+    /// <summary>Hours that <see cref="ScheduleSeed"/> leaves to the matches on every day: they come again on later days.</summary>
+    public static bool IsHourOfMatch(Guid fieldId, int hour) => Specs.Any(s => s.Hour == hour && Guid.Parse(s.FieldId) == fieldId);
+
     /// <summary>All seeded bookings by the index of their match, also those of an earlier run.</summary>
     public static async Task<IReadOnlyList<(int Index, Guid BookingId)>> RunAsync(
         BookingsDbContext db,

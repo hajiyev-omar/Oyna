@@ -97,20 +97,23 @@ public static class BookingsModule
         await db.Database.MigrateAsync(cancellationToken);
     }
 
-    /// <summary>Slots of the seeded matches, by the index of the match. Called only from the separate --seed step.</summary>
+    /// <summary>
+    /// Slots of the seeded matches, by the index of the match, and ordinary bookings around them. Called only from the separate --seed step.
+    /// </summary>
     public static async Task<IReadOnlyList<(int Index, Guid BookingId)>> SeedBookingsAsync(
         this IServiceProvider services, Guid ownerId, IReadOnlyList<Guid> playerIds, CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
-        return await DevelopmentSeed.RunAsync(
-            scope.ServiceProvider.GetRequiredService<BookingsDbContext>(),
-            scope.ServiceProvider.GetRequiredService<IDbContextOutbox<BookingsDbContext>>(),
-            scope.ServiceProvider.GetRequiredService<IFieldsQueries>(),
-            await scope.ServiceProvider.GetRequiredService<ISettingsQueries>().GetCurrentAsync(cancellationToken),
-            ownerId,
-            playerIds,
-            scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
-            cancellationToken);
+        var db = scope.ServiceProvider.GetRequiredService<BookingsDbContext>();
+        var outbox = scope.ServiceProvider.GetRequiredService<IDbContextOutbox<BookingsDbContext>>();
+        var fields = scope.ServiceProvider.GetRequiredService<IFieldsQueries>();
+        var platform = await scope.ServiceProvider.GetRequiredService<ISettingsQueries>().GetCurrentAsync(cancellationToken);
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
+
+        // The matches first: they choose their slots.
+        var ofMatches = await DevelopmentSeed.RunAsync(db, outbox, fields, platform, ownerId, playerIds, now, cancellationToken);
+        await ScheduleSeed.RunAsync(db, outbox, fields, platform, playerIds, now, cancellationToken);
+        return ofMatches;
     }
 
     internal static void ConfigureDbContext(DbContextOptionsBuilder options, string connectionString) =>

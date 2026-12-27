@@ -1,7 +1,11 @@
+using System.Text.Json;
 using Api.Database;
+using Bookings.Contracts;
+using Common.Text;
 using IntegrationTests.Fields;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Shouldly;
 
@@ -174,6 +178,96 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
         {
             await using var command = postgres.DataSource.CreateCommand(sql);
             return await command.ExecuteScalarAsync();
+        }
+    }
+
+    /// <summary>Ordinary bookings: enough for the chart of A-02, without matches, the same after a second run.</summary>
+    [Fact]
+    public async Task The_seed_step_should_fill_every_day_since_the_last_month_once()
+    {
+        const string rows = """
+            SELECT count(*) || ' ' || coalesce(md5(string_agg(id::text, ',' ORDER BY id)), '')
+            FROM bookings.bookings WHERE id::text LIKE '5eed0000-0000-4000-c001-%'
+            """;
+        const string wrong = """
+            SELECT count(*) FROM bookings.bookings b
+            WHERE b.id::text LIKE '5eed0000-0000-4000-c001-%'
+              AND (b.created_at > now() OR b.created_at >= lower(b.period) OR EXISTS (SELECT 1 FROM matches.matches m WHERE m.booking_id = b.id)
+                   OR b.status NOT IN ('Confirmed', 'Completed') OR (b.status = 'Confirmed') <> (upper(b.period) > now()))
+            """;
+        const string timers = """
+            SELECT count(*) FROM bookings.bookings b
+            WHERE b.id::text LIKE '5eed0000-0000-4000-c001-%' AND b.status = 'Confirmed' AND NOT EXISTS (
+                SELECT 1 FROM wolverine.wolverine_incoming_envelopes e WHERE position(convert_to(b.id::text, 'UTF8') in e.body) > 0)
+            """;
+        await using var factory = new DevelopmentFactory(postgres, files.Settings);
+        _ = factory.Services;
+        await ScalarAsync("DELETE FROM bookings.bookings WHERE id::text LIKE '5eed0000-0000-4000-c001-%'");
+
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        var once = await ScalarAsync(rows);
+        (await ScalarAsync(wrong)).ShouldBe(0L);
+        (await ScalarAsync(timers)).ShouldBe(0L);
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+
+        (await ScalarAsync(rows)).ShouldBe(once);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var stats = await scope.ServiceProvider.GetRequiredService<IBookingsQueries>().GetStatsAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+        stats.Days.SkipLast(1).ShouldAllBe(d => d.Count >= 10);
+        stats.TurnoverBefore.ShouldBeGreaterThan(0);
+
+        async Task<object?> ScalarAsync(string sql)
+        {
+            await using var command = postgres.DataSource.CreateCommand(sql);
+            return await command.ExecuteScalarAsync();
+        }
+    }
+
+    /// <summary>A booking is shown live in the evening: asked the way a player asks, for every day that the seed fills.</summary>
+    [Fact]
+    public async Task The_seed_step_should_leave_the_evening_free_on_fields_of_two_complexes()
+    {
+        await using var factory = new DevelopmentFactory(postgres, files.Settings);
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        var client = factory.CreateClient();
+        var today = BakuTime.DateOf(DateTimeOffset.UtcNow);
+        var fields = new List<(Guid Id, Guid ComplexId)>();
+        await using (var command = postgres.DataSource.CreateCommand(
+            "SELECT id, complex_id FROM fields.fields WHERE id::text LIKE '5eed0000-0000-4000-8000-%'"))
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+            {
+                fields.Add((reader.GetGuid(0), reader.GetGuid(1)));
+            }
+        }
+
+        for (var day = 1; day <= 7; day++)
+        {
+            var free = new HashSet<Guid>();
+            var taken = 0;
+            foreach (var (id, complexId) in fields)
+            {
+                using var hours = JsonDocument.Parse(
+                    await client.GetStringAsync($"/api/v1/fields/{id}/hours?date={today.AddDays(day):yyyy-MM-dd}"));
+                var evening = hours.RootElement.GetProperty("hours").EnumerateArray()
+                    .Where(h => string.CompareOrdinal(h.GetProperty("time").GetString(), "18:00") >= 0
+                        && string.CompareOrdinal(h.GetProperty("time").GetString(), "22:00") <= 0)
+                    .Select(h => h.GetProperty("status").GetString()).ToList();
+                evening.Count.ShouldBe(9);   // every half hour from 18:00 to 22:00, one hour each
+                taken += evening.Count(s => s == "Taken");
+                if (evening.All(s => s == "Free"))
+                {
+                    free.Add(complexId);
+                }
+            }
+
+            free.Count.ShouldBeGreaterThanOrEqualTo(2, $"{today.AddDays(day)}");
+            if (day <= 2)
+            {
+                taken.ShouldBeGreaterThan(0);   // the other fields are not empty
+            }
         }
     }
 
