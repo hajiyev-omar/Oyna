@@ -9,6 +9,8 @@
     <Project Path="src/Modules/Access/Access.csproj" />
     <Project Path="src/Modules/Bookings.Contracts/Bookings.Contracts.csproj" />
     <Project Path="src/Modules/Bookings/Bookings.csproj" />
+    <Project Path="src/Modules/Championships.Contracts/Championships.Contracts.csproj" />
+    <Project Path="src/Modules/Championships/Championships.csproj" />
     <Project Path="src/Modules/Companies.Contracts/Companies.Contracts.csproj" />
     <Project Path="src/Modules/Companies/Companies.csproj" />
     <Project Path="src/Modules/Fields.Contracts/Fields.Contracts.csproj" />
@@ -28,6 +30,7 @@
     <Project Path="tests/Access.UnitTests/Access.UnitTests.csproj" />
     <Project Path="tests/ArchitectureTests/ArchitectureTests.csproj" />
     <Project Path="tests/Bookings.UnitTests/Bookings.UnitTests.csproj" />
+    <Project Path="tests/Championships.UnitTests/Championships.UnitTests.csproj" />
     <Project Path="tests/Companies.UnitTests/Companies.UnitTests.csproj" />
     <Project Path="tests/Fields.UnitTests/Fields.UnitTests.csproj" />
     <Project Path="tests/IntegrationTests/IntegrationTests.csproj" />

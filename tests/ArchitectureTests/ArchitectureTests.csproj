@@ -18,6 +18,8 @@
     <ProjectReference Include="..\..\src\Modules\Access\Access.csproj" />
     <ProjectReference Include="..\..\src\Modules\Access.Contracts\Access.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Modules\Bookings\Bookings.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Championships\Championships.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Championships.Contracts\Championships.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Modules\Companies\Companies.csproj" />
     <ProjectReference Include="..\..\src\Modules\Fields\Fields.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\Identity.csproj" />

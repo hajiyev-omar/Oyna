@@ -1,0 +1,68 @@
+using Championships.Data;
+using Championships.Features;
+using Championships.Timers;
+using Common.Endpoints;
+using Common.Messaging;
+using FluentValidation;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Championships;
+
+/// <summary>
+/// Championships, applications of teams and groups. Needs <c>AddTeams</c>, <c>AddPlayers</c>, <c>AddFields</c> and <c>AddIdentity</c>.
+/// </summary>
+public static class ChampionshipsModule
+{
+    internal const string Schema = "championships";
+
+    /// <summary>
+    /// Timer message, scheduled by <c>ChampionshipStore</c>. Public only because Wolverine accepts public message types, see
+    /// <c>BookingsModule.HoldExpired</c>.
+    /// </summary>
+    public sealed record DateReached(Guid ChampionshipId);
+
+    public static IServiceCollection AddChampionships(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("Database")
+                               ?? throw new InvalidOperationException("ConnectionStrings:Database is not configured.");
+
+        services.AddDbContext<ChampionshipsDbContext>(options => ConfigureDbContext(options, connectionString));
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddScoped<ChampionshipStore>();
+        services.AddScoped<ChampionshipViews>();
+        services.AddScoped<DateReachedTimer>();
+
+        services.AddModuleHandlers(typeof(ChampionshipsModule).Assembly);
+        services.AddValidatorsFromAssembly(typeof(ChampionshipsModule).Assembly, includeInternalTypes: true);
+
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapChampionships(this IEndpointRouteBuilder app) =>
+        app.MapModuleEndpoints(typeof(ChampionshipsModule).Assembly);
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleDateReachedAsync(
+        IServiceScopeFactory scopes, DateReached message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<DateReachedTimer>().RunAsync(message.ChampionshipId, cancellationToken);
+    }
+
+    /// <summary>Applies pending migrations of this module. Called only from the separate --migrate step.</summary>
+    public static async Task MigrateChampionshipsAsync(this IServiceProvider services, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ChampionshipsDbContext>().Database.MigrateAsync(cancellationToken);
+    }
+
+    internal static void ConfigureDbContext(DbContextOptionsBuilder options, string connectionString) =>
+        options
+            .UseNpgsql(connectionString, pg => pg.MigrationsHistoryTable("__EFMigrationsHistory", Schema))
+            .UseSnakeCaseNamingConvention();
+}

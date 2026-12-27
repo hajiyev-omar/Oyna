@@ -2,6 +2,7 @@ using Access;
 using Api.Database;
 using Api.Messaging;
 using Bookings;
+using Championships;
 using Companies;
 using Fields;
 using Identity;
@@ -63,7 +64,8 @@ public sealed class PostgresFixture : IAsyncLifetime
             .AddSettings(builder.Configuration)
             .AddBookings(builder.Configuration)
             .AddMatches(builder.Configuration)
-            .AddAccess(builder.Configuration);
+            .AddAccess(builder.Configuration)
+            .AddChampionships(builder.Configuration);
         builder.UseWolverine(options => Messaging.Configure(options, connectionString));
         _host = builder.Build();
 

@@ -1,6 +1,7 @@
 using Access;
 using Api.Messaging;
 using Bookings;
+using Championships;
 using Companies;
 using Fields;
 using Identity;
@@ -47,6 +48,7 @@ internal static class DatabaseBootstrap
         await services.MigrateBookingsAsync(cancellationToken);
         await services.MigrateMatchesAsync(cancellationToken);
         await services.MigrateAccessAsync(cancellationToken);
+        await services.MigrateChampionshipsAsync(cancellationToken);
         await services.MigrateMessagingAsync();
     }
 
