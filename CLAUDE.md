@@ -22,7 +22,7 @@ The one exception is the infrastructure schema `wolverine` (outbox, inbox, sched
 ```
 src/
   Api/                         Composition root: Program.cs, JWT validation, CORS, OpenAPI, rate limiting, health,
-                               OpenTelemetry, --migrate entry point, bootstrap migration for extensions
+                               --migrate entry point, bootstrap migration for extensions
   SharedKernel/                Result, Error, ErrorType, Entity, IDomainEvent. No dependencies.
   Common/                      ICommand/IQuery + handlers, Validation/Logging decorators, IEndpoint,
                                CustomResults, IUserContext, DbUpdateException helpers, idempotent-request store,
@@ -176,18 +176,10 @@ allowed only for a player with a seat in the match and needs a reason.
 A unique index allows one confirmed entry per player per booking; entering again is a row with `is_repeat`. Leaving the match
 revokes the ticket. Staff rights come from `access.staff` on every request, not from the token.
 
-## Caching
+## Retries and audit
 
-`HybridCache` (Redis as L2) with a short TTL (30–60 s) as a safety net. Keys come from `{Module}CacheKeys`.
-Every command that changes cached data removes the key **after** a successful commit, and consumers of other
-modules' events invalidate too (a price change in Fields clears the schedule). **Commands never read the cache**;
-the price is copied into the booking at hold time. Hot reads: field schedule, leaderboards, championship bracket.
-
-## Observability and audit
-
-OpenTelemetry traces across the outbox (one trace per saga), correlation id and `RequestId` in logs.
-Metrics: outbox backlog, dead letters, bookings stuck in an intermediate status past their deadline.
-Retries with backoff, a dead-letter queue with an alert, and manual replay (safe because of rule 6).
+A failed consumer is retried with backoff; after that Wolverine keeps the message in its dead letters.
+A replay is safe because of rule 6.
 Admin, owner and HR actions write an append-only audit log in the same transaction.
 
 ## Tests that must exist (core modules)
