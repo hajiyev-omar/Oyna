@@ -1,5 +1,6 @@
 using Championships.Data;
 using Championships.Features;
+using Championships.Features.Admin;
 using Championships.Timers;
 using Common.Endpoints;
 using Common.Messaging;
@@ -35,6 +36,7 @@ public static class ChampionshipsModule
 
         services.AddScoped<ChampionshipStore>();
         services.AddScoped<ChampionshipViews>();
+        services.AddScoped<AdminApplications>();
         services.AddScoped<DateReachedTimer>();
 
         services.AddModuleHandlers(typeof(ChampionshipsModule).Assembly);

@@ -40,6 +40,9 @@ internal static class ChampionshipsErrors
     public static readonly Error RequestIdReused = Error.Conflict(
         "Championships.RequestIdReused", "This requestId was used with other data.");
 
+    public static readonly Error InvalidCursor = Error.Validation(
+        "Validation.Cursor", "Send nextCursor of the page before, unchanged.");
+
     public static Error WrongStatus(ChampionshipStatus status) =>
         Error.Conflict("Championships.WrongStatus", "The championship has another status.").WithDetail("currentStatus", status.ToString());
 

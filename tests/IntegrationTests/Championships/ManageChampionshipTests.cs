@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Common.Identity;
+using Fields.Contracts;
 using Npgsql;
 using Shouldly;
 using static IntegrationTests.Championships.ChampionshipHarness;
@@ -297,6 +298,44 @@ public sealed class ManageChampionshipTests(PostgresFixture postgres) : IAsyncLi
         await _harness.TimerAtAsync(id, _harness.Today.AddDays(11));
         (await _harness.StatusAsync(id)).ShouldBe("Cancelled");
         await ShouldFailAsync(await _harness.DoAsync(id, "cancel", new { reason = "Yağış" }), HttpStatusCode.Conflict, "Championships.WrongStatus");
+    }
+
+    // ---- full complexes ----
+
+    [Fact]
+    public async Task Full_complexes_should_be_a_warning_for_the_saved_form()
+    {
+        var start = _harness.Today.AddDays(20);
+        var complex = _harness.Api.Fields.Complex;
+        _harness.Api.Fields.Load = (ids, format, from, to) =>
+        {
+            (ids.ShouldHaveSingleItem(), format, from, to).ShouldBe((complex.Id, "5x5", start, start.AddDays(7)));
+            return new ComplexLoad(
+                start.AddDays(1),
+                [
+                    new LoadedComplex(
+                        complex.Id, complex.Name, IsHidden: false, HasField: true,
+                        // 18:00 to 01:00 in Baku: the night belongs to the working day.
+                        [new FullPeriod(start, MidnightOf(start).AddHours(18), MidnightOf(start).AddHours(25))]),
+                ]);
+        };
+
+        var busy = await JsonOf(await _harness.Admin.GetAsync($"{AdminUrl}/{await _harness.DraftAsync()}/busy"));
+        TextOf(busy, "checkedUntil").ShouldBe($"{start.AddDays(1):yyyy-MM-dd}");
+        var item = busy.GetProperty("complexes").EnumerateArray().ShouldHaveSingleItem();
+        (TextOf(item, "name"), TextOf(item, "isHidden"), TextOf(item, "hasField")).ShouldBe((complex.Name, "False", "True"));
+        var period = item.GetProperty("periods").EnumerateArray().ShouldHaveSingleItem();
+        (TextOf(period, "date"), TextOf(period, "from"), TextOf(period, "to")).ShouldBe(($"{start:yyyy-MM-dd}", "18:00", "01:00"));
+        period.GetProperty("endsAt").GetDateTimeOffset().ShouldBe(MidnightOf(start).AddHours(25));
+
+        // Fields is not even asked while something is missing.
+        foreach (var name in new[] { "format", "startsOn", "endsOn", "complexIds" })
+        {
+            (await (await _harness.Admin.GetAsync($"{AdminUrl}/{await _harness.DraftAsync((name, null))}/busy")).Content.ReadAsStringAsync())
+                .ShouldBe("""{"checkedUntil":null,"complexes":[]}""");
+        }
+
+        await ShouldFailAsync(await _harness.Admin.GetAsync($"{AdminUrl}/{Guid.NewGuid()}/busy"), HttpStatusCode.NotFound, "Championships.NotFound");
     }
 
     // ---- list and log ----

@@ -141,6 +141,12 @@ internal static class ChampionshipQueries
         db.Championships.AsNoTracking()
             .SingleOrDefaultAsync(c => c.Id == id && c.Status != ChampionshipStatus.Draft, cancellationToken);
 
+    /// <summary>With its squad, to look at before the lock. Null when this championship has no such application.</summary>
+    public static Task<Application?> FindApplicationAsync(
+        this ChampionshipsDbContext db, Guid championshipId, Guid id, CancellationToken cancellationToken) =>
+        db.Applications.AsNoTracking().Include(a => a.Squad)
+            .SingleOrDefaultAsync(a => a.Id == id && a.ChampionshipId == championshipId, cancellationToken);
+
     /// <summary>Approved teams by championship. Those without one are absent.</summary>
     public static Task<Dictionary<Guid, int>> ApprovedAsync(
         this ChampionshipsDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>

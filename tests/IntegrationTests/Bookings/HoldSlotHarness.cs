@@ -98,9 +98,12 @@ internal sealed class FakeFieldsQueries : IFieldsQueries
         Task.FromResult<IReadOnlyList<ComplexCard>>(
             [.. Owned.Values.SelectMany(c => c).Append(Complex).Where(c => complexIds.Contains(c.Id))]);
 
+    /// <summary>The answer about full hours. The real one is tested with Fields.</summary>
+    public Func<IReadOnlyCollection<Guid>, string, DateOnly, DateOnly, ComplexLoad>? Load { get; set; }
+
     public Task<ComplexLoad> GetLoadAsync(
         IReadOnlyCollection<Guid> complexIds, string format, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
+        Task.FromResult((Load ?? throw new NotSupportedException())(complexIds, format, from, to));
 
     public Task<FieldStats> GetStatsAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
 }
