@@ -93,6 +93,7 @@ internal sealed class CheckInConfiguration : IEntityTypeConfiguration<CheckIn>
         builder.HasIndex(c => new { c.BookingId, c.PlayerId }).IsUnique()
             .HasFilter("status = 'Confirmed' AND NOT is_repeat").HasDatabaseName(OneEntry);
         builder.HasIndex(c => c.MatchId);
+        builder.HasIndex(c => c.PlayerId).HasFilter("status = 'Confirmed'");
         builder.HasIndex(c => new { c.StaffId, c.DecidedAt });
     }
 }

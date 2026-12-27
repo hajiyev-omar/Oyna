@@ -22,6 +22,9 @@ public interface IFieldsQueries
     /// <summary>By name, hidden ones too.</summary>
     Task<IReadOnlyList<ComplexCard>> GetComplexesAsync(IReadOnlyCollection<Guid> complexIds, CancellationToken cancellationToken);
 
+    /// <summary>By name, all that players can find now: without those an admin has hidden.</summary>
+    Task<IReadOnlyList<ComplexCard>> GetVisibleComplexesAsync(DateTimeOffset now, CancellationToken cancellationToken);
+
     /// <summary>
     /// When no field of this format is free in a complex for an hour or longer, on the working days from <paramref name="from"/> to
     /// <paramref name="to"/>. Without the past and only as far ahead as slots can be held. A hint: nothing is reserved.

@@ -1,5 +1,6 @@
 using Access.Contracts;
 using Access.Data;
+using Access.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace Access.Facade;
@@ -48,4 +49,16 @@ internal sealed class AccessQueries(AccessDbContext db) : IAccessQueries
             .OrderByDescending(n => n.StartsAt)
             .Select(n => new PlayerNoShow(n.MatchId, n.StartsAt))
             .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlySet<Guid>> GetPlayedComplexesAsync(
+        Guid playerId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var played = await (from entry in db.CheckIns.Entries()
+                            join ticket in db.Tickets on entry.TicketId equals ticket.Id
+                            where entry.PlayerId == playerId && entry.Method == CheckInMethod.Qr && ticket.ValidUntil <= now
+                            select entry.ComplexId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        return played.ToHashSet();
+    }
 }

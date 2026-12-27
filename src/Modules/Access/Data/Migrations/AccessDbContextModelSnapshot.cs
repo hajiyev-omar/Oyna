@@ -103,6 +103,10 @@ namespace Access.Data.Migrations
                     b.HasIndex("MatchId")
                         .HasDatabaseName("ix_check_ins_match_id");
 
+                    b.HasIndex("PlayerId")
+                        .HasDatabaseName("ix_check_ins_player_id")
+                        .HasFilter("status = 'Confirmed'");
+
                     b.HasIndex("TicketId")
                         .HasDatabaseName("ix_check_ins_ticket_id");
 

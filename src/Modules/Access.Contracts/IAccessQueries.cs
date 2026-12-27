@@ -24,6 +24,12 @@ public interface IAccessQueries
 
     /// <summary>All no-shows of the player, newest match first.</summary>
     Task<IReadOnlyList<PlayerNoShow>> GetNoShowsOfAsync(Guid playerId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Complexes where the player has played: staff confirmed the entry by QR, and the match was over at <paramref name="now"/>. An entry by
+    /// hand proves less and does not count.
+    /// </summary>
+    Task<IReadOnlySet<Guid>> GetPlayedComplexesAsync(Guid playerId, DateTimeOffset now, CancellationToken cancellationToken);
 }
 
 /// <param name="Entries">One per player, by time. Entering again is not here.</param>

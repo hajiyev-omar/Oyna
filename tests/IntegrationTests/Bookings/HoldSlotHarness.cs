@@ -98,6 +98,13 @@ internal sealed class FakeFieldsQueries : IFieldsQueries
         Task.FromResult<IReadOnlyList<ComplexCard>>(
             [.. Owned.Values.SelectMany(c => c).Append(Complex).Where(c => complexIds.Contains(c.Id))]);
 
+    /// <summary>Complexes an admin has hidden.</summary>
+    public ConcurrentDictionary<Guid, bool> Hidden { get; } = new();
+
+    public Task<IReadOnlyList<ComplexCard>> GetVisibleComplexesAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ComplexCard>>(
+            [.. Owned.Values.SelectMany(c => c).Append(Complex).Where(c => !Hidden.ContainsKey(c.Id)).OrderBy(c => c.Name)]);
+
     /// <summary>The answer about full hours. The real one is tested with Fields.</summary>
     public Func<IReadOnlyCollection<Guid>, string, DateOnly, DateOnly, ComplexLoad>? Load { get; set; }
 

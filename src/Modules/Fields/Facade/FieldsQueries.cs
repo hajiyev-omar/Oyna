@@ -53,6 +53,9 @@ internal sealed class FieldsQueries(FieldsDbContext db, IBookingsQueries booking
         IReadOnlyCollection<Guid> complexIds, CancellationToken cancellationToken) =>
         CardsAsync(db.Complexes.Where(c => complexIds.Contains(c.Id)), cancellationToken);
 
+    public Task<IReadOnlyList<ComplexCard>> GetVisibleComplexesAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
+        CardsAsync(db.Complexes.Where(Complex.VisibleAt(now.ToUniversalTime())), cancellationToken);
+
     public async Task<ComplexLoad> GetLoadAsync(
         IReadOnlyCollection<Guid> complexIds, string format, DateOnly from, DateOnly to, CancellationToken cancellationToken)
     {
