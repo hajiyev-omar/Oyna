@@ -52,11 +52,11 @@ public static class TeamsModule
     }
 
     /// <summary>Part of the --seed step, Development only (checked in Api).</summary>
-    public static async Task SeedTeamsAsync(
+    public static async Task<IReadOnlyList<Guid>> SeedTeamsAsync(
         this IServiceProvider services, IReadOnlyList<Guid> playerIds, CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
-        await DevelopmentSeed.RunAsync(
+        return await DevelopmentSeed.RunAsync(
             scope.ServiceProvider.GetRequiredService<TeamsDbContext>(),
             playerIds,
             scope.ServiceProvider.GetRequiredService<IOptions<TeamsOptions>>().Value,

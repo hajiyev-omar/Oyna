@@ -1,4 +1,5 @@
 using SharedKernel;
+using Teams.Contracts;
 
 namespace Championships.Domain;
 
@@ -44,6 +45,32 @@ internal static class GroupPlan
             .. teams.OrderByDescending(t => t.Rating).ThenBy(t => t.Id)
                 .Select((team, i) => new DrawnTeam(team.Id, i + 1, system == PlaySystem.PlayOff ? null : Snake(i, groups) + 1)),
         ]);
+    }
+
+    /// <param name="approved">Every approved application.</param>
+    /// <param name="cards">Their teams.</param>
+    public static Result Form(
+        Championship championship,
+        IReadOnlyCollection<Application> approved,
+        IReadOnlyDictionary<Guid, TeamCard> cards,
+        DateTimeOffset now)
+    {
+        var drawn = Deal(
+            championship.PlaySystem!.Value,
+            championship.Places!.Value,
+            [.. approved.Select(a => new RatedTeam(a.TeamId, cards[a.TeamId].RatingForOrder))]);
+        if (drawn.IsFailure)
+        {
+            return drawn;
+        }
+
+        foreach (var team in drawn.Value)
+        {
+            approved.Single(a => a.TeamId == team.Id).SetDraw(team, cards[team.Id].Rating);
+        }
+
+        championship.SetGroupsFormed(now);
+        return Result.Success();
     }
 
     /// <summary>A B C D, D C B A, A B C D: the strongest of a round meets the weakest of the next one.</summary>

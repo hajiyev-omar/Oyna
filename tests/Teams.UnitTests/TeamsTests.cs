@@ -119,7 +119,7 @@ public sealed class TeamsTests
     [Fact]
     public void The_seeded_teams_should_be_possible()
     {
-        DevelopmentSeed.Specs.Length.ShouldBe(6);
+        DevelopmentSeed.Specs.Length.ShouldBe(14);
         foreach (var spec in DevelopmentSeed.Specs)
         {
             var deltas = DevelopmentSeed.Deltas(spec, startRating: 1200);
@@ -128,8 +128,12 @@ public sealed class TeamsTests
             deltas.Where((_, i) => spec.Results[i] == 'W').ShouldAllBe(d => d > 0, spec.Name);
             spec.Players.Distinct().Count().ShouldBe(spec.Players.Length, spec.Name);
             spec.Players.Length.ShouldBeInRange(1, Roster.MaxMembers);
-            spec.Players.ShouldAllBe(p => p >= 0 && p < 20);
+            spec.Players.ShouldAllBe(p => p >= 0 && p < 84);
         }
+
+        // The teams of the championships share nobody with anyone.
+        var more = DevelopmentSeed.Specs.Skip(6).SelectMany(s => s.Players).ToList();
+        (more.Count, more.Distinct().Count(), more.Min()).ShouldBe((64, 64, 20));
 
         // M-31: 24 matches, 15 wins, 3 draws, 6 losses.
         var yasamal = DevelopmentSeed.Specs[0].Results;

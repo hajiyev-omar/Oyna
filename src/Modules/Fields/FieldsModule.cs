@@ -1,4 +1,5 @@
 using Common.Endpoints;
+using Common.Files;
 using Common.Messaging;
 using Fields.Contracts;
 using Fields.Data;
@@ -46,14 +47,15 @@ public static class FieldsModule
     }
 
     /// <summary>Part of the --seed step, Development only (checked in Api).</summary>
-    public static async Task SeedFieldsAsync(this IServiceProvider services, Guid ownerId, CancellationToken cancellationToken)
+    public static async Task SeedFieldsAsync(
+        this IServiceProvider services, Guid ownerId, IReadOnlyList<Guid> applicantIds, CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
-        await DevelopmentSeed.RunAsync(
-            scope.ServiceProvider.GetRequiredService<FieldsDbContext>(),
-            ownerId,
-            scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
-            cancellationToken);
+        var db = scope.ServiceProvider.GetRequiredService<FieldsDbContext>();
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
+        await DevelopmentSeed.RunAsync(db, ownerId, now, cancellationToken);
+        await ApplicationSeed.RunAsync(
+            db, scope.ServiceProvider.GetRequiredService<IFileStorage>(), applicantIds, now, cancellationToken);
     }
 
     internal static void ConfigureDbContext(DbContextOptionsBuilder options, string connectionString) =>

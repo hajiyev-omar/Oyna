@@ -102,7 +102,8 @@ public static class IdentityModule
     }
 
     /// <summary>Part of the --seed step, Development only (checked in Api). Returns the ids of the test users.</summary>
-    public static async Task<(Guid OwnerId, Guid CompanyApplicantId, IReadOnlyList<Guid> PlayerIds)> SeedIdentityAsync(
+    public static async Task<(Guid OwnerId, Guid CompanyApplicantId, IReadOnlyList<Guid> FieldApplicantIds,
+        IReadOnlyList<Guid> PlayerIds, IReadOnlyList<Guid> SquadPlayerIds)> SeedIdentityAsync(
         this IServiceProvider services, CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();

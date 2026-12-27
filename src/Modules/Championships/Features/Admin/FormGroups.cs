@@ -45,23 +45,13 @@ internal static class FormGroups
                 }
 
                 var cards = await teams.GetCardsAsync([.. active.Select(a => a.TeamId)], cancellationToken);
-                var drawn = GroupPlan.Deal(
-                    championship.PlaySystem!.Value,
-                    championship.Places!.Value,
-                    [.. active.Select(a => new RatedTeam(a.TeamId, cards[a.TeamId].RatingForOrder))]);
-                if (drawn.IsFailure)
+                var formed = GroupPlan.Form(championship, active, cards, now);
+                if (formed.IsSuccess)
                 {
-                    return drawn;
+                    store.Log(command.AdminId, AdminActionType.GroupsFormed, championship.Id, now);
                 }
 
-                foreach (var team in drawn.Value)
-                {
-                    active.Single(a => a.TeamId == team.Id).SetDraw(team, cards[team.Id].Rating);
-                }
-
-                championship.SetGroupsFormed(now);
-                store.Log(command.AdminId, AdminActionType.GroupsFormed, championship.Id, now);
-                return Result.Success();
+                return formed;
             }, cancellationToken);
             return result.IsFailure ? result.Error : await views.AdminAsync(command.Id, cancellationToken);
         }

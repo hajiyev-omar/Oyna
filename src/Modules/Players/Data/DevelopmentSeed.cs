@@ -1,11 +1,12 @@
 using Common.Files;
+using Common.Text;
 using Microsoft.EntityFrameworkCore;
 using Players.Domain;
 
 namespace Players.Data;
 
 /// <summary>
-/// Twenty players for local work. The rating logs point to made-up match ids. A player who
+/// Twenty players for local work and 64 more for the teams of the championships. The rating logs point to made-up match ids. A player who
 /// has a profile is left alone, and so are friendships between two players who were both there before.
 /// </summary>
 internal static class DevelopmentSeed
@@ -13,6 +14,14 @@ internal static class DevelopmentSeed
     /// <summary>Has no ticket until a photo comes.</summary>
     private const int WithoutPhoto = 18;
 
+    private const int WithPhoto = 20;
+
+    private static readonly string[] MoreNames =
+    [
+        "Rauf", "Emin", "Ramil", "Tərlan", "Zaur", "Elnur", "Fuad", "Kamran", "Mahir", "Natiq", "Pərviz", "Rövşən", "Seymur", "Toğrul",
+        "Vahid", "Yusif", "Azər", "Bəxtiyar", "Coşqun", "Daşqın", "Eldar", "Famil", "Hikmət", "İlkin", "Kamal", "Lətif", "Məhəmməd", "Nurlan",
+        "Oktay", "Pünhan", "Rüfət", "Sənan",
+    ];
 
     private static readonly (string Name, Position Position, string District, Experience Experience, int Rating, int Matches)[] Specs =
     [
@@ -36,6 +45,7 @@ internal static class DevelopmentSeed
         ("Şahin", Position.Defender, "Yasamal", Experience.Regular, 1185, 2),
         ("Əli", Position.Midfielder, "Pirallahı", Experience.Rare, 1100, 0),
         ("Günel", Position.Midfielder, "Nərimanov", Experience.Regular, 1200, 0),
+        .. Enumerable.Range(0, 64).Select(More),
     ];
 
     /// <summary>Indexes in <see cref="Specs"/>; the first one asked.</summary>
@@ -90,11 +100,26 @@ internal static class DevelopmentSeed
         await db.SaveChangesAsync(cancellationToken);
         for (var i = 0; i < Specs.Length; i++)
         {
-            if (i != WithoutPhoto)
+            if (i is < WithPhoto and not WithoutPhoto)
             {
                 await AddPhotoAsync(db, storage, i, userIds[i], now, cancellationToken);
             }
         }
+    }
+
+    /// <summary>Eight for each team: a goalkeeper, two defenders and so on. One of them is new. Below the first ten of the rating list.</summary>
+    private static (string, Position, string, Experience, int, int) More(int index)
+    {
+        var (team, place) = (index / 8, index % 8);
+        var position = place switch
+        {
+            1 => Position.Goalkeeper,
+            2 or 3 => Position.Defender,
+            4 or 5 => Position.Midfielder,
+            _ => Position.Forward,
+        };
+        var (rating, matches) = place == 7 ? (1190 + (team * 5), 3) : (1320 - (index * 7 % 300), 10 + (index % 5));
+        return ($"{MoreNames[index % 32]} {(index < 32 ? 'Q' : 'Ə')}.", position, Districts.All[team], Experience.Regular, rating, matches);
     }
 
     /// <summary>Only when there is none.</summary>

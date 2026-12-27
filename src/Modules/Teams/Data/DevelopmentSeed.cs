@@ -5,7 +5,7 @@ using Teams.Domain;
 namespace Teams.Data;
 
 /// <summary>
-/// Six teams of the seeded players for local work. Matches do not exist yet, so the rating logs point to made-up match
+/// Six teams of the seeded players for local work and eight more for the championships, with players of their own. Matches do not exist yet, so the rating logs point to made-up match
 /// ids. A team that is there, or whose name is taken, is left alone.
 /// </summary>
 internal static class DevelopmentSeed
@@ -38,9 +38,22 @@ internal static class DevelopmentSeed
         new("Xətai United", "Xətai", "6x6", JoinPolicy.ByRequest, 1410, "WWLWDWWLWW", [15, 9, 2, 11, 14, 18, 13, 16]),
         new("Nəsimi 7", "Nəsimi", "7x7", JoinPolicy.ByInvitation, 1320, "WLDWLWLW", [2, 1, 3, 4, 7, 15, 19, 12]),
         new("Gənclik", "Nərimanov", "5x5", JoinPolicy.Everyone, 1215, "WL", [17, 16, 18, 19]),
+        More(0, "Binə Stars", "Xəzər", 1560, "WWLWWWDWWLWWWLWWLWWWDWW"),
+        More(1, "Badamdar FC", "Səbail", 1530, "WWWLWWDWWLWWWLWWLWDW"),
+        More(2, "Günəşli", "Suraxanı", 1480, "WWLWWDWWLWWWLWWDW"),
+        More(3, "Bilgəh Dalğa", "Sabunçu", 1450, "WWDWLWWLWWWDW"),
+        More(4, "Əhmədli FC", "Xətai", 1380, "WLWWDWLWW"),
+        More(5, "Mərdəkan 11", "Xəzər", 1350, "WWLWDWLW"),
+        More(6, "Biləcəri United", "Binəqədi", 1310, "WLWDWLW"),
+        More(7, "Lökbatan", "Qaradağ", 1220, "WL"),
     ];
 
-    public static async Task RunAsync(
+    /// <summary>Eight players each, after the first twenty.</summary>
+    private static Spec More(int index, string name, string district, int rating, string results) =>
+        new(name, district, "5x5", JoinPolicy.ByRequest, rating, results, [.. Enumerable.Range(20 + (index * 8), 8)]);
+
+    /// <returns>The ids of the teams in this order, also when a name was taken and there is no such team.</returns>
+    public static async Task<IReadOnlyList<Guid>> RunAsync(
         TeamsDbContext db, IReadOnlyList<Guid> playerIds, TeamsOptions options, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var keys = Specs.Select(s => NameText.Fold(s.Name)).ToList();
@@ -58,6 +71,7 @@ internal static class DevelopmentSeed
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        return ids;
     }
 
     private static Guid TeamId(int index) => Guid.Parse($"5eed0000-0000-4000-a000-{index:D12}");

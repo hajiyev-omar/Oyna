@@ -298,6 +298,102 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
         (await command.ExecuteScalarAsync()).ShouldBe("Manager,Scanner,Scanner,Scanner 19 1 Issued9,Pending1 3 0");
     }
 
+    /// <summary>Every status, the two of the demo (requests to decide, one approval away from full) and a team that can apply.</summary>
+    [Fact]
+    public async Task The_seed_step_should_add_a_championship_in_every_status_once_and_a_new_one_when_the_registration_is_over()
+    {
+        const string states = """
+            SELECT string_agg(line, ' ' ORDER BY line COLLATE "C") FROM (
+                SELECT substr(c.id::text, 25, 4)::int || c.status || c.places || ':' || coalesce((
+                    SELECT string_agg(status || n, ',' ORDER BY status COLLATE "C") FROM (
+                        SELECT status, count(*) AS n FROM championships.applications a WHERE a.championship_id = c.id GROUP BY status) s), '')
+                    || CASE WHEN c.groups_formed_at IS NULL THEN '' ELSE '=' || (
+                        SELECT count(DISTINCT group_no) FROM championships.applications a WHERE a.championship_id = c.id) END AS line
+                FROM championships.championships c WHERE c.id::text LIKE '5eed0000-0000-4000-d000-%') l
+            """;
+        const string timers = """
+            SELECT string_agg(substr(c.id::text, 25, 4)::int::text, ' ' ORDER BY c.id) FROM championships.championships c
+            WHERE c.id::text LIKE '5eed0000-0000-4000-d000-%' AND EXISTS (
+                SELECT 1 FROM wolverine.wolverine_incoming_envelopes e
+                WHERE e.status = 'Scheduled' AND position(convert_to(c.id::text, 'UTF8') in e.body) > 0
+                  AND e.execution_time = (c.registration_until + 1)::timestamp AT TIME ZONE 'Asia/Baku' + interval '60 seconds')
+            """;
+        const string others = "2Registration8:Approved7,Waiting1 3Closed8:Approved8 4Running8:Approved8=2 5Finished6:Approved6=1 "
+            + "6Cancelled8:Approved2 7Draft8:";
+        const string open = "1Registration16:Approved4,Rejected1,Waiting3";
+        await using var factory = new DevelopmentFactory(postgres, files.Settings);
+        _ = factory.Services;
+        foreach (var table in new[] { "squad_players", "applications", "championships" })
+        {
+            await ScalarAsync($"""
+                DELETE FROM championships.{table} WHERE {(table == "championships" ? "id" : "championship_id")}::text LIKE '5eed0000-0000-4000-d000-%'
+                """);
+        }
+
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        (await ScalarAsync(states)).ShouldBe($"{open} {others}");
+        (await ScalarAsync(timers)).ShouldBe("1 2");
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        (await ScalarAsync(states)).ShouldBe($"{open} {others}");
+
+        // One player of Yasamal FC is in the squad of Baku Lions.
+        (await ScalarAsync("""
+            SELECT string_agg(u.phone, ' ') FROM championships.squad_players s
+            JOIN championships.applications a ON a.id = s.application_id JOIN identity.users u ON u.id = s.player_id
+            JOIN teams.members m ON m.player_id = s.player_id
+            JOIN teams.members captain ON captain.team_id = m.team_id AND captain.role = 'Captain'
+            JOIN identity.users c ON c.id = captain.player_id
+            WHERE a.championship_id::text LIKE '5eed0000-0000-4000-d000-0001%' AND a.status = 'Waiting' AND c.phone = '+994500000300'
+            """)).ShouldBe("+994500000309");
+
+        await ScalarAsync("""
+            UPDATE championships.championships SET registration_until = registration_until - 30
+            WHERE id::text LIKE '5eed0000-0000-4000-d000-0001%'
+            """);
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        (await ScalarAsync(states)).ShouldBe($"{open} {open} {others}");
+
+        async Task<object?> ScalarAsync(string sql)
+        {
+            await using var command = postgres.DataSource.CreateCommand(sql);
+            return await command.ExecuteScalarAsync();
+        }
+    }
+
+    [Fact]
+    public async Task The_seed_step_should_add_two_field_applications_that_can_be_decided()
+    {
+        const string read = """
+            SELECT string_agg(a.status || ' ' || (SELECT string_agg(kind, ',' ORDER BY kind) FROM fields.application_files f WHERE f.application_id = a.id),
+                ' | ' ORDER BY u.phone)
+            FROM fields.applications a JOIN identity.users u ON u.id = a.applicant_id WHERE u.phone IN ('+994500000201', '+994500000202')
+            """;
+        await using var factory = new DevelopmentFactory(postgres, files.Settings);
+
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+
+        await using (var seeded = postgres.DataSource.CreateCommand(read))
+        {
+            (await seeded.ExecuteScalarAsync()).ShouldBe(
+                "Submitted DirectorId,Lease,Photo,Registration | Submitted DirectorId,Lease,Photo,Registration");
+        }
+
+        (await files.KeysAsync("applications/5eed0000")).Length.ShouldBe(8);
+        await using (var decide = postgres.DataSource.CreateCommand("""
+            UPDATE fields.applications SET status = 'Rejected', decided_at = now(), decided_by = applicant_id, reject_reason = 'Other', reject_message = 'Test'
+            WHERE id = '5eed0000-0000-4000-8000-000000002001'
+            """))
+        {
+            (await decide.ExecuteNonQueryAsync()).ShouldBe(1);
+        }
+
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        await using var again = postgres.DataSource.CreateCommand(read);
+        ((string)(await again.ExecuteScalarAsync())!).ShouldStartWith("Rejected ");
+        (await files.KeysAsync("applications/5eed0000")).Length.ShouldBe(8);
+    }
+
     [Fact]
     public async Task The_seed_step_should_add_one_company_application_and_leave_a_decided_one_alone()
     {

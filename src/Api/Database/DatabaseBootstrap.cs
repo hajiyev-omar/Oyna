@@ -52,17 +52,19 @@ internal static class DatabaseBootstrap
         await services.MigrateMessagingAsync();
     }
 
-    /// <summary>The --seed step: a test owner with approved complexes, a company application to review, players, teams, matches and staff.</summary>
+    /// <summary>The --seed step: a test owner with approved complexes, applications to review, players, teams, matches, staff and championships.</summary>
     public static async Task SeedAllAsync(this IServiceProvider services, CancellationToken cancellationToken)
     {
-        var (ownerId, companyApplicantId, playerIds) = await services.SeedIdentityAsync(cancellationToken);
-        await services.SeedFieldsAsync(ownerId, cancellationToken);
+        var (ownerId, companyApplicantId, fieldApplicantIds, playerIds, squadPlayerIds) = await services.SeedIdentityAsync(cancellationToken);
+        IReadOnlyList<Guid> everybody = [.. playerIds, .. squadPlayerIds];
+        await services.SeedFieldsAsync(ownerId, fieldApplicantIds, cancellationToken);
         await services.SeedCompaniesAsync(companyApplicantId, cancellationToken);
-        await services.SeedPlayersAsync(playerIds, cancellationToken);
-        await services.SeedTeamsAsync(playerIds, cancellationToken);
+        await services.SeedPlayersAsync(everybody, cancellationToken);
+        var teamIds = await services.SeedTeamsAsync(everybody, cancellationToken);
         var bookings = await services.SeedBookingsAsync(ownerId, playerIds, cancellationToken);
         var scanned = await services.SeedMatchesAsync(bookings, playerIds, cancellationToken);
         await services.SeedAccessAsync(ownerId, playerIds, scanned, cancellationToken);
         await services.SeedResultsAsync(bookings, playerIds, cancellationToken);
+        await services.SeedChampionshipsAsync(teamIds, playerIds, cancellationToken);
     }
 }

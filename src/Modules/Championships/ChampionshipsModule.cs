@@ -10,6 +10,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Teams.Contracts;
+using Wolverine.EntityFrameworkCore;
 
 namespace Championships;
 
@@ -61,6 +63,22 @@ public static class ChampionshipsModule
     {
         await using var scope = services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<ChampionshipsDbContext>().Database.MigrateAsync(cancellationToken);
+    }
+
+    /// <summary>Part of the --seed step, Development only (checked in Api).</summary>
+    /// <param name="teamIds">What <c>SeedTeamsAsync</c> returned.</param>
+    public static async Task SeedChampionshipsAsync(
+        this IServiceProvider services, IReadOnlyList<Guid> teamIds, IReadOnlyList<Guid> playerIds, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        await DevelopmentSeed.RunAsync(
+            scope.ServiceProvider.GetRequiredService<ChampionshipsDbContext>(),
+            scope.ServiceProvider.GetRequiredService<IDbContextOutbox<ChampionshipsDbContext>>(),
+            scope.ServiceProvider.GetRequiredService<ITeamsQueries>(),
+            teamIds,
+            playerIds,
+            scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
+            cancellationToken);
     }
 
     internal static void ConfigureDbContext(DbContextOptionsBuilder options, string connectionString) =>
