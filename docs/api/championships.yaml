@@ -1,0 +1,1029 @@
+openapi: 3.1.0
+info:
+  title: Oyna — championships
+  version: 1.0.0
+  description: |
+    Championships without their games (A-11 to A-13, M-42 to M-44): drafts, publishing, applications of teams, groups.
+
+    **Status** and who changes it:
+
+    | From | To | Who |
+    |---|---|---|
+    | `Draft` | `Registration` | The admin publishes |
+    | `Registration` | `Closed` | By itself after `registrationUntil`, or the admin earlier |
+    | `Closed` | `Registration` | The admin sets a new `registrationUntil`, only before the groups are formed |
+    | `Closed` | `Running` | By itself on `startsOn`, when the groups are formed; formed later, at that moment |
+    | `Running` | `Finished` | The admin, from `endsOn` on |
+    | `Registration`, `Closed`, `Running` | `Cancelled` | The admin, with a reason |
+
+    A full championship stays in `Registration`, but nobody can apply: `isFull`. A draft can be deleted, nothing else can.
+
+    **Dates** are calendar days in `Asia/Baku`. `registrationUntil` includes that whole day; the status follows up to two minutes after
+    midnight, but applications are refused from midnight.
+
+    **What can be edited** with `PUT /admin/championships/{id}`. The whole form is sent every time; a changed value that is not
+    allowed any more is 409 `Championships.FieldsLocked` with their names in `fields`.
+
+    | Fields | Until |
+    |---|---|
+    | everything | the publishing |
+    | `name`, `complexIds` | the end |
+    | `startsOn`, `endsOn` | `Running` |
+    | `registrationUntil` | the registration closes; after that only `/reopen` |
+    | `format`, `system`, `places`, `squadSize`, `corporateOnly`, `minTeamRating`, `entryFeeMinor`, `prizesMinor` | the publishing: captains apply because of them |
+
+    **Autosave** of a draft: send `version` from the last answer. An older one is 409 `Championships.VersionConflict`: read again.
+    Empty values are fine until the publishing, a value of a wrong kind is not. Whether the values fit together is checked when publishing.
+
+    **Applications**: `Waiting` → `Approved`, `Rejected` or `Withdrawn`. Only the captain applies, deputies do not. A waiting or approved
+    squad holds its players: a player is in one squad per championship. More teams than places may wait; an approval takes a place. An
+    admin can also reject an approved team until the groups are formed. After a rejection or withdrawal the team can apply again.
+
+    **Players who left.** Until the groups are formed, `squadProblems` of a waiting or approved application names players who are no longer
+    in the team or are blocked now. Nothing is removed automatically: the admin decides. A waiting squad with somebody who left the
+    team cannot be approved.
+
+    **Groups** come from the rating of the teams and nothing else, so the same teams with the same ratings always give the same groups:
+    by rating, equal ones by id, dealt A B C D D C B A. As many groups as `places / 4`, halved until every group has at least 3 teams.
+    `League` is one group. `PlayOff` has no groups, only the order of the teams. The ratings that were used stay with the result.
+
+    **What the team rating can do now.** Nothing changes the rating of a team after a match yet, so every real team stays "Yeni": its rating is
+    null, it does not meet any `minTeamRating`, and the groups count it as 1200. Leave `minTeamRating` empty, unless only teams from the
+    test data are meant.
+
+    **Corporate only.** There are no corporate teams yet, so nobody could apply. A draft keeps the switch, publishing it is
+    409 `Championships.CorporateNotAvailable`.
+
+    **Money** is in qəpik and information only. The entry fee is paid to the organizer, not in the app.
+
+    **Not available yet**, the API does not send placeholders:
+    - the winner and the third place of M-42, the schedule, games, scores, the bracket and goals (M-45);
+    - whether a team has paid; prizes that are not money ("Kubok və medallar");
+    - which games to move when a complex is busy: there is no schedule. No booking is made;
+    - the difference between "Yoxlanılır" and "Gözlənilir" of A-13: both are `Waiting`;
+    - a push about a decision (module Notifications).
+
+    **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
+servers:
+  - url: http://localhost:5010
+    description: Local development
+tags:
+  - name: championships
+    description: Every signed-in user.
+  - name: admin-championships
+    description: Role `Admin`. Every action is written to a log, autosaves of a draft are not.
+security:
+  - bearer: []
+paths:
+  /api/v1/championships:
+    get:
+      tags: [championships]
+      operationId: listChampionships
+      summary: Championships (M-42)
+      description: |
+        `Active` is `Registration`, `Closed` and `Running`, the next start first. `Past` is `Finished` and `Cancelled`, the last end first.
+        Drafts are never here.
+      parameters:
+        - name: tab
+          in: query
+          schema: { type: string, enum: [Active, Past], default: Active }
+        - name: filter
+          in: query
+          description: |
+            `Suitable` ("Mənə uyğun"): a team I am the captain of meets every requirement and can apply now. Always empty in `Past`.
+          schema: { type: string, enum: [All, Corporate, Suitable], default: All }
+        - name: cursor
+          in: query
+          description: '`nextCursor` of the page before.'
+          schema: { type: string }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Card' }
+                  nextCursor: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/championships/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [championships]
+      operationId: getChampionship
+      summary: One championship and "is my team suitable" (M-43)
+      parameters:
+        - name: teamId
+          in: query
+          description: One of `myTeams`. Without it, the first one that can apply or has an application, otherwise the first.
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The championship.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Championship' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotCaptain' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/championships/{id}/teams/{teamId}/players:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - name: teamId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [championships]
+      operationId: getChampionshipSquadChoice
+      summary: Whom the captain can choose (M-44)
+      responses:
+        '200':
+          description: All players of the team, the captain first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [squadSize, players]
+                properties:
+                  squadSize: { type: integer, description: Exactly this many are chosen. }
+                  players:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/Player'
+                        - type: object
+                          required: [isTaken]
+                          properties:
+                            isTaken: { type: boolean, description: '"Başqa komandada": in another waiting or approved squad here.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotCaptain' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/championships/{id}/applications:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [championships]
+      operationId: applyToChampionship
+      summary: Apply with a squad (M-44)
+      description: |
+        Make a new `requestId` for every form. A repeat with the same data answers 200 with the application as it is now, with other
+        data 409. The captain does not have to be in the squad.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, teamId, playerIds]
+              properties:
+                requestId: { type: string, format: uuid }
+                teamId: { type: string, format: uuid }
+                playerIds:
+                  type: array
+                  description: Exactly `squadSize` different players of the team, in any order.
+                  items: { type: string, format: uuid }
+      responses:
+        '200': { $ref: '#/components/responses/MyApplication' }
+        '201': { $ref: '#/components/responses/MyApplication' }
+        '400':
+          description: '`Championships.SquadSize`, `Validation.{Property}`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotCaptain' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `Championships.RegistrationClosed`. `Championships.Full`. `Championships.AlreadyApplied` — the team waits or is approved.
+            `Championships.RequirementsNotMet` — `requirements` names them.
+            `Championships.NotInTeam` — `players` are not in the team any more: read the players again.
+            `Championships.PlayerTaken` — `players` are in another squad here: read the players again.
+            `Championships.RequestIdReused`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example: { status: 409, title: Championships.PlayerTaken, code: Championships.PlayerTaken, detail: Players are in another squad., players: [5a3d2c1e-0000-4000-8000-000000000001] }
+        '429':
+          description: Too many requests (no body). Wait `Retry-After` seconds.
+  /api/v1/championships/{id}/applications/{applicationId}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [championships]
+      operationId: withdrawChampionshipApplication
+      summary: Take back a waiting application
+      description: No body. For the captain of the team. The players are free again. A repeat answers 204 too.
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NotCaptain' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+        '409': { $ref: '#/components/responses/ApplicationDecided' }
+  /api/v1/admin/championships:
+    get:
+      tags: [admin-championships]
+      operationId: listAdminChampionships
+      summary: All championships (A-11)
+      description: '`Registration`, `Closed`, `Running`, `Draft`, `Finished`, `Cancelled`, inside each by start.'
+      parameters:
+        - name: status
+          in: query
+          description: Absent — all.
+          schema: { $ref: '#/components/schemas/Status' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, pageSize, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminItem' }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [admin-championships]
+      operationId: createChampionshipDraft
+      summary: Create a draft (A-12)
+      description: |
+        Call it with the first value the admin enters, then autosave with `PUT`. A new `requestId` for every new championship; a
+        repeat with the same data answers 200, with other data 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Form'
+                - type: object
+                  required: [requestId]
+                  properties:
+                    requestId: { type: string, format: uuid }
+      responses:
+        '200': { $ref: '#/components/responses/AdminChampionship' }
+        '201': { $ref: '#/components/responses/AdminChampionship' }
+        '400': { $ref: '#/components/responses/FormError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`Championships.RequestIdReused`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/admin/championships/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [admin-championships]
+      operationId: getAdminChampionship
+      summary: One championship (A-12, A-13)
+      responses:
+        '200': { $ref: '#/components/responses/AdminChampionship' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [admin-championships]
+      operationId: saveChampionship
+      summary: Autosave a draft, or change a published one
+      description: |
+        The whole form: a missing or null value is saved as empty. Saving without a change keeps the `version`. After the publishing
+        see the table above; `startsOn` cannot be in the past then.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Form'
+                - type: object
+                  required: [version]
+                  properties:
+                    version: { type: integer }
+      responses:
+        '200': { $ref: '#/components/responses/AdminChampionship' }
+        '400': { $ref: '#/components/responses/FormError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`Championships.VersionConflict`. `Championships.FieldsLocked` — `fields` names them.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+    delete:
+      tags: [admin-championships]
+      operationId: deleteChampionshipDraft
+      summary: Delete a draft
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongStatus' }
+  /api/v1/admin/championships/{id}/publish:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-championships]
+      operationId: publishChampionship
+      summary: Publish the draft (A-12, "Dərc et")
+      description: |
+        Needs everything except `minTeamRating`, `entryFeeMinor` and `prizesMinor`. Fields that must fit together: `registrationUntil` is today
+        or later and before `startsOn`, `endsOn` is not before `startsOn`, `places` fits `system`, `squadSize` fits `format`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: { type: integer, description: What the admin sees is what is published. }
+      responses:
+        '200': { $ref: '#/components/responses/AdminChampionship' }
+        '400':
+          description: '`Championships.Incomplete` — `fields` are empty. `Championships.FormInvalid` — `fields` do not fit.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example: { status: 400, title: Championships.Incomplete, code: Championships.Incomplete, detail: The form is not complete., fields: [name.ru, squadSize] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`Championships.VersionConflict`, `Championships.WrongStatus`, `Championships.CorporateNotAvailable`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/admin/championships/{id}/close:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-championships]
+      operationId: closeChampionshipRegistration
+      summary: Close the registration earlier
+      description: No body. A later `registrationUntil` becomes today. Waiting applications can still be decided.
+      responses:
+        '200': { $ref: '#/components/responses/AdminChampionship' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongStatus' }
+  /api/v1/admin/championships/{id}/reopen:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-championships]
+      operationId: reopenChampionshipRegistration
+      summary: Open the registration again
+      description: Only before the groups are formed. If the start is too near, move it first with `PUT`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [registrationUntil]
+              properties:
+                registrationUntil: { type: string, format: date, description: Today or later and before `startsOn`. }
+      responses:
+        '200': { $ref: '#/components/responses/AdminChampionship' }
+        '400': { $ref: '#/components/responses/FormError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`Championships.WrongStatus`, `Championships.GroupsFormed`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/admin/championships/{id}/groups:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-championships]
+      operationId: formChampionshipGroups
+      summary: Form the groups (A-13, "Qrupları formalaşdır")
+      description: |
+        No body. Only in `Closed`, when no application waits. Final: a repeat answers the same groups. Needs 6 teams for
+        `GroupsPlayOff`, 4 for `PlayOff`, 3 for `League`.
+      responses:
+        '200': { $ref: '#/components/responses/AdminChampionship' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `Championships.WrongStatus`. `Championships.ApplicationsWaiting` — decide them first.
+            `Championships.NotEnoughTeams` — `needed` tells how many; open the registration again or cancel.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/admin/championships/{id}/finish:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-championships]
+      operationId: finishChampionship
+      summary: Finish
+      description: No body. There is no winner yet, see above.
+      responses:
+        '200': { $ref: '#/components/responses/AdminChampionship' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`Championships.WrongStatus`. `Championships.NotOverYet` — before `endsOn`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/admin/championships/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-championships]
+      operationId: cancelChampionship
+      summary: Cancel
+      requestBody: { $ref: '#/components/requestBodies/Reason' }
+      responses:
+        '200': { $ref: '#/components/responses/AdminChampionship' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongStatus' }
+  /api/v1/admin/championships/{id}/busy:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [admin-championships]
+      operationId: getBusyComplexes
+      summary: When the chosen complexes are full (the warning of A-12)
+      description: |
+        A warning only: it stops nothing and books nothing. Call it after the format, the dates or the complexes were saved. A period is
+        listed when for an hour or longer no field of this `format` is free inside the opening hours. Today and later days only, and only as
+        far as slots can be booked (60 days): days after `checkedUntil` are unknown, not free.
+      responses:
+        '200':
+          description: The chosen complexes, also those without a warning. Empty while the format, a date or the complexes are missing.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkedUntil, complexes]
+                properties:
+                  checkedUntil: { type: [string, 'null'], format: date, description: Null when no day could be checked. }
+                  complexes:
+                    type: array
+                    items: { $ref: '#/components/schemas/BusyComplex' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/admin/championships/{id}/applications:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [admin-championships]
+      operationId: listChampionshipApplications
+      summary: Applications (A-13)
+      description: Approved ones first, by place; then waiting ones, oldest first; then rejected and withdrawn ones, newest first.
+      parameters:
+        - name: status
+          in: query
+          description: Absent — all.
+          schema: { $ref: '#/components/schemas/ApplicationStatus' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, pageSize, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Application' }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/admin/championships/{id}/applications/{applicationId}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ApplicationId'
+    get:
+      tags: [admin-championships]
+      operationId: getChampionshipApplication
+      summary: One application with its squad (A-13, "Bax")
+      responses:
+        '200':
+          description: The application.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Application'
+                  - type: object
+                    required: [squad]
+                    properties:
+                      squad:
+                        type: array
+                        items: { $ref: '#/components/schemas/Player' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+  /api/v1/admin/championships/{id}/applications/{applicationId}/approve:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [admin-championships]
+      operationId: approveChampionshipApplication
+      summary: Approve
+      description: No body. In `Registration` and in `Closed` until the groups are formed.
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+        '409':
+          description: |
+            `Championships.ApplicationDecided` — not waiting any more, perhaps by another admin. `Championships.Full`.
+            `Championships.NotInTeam` — `players` left the team: reject it. `Championships.WrongStatus`, `Championships.GroupsFormed`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/admin/championships/{id}/applications/{applicationId}/reject:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [admin-championships]
+      operationId: rejectChampionshipApplication
+      summary: Reject with a reason
+      description: Waiting or approved, until the groups are formed. The place and the players are free again. The captain sees the reason.
+      requestBody: { $ref: '#/components/requestBodies/Reason' }
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ApplicationNotFound' }
+        '409':
+          description: '`Championships.ApplicationDecided`, `Championships.WrongStatus`, `Championships.GroupsFormed`.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from `auth.yaml`.
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ApplicationId:
+      name: applicationId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+  requestBodies:
+    Reason:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [reason]
+            properties:
+              reason: { type: string, minLength: 3, maxLength: 500, description: Shown to the players as is. }
+  responses:
+    Done:
+      description: Done.
+    AdminChampionship:
+      description: The championship after the change.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AdminChampionship' }
+    MyApplication:
+      description: The application.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/MyApplication' }
+    Unauthorized:
+      description: No, expired or ended access token (no body). Refresh once and retry.
+    Forbidden:
+      description: The caller is not an admin (no body).
+    NotCaptain:
+      description: '`Championships.NotCaptain` — the caller is not the captain of this team, or there is no such team.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: '`Championships.NotFound`. For players also when it is a draft.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ApplicationNotFound:
+      description: '`Championships.ApplicationNotFound`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ApplicationDecided:
+      description: '`Championships.ApplicationDecided` — an admin was faster. Read it again.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    WrongStatus:
+      description: '`Championships.WrongStatus` — `currentStatus` tells the one it has. Read it again.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationError:
+      description: '`Validation.{Property}`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    FormError:
+      description: |
+        `Validation.{Property}` — a value of a wrong kind. `Championships.ComplexNotFound`.
+        `Championships.FormInvalid` and `Championships.Incomplete` — only after the publishing, `fields` names them.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Status:
+      type: string
+      enum: [Draft, Registration, Closed, Running, Finished, Cancelled]
+    ApplicationStatus:
+      type: string
+      enum: [Waiting, Approved, Rejected, Withdrawn]
+    Format:
+      type: string
+      enum: [5x5, 6x6, 7x7]
+    System:
+      type: string
+      enum: [GroupsPlayOff, PlayOff, League]
+      description: qrup + pley-off, pley-off, liqa.
+    Name:
+      type: object
+      description: The client shows the one of its language.
+      required: [az, ru, en]
+      properties:
+        az: { type: string }
+        ru: { type: string }
+        en: { type: string }
+    Prizes:
+      type: object
+      description: In qəpik. "Fond" of M-42 is their sum.
+      required: [first, second, third]
+      properties:
+        first: { type: [integer, 'null'], format: int64 }
+        second: { type: [integer, 'null'], format: int64 }
+        third: { type: [integer, 'null'], format: int64 }
+    Form:
+      type: object
+      properties:
+        name:
+          description: Three fields, not the language switch of the page.
+          oneOf:
+            - type: object
+              properties:
+                az: { type: [string, 'null'], minLength: 3, maxLength: 80 }
+                ru: { type: [string, 'null'], minLength: 3, maxLength: 80 }
+                en: { type: [string, 'null'], minLength: 3, maxLength: 80 }
+            - type: 'null'
+        format:
+          oneOf:
+            - $ref: '#/components/schemas/Format'
+            - type: 'null'
+        system:
+          oneOf:
+            - $ref: '#/components/schemas/System'
+            - type: 'null'
+        places:
+          type: [integer, 'null']
+          description: 'GroupsPlayOff: 8, 16, 32. PlayOff: 4, 8, 16, 32. League: 3 to 20.'
+        startsOn: { type: [string, 'null'], format: date }
+        endsOn: { type: [string, 'null'], format: date }
+        registrationUntil:
+          type: [string, 'null']
+          format: date
+          description: 'New on A-12, "Qeydiyyatın son günü". Suggest 7 days before `startsOn`.'
+        squadSize:
+          type: [integer, 'null']
+          description: 'New on A-12, "Heyət ölçüsü". From the players of one side (5, 6, 7) to 16. Suggest 8 for 5x5, 9 for 6x6, 10 for 7x7.'
+        complexIds:
+          type: array
+          maxItems: 20
+          description: From `GET /admin/complexes?status=Active` of `fields.yaml`.
+          items: { type: string, format: uuid }
+        corporateOnly: { type: boolean, default: false }
+        minTeamRating: { type: [integer, 'null'], minimum: 1, maximum: 5000, description: Empty by default, see above. }
+        entryFeeMinor: { type: [integer, 'null'], format: int64, minimum: 0, maximum: 10000000 }
+        prizesMinor:
+          description: Each 0 to 10000000.
+          oneOf:
+            - $ref: '#/components/schemas/Prizes'
+            - type: 'null'
+    Card:
+      type: object
+      required: [id, name, status, format, system, startsOn, endsOn, registrationUntil, isOpen, isFull, corporateOnly, teams, places, prizesMinor]
+      properties:
+        id: { type: string, format: uuid }
+        name: { $ref: '#/components/schemas/Name' }
+        status: { $ref: '#/components/schemas/Status' }
+        format: { $ref: '#/components/schemas/Format' }
+        system: { $ref: '#/components/schemas/System' }
+        startsOn: { type: string, format: date }
+        endsOn: { type: string, format: date }
+        registrationUntil: { type: string, format: date }
+        isOpen: { type: boolean, description: 'Applications are accepted now: registration, before the deadline, a place is free.' }
+        isFull: { type: boolean }
+        corporateOnly: { type: boolean }
+        teams: { type: integer, description: 'Approved teams, the 14 of "14 / 16".' }
+        places: { type: integer }
+        prizesMinor: { $ref: '#/components/schemas/Prizes' }
+    Championship:
+      allOf:
+        - $ref: '#/components/schemas/Card'
+        - type: object
+          required: [plannedGroups, squadSize, minTeamRating, entryFeeMinor, complexes, cancelReason, draw, myTeams, team]
+          properties:
+            plannedGroups: { type: [integer, 'null'], description: 'The 4 of "4 qrup + pley-off"; null for the other systems. Fewer teams can make fewer groups.' }
+            squadSize: { type: integer }
+            minTeamRating: { type: [integer, 'null'] }
+            entryFeeMinor: { type: [integer, 'null'], format: int64 }
+            complexes:
+              type: array
+              items: { $ref: '#/components/schemas/Complex' }
+            cancelReason: { type: [string, 'null'] }
+            draw:
+              oneOf:
+                - $ref: '#/components/schemas/Draw'
+                - type: 'null'
+            myTeams:
+              type: array
+              description: Teams the caller is the captain of. Empty for everyone else; `team` is null then.
+              items: { $ref: '#/components/schemas/TeamName' }
+            team:
+              oneOf:
+                - $ref: '#/components/schemas/Suitability'
+                - type: 'null'
+    Suitability:
+      type: object
+      description: '"Yasamal FC uyğundurmu?"'
+      required: [id, name, requirements, cannotApply, application]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        requirements:
+          type: array
+          description: Only those the championship has, in this order.
+          items: { $ref: '#/components/schemas/Requirement' }
+        cannotApply:
+          description: Null when the captain can apply now. Otherwise turn off "Komandanı yaz".
+          oneOf:
+            - type: string
+              enum: [RegistrationClosed, AlreadyApplied, Full, RequirementsNotMet]
+            - type: 'null'
+        application:
+          description: The last one of this team.
+          oneOf:
+            - $ref: '#/components/schemas/MyApplication'
+            - type: 'null'
+    Requirement:
+      type: object
+      required: [code, isMet, needed, current]
+      properties:
+        code:
+          type: string
+          enum: [FreePlayers, RosterSize, TeamRating, CorporateTeam]
+          description: |
+            `FreePlayers` — "8 oyunçu": players of the team who are not in another squad here. `RosterSize` — "Heyətdə ən azı 8
+            oyunçu": all players of the team.
+        isMet: { type: boolean }
+        needed: { type: [integer, 'null'], description: Null for `CorporateTeam`. }
+        current: { type: [integer, 'null'], description: 'Null for `CorporateTeam`, and for `TeamRating` of a new team: show "Yeni".' }
+    MyApplication:
+      type: object
+      required: [id, teamId, status, playerIds, appliedAt, rejectReason]
+      properties:
+        id: { type: string, format: uuid }
+        teamId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/ApplicationStatus' }
+        playerIds:
+          type: array
+          items: { type: string, format: uuid }
+        appliedAt: { type: string, format: date-time }
+        rejectReason: { type: [string, 'null'] }
+    TeamName:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    Complex:
+      type: object
+      required: [id, name, address]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+    Player:
+      type: object
+      required: [id, name, position, rating, isNew]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        position: { type: string, enum: [Goalkeeper, Defender, Midfielder, Forward] }
+        rating: { type: [integer, 'null'], description: 'Null for a new player: show "Yeni".' }
+        isNew: { type: boolean }
+    Draw:
+      type: object
+      required: [formedAt, groups]
+      properties:
+        formedAt: { type: string, format: date-time }
+        groups:
+          type: array
+          description: '`PlayOff`: one without a name, the teams in their order.'
+          items:
+            type: object
+            required: [name, teams]
+            properties:
+              name: { type: [string, 'null'], examples: [A] }
+              teams:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, rating, isNew, order]
+                  properties:
+                    id: { type: string, format: uuid }
+                    name: { type: string }
+                    rating: { type: [integer, 'null'], description: The one that was used. Null when the team was new. }
+                    isNew: { type: boolean }
+                    order: { type: integer, description: 1 is the strongest of the championship. }
+    AdminItem:
+      type: object
+      required: [id, name, status, format, system, corporateOnly, startsOn, endsOn, teams, places, waiting, entryFeeMinor]
+      description: Everything can be empty in a draft.
+      properties:
+        id: { type: string, format: uuid }
+        name: { $ref: '#/components/schemas/FormName' }
+        status: { $ref: '#/components/schemas/Status' }
+        format:
+          oneOf:
+            - $ref: '#/components/schemas/Format'
+            - type: 'null'
+        system:
+          oneOf:
+            - $ref: '#/components/schemas/System'
+            - type: 'null'
+        corporateOnly: { type: boolean }
+        startsOn: { type: [string, 'null'], format: date }
+        endsOn: { type: [string, 'null'], format: date }
+        teams: { type: integer }
+        places: { type: [integer, 'null'] }
+        waiting: { type: integer, description: Applications to decide. }
+        entryFeeMinor: { type: [integer, 'null'], format: int64 }
+    FormName:
+      type: object
+      required: [az, ru, en]
+      properties:
+        az: { type: [string, 'null'] }
+        ru: { type: [string, 'null'] }
+        en: { type: [string, 'null'] }
+    AdminChampionship:
+      type: object
+      required: [id, status, version, form, teams, waiting, cancelReason, draw, createdAt, publishedAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/Status' }
+        version: { type: integer, description: Changes with the form and the status, not with applications. }
+        form: { $ref: '#/components/schemas/Form' }
+        teams: { type: integer }
+        waiting: { type: integer }
+        cancelReason: { type: [string, 'null'] }
+        draw:
+          oneOf:
+            - $ref: '#/components/schemas/Draw'
+            - type: 'null'
+        createdAt: { type: string, format: date-time }
+        publishedAt: { type: [string, 'null'], format: date-time }
+    Application:
+      type: object
+      required: [id, team, rating, isNew, captain, status, place, appliedAt, decidedAt, rejectReason, squadProblems]
+      properties:
+        id: { type: string, format: uuid }
+        team: { $ref: '#/components/schemas/TeamName' }
+        rating: { type: [integer, 'null'], description: The rating of the team now. }
+        isNew: { type: boolean }
+        captain:
+          type: object
+          description: Who applied. The team can have another captain by now.
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        status: { $ref: '#/components/schemas/ApplicationStatus' }
+        place: { type: [integer, 'null'], description: Only when approved. }
+        appliedAt: { type: string, format: date-time }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        rejectReason: { type: [string, 'null'] }
+        squadProblems:
+          type: array
+          description: Waiting or approved, until the groups are formed; empty otherwise. Show a warning on the row.
+          items:
+            type: object
+            required: [playerId, name, problem]
+            properties:
+              playerId: { type: string, format: uuid }
+              name: { type: string }
+              problem: { type: string, enum: [LeftTeam, Blocked] }
+    BusyComplex:
+      type: object
+      required: [id, name, isHidden, hasField, periods]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        isHidden: { type: boolean, description: Hidden from players now (A-05). }
+        hasField: { type: boolean, description: 'False: the complex has no field of this format at all.' }
+        periods:
+          type: array
+          items:
+            type: object
+            required: [date, from, to, startsAt, endsAt]
+            properties:
+              date: { type: string, format: date, description: The working day; 01:00 in the night belongs to the day before. }
+              from: { type: string, examples: ['18:00'] }
+              to: { type: string, examples: ['22:00'] }
+              startsAt: { type: string, format: date-time }
+              endsAt: { type: string, format: date-time }
+    Problem:
+      type: object
+      required: [status, title, code]
+      properties:
+        status: { type: integer }
+        title: { type: string, description: Same as code. }
+        code:
+          type: string
+          description: |
+            Championships.NotFound, .ApplicationNotFound, .NotCaptain, .VersionConflict, .FieldsLocked, .WrongStatus, .GroupsFormed,
+            .Incomplete, .FormInvalid, .ComplexNotFound, .CorporateNotAvailable, .RegistrationClosed, .Full, .AlreadyApplied,
+            .RequirementsNotMet, .SquadSize, .NotInTeam, .PlayerTaken, .ApplicationDecided, .ApplicationsWaiting, .NotEnoughTeams,
+            .NotOverYet, .RequestIdReused; Validation.{Property}.
+        detail: { type: string, description: 'English text for logs. Do not show it; localise by code.' }
+        fields:
+          type: array
+          description: Names as in `Form`, a name as `name.ru`.
+          items: { type: string }
+        players:
+          type: array
+          items: { type: string, format: uuid }
+        requirements:
+          type: array
+          items: { type: string }
+        needed: { type: integer }
+        currentStatus: { $ref: '#/components/schemas/Status' }
