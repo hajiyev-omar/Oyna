@@ -11,7 +11,7 @@ namespace Bookings.Data;
 
 /// <summary>
 /// Slots of the seeded matches. The coming ones are added again when all of the last time are over, so a demo never shows
-/// only the past; the past ones are added once. A slot that is busy is skipped. One more match is open for entry now, at any hour.
+/// only the past; the past ones are added once, and those that wait for something (a score, a decision) again after some days. A slot that is busy is skipped. One more match is open for entry now, at any hour.
 /// </summary>
 internal static class DevelopmentSeed
 {
@@ -27,13 +27,17 @@ internal static class DevelopmentSeed
         "5eed0000-0000-4000-8000-000000000102", "5eed0000-0000-4000-8000-000000000103", "5eed0000-0000-4000-8000-000000000101",
     ];
 
-    /// <summary>Specs from this index on are in the past.</summary>
+    /// <summary>Past matches that are over in every sense. Those from 60 on still wait for something.</summary>
     private const int FirstPast = 100;
 
     /// <param name="Index">The matches of the seed are known by it.</param>
     /// <param name="Captain">Index of the seeded player.</param>
     /// <param name="Hour">Start in Baku, one hour long.</param>
-    private sealed record Spec(int Index, string FieldId, int Captain, int Days, int Hour, BookingStatus Status);
+    private sealed record Spec(int Index, string FieldId, int Captain, int Days, int Hour, BookingStatus Status)
+    {
+        /// <summary>For a past match whose state ends by itself: added again so many days later. Null: once.</summary>
+        public int? AgainAfterDays { get; init; }
+    }
 
     private static readonly Spec[] Specs =
     [
@@ -41,8 +45,14 @@ internal static class DevelopmentSeed
         new(1, "5eed0000-0000-4000-8000-000000000202", 6, 2, 19, BookingStatus.Confirmed),
         new(2, "5eed0000-0000-4000-8000-000000000103", 5, 5, 20, BookingStatus.Confirmed),
         new(3, "5eed0000-0000-4000-8000-000000000301", 1, 4, 20, BookingStatus.Confirmed),
+        new(60, "5eed0000-0000-4000-8000-000000000202", 0, -1, 12, BookingStatus.Completed) { AgainAfterDays = 2 },
+        new(61, "5eed0000-0000-4000-8000-000000000202", 5, -1, 14, BookingStatus.Completed) { AgainAfterDays = 1 },
+        new(62, "5eed0000-0000-4000-8000-000000000202", 0, -2, 18, BookingStatus.Completed) { AgainAfterDays = 6 },
+        new(63, "5eed0000-0000-4000-8000-000000000202", 6, -1, 16, BookingStatus.Completed) { AgainAfterDays = 1 },
+        new(64, "5eed0000-0000-4000-8000-000000000202", 1, -2, 16, BookingStatus.Completed) { AgainAfterDays = 6 },
         new(FirstPast, "5eed0000-0000-4000-8000-000000000101", 0, -7, 21, BookingStatus.Completed),
         new(FirstPast + 1, "5eed0000-0000-4000-8000-000000000202", 0, -4, 20, BookingStatus.Cancelled),
+        new(FirstPast + 2, "5eed0000-0000-4000-8000-000000000202", 0, -9, 18, BookingStatus.Completed),
     ];
 
     /// <summary>All seeded bookings by the index of their match, also those of an earlier run.</summary>
@@ -62,10 +72,13 @@ internal static class DevelopmentSeed
             .Select(b => new { b.Id, IsOver = b.Period.UpperBound <= utcNow })
             .ToListAsync(cancellationToken);
         var hasComing = present.Any(b => !b.IsOver && IndexOf(b.Id) < Now);
-        var hasPast = present.Any(b => IndexOf(b.Id) >= FirstPast);
+        var today = DateOnly.FromDateTime(BakuTime.Local(now).DateTime);
 
         var seeded = present.Select(b => (IndexOf(b.Id), b.Id)).ToList();
-        foreach (var spec in Specs.Where(s => s.Index >= FirstPast ? !hasPast : !hasComing))
+        foreach (var spec in Specs.Where(s => s.Days > 0
+                     ? !hasComing
+                     : !present.Any(b => IndexOf(b.Id) == s.Index
+                         && (s.AgainAfterDays is not { } days || DayOf(b.Id) > today.AddDays(s.Days - days)))))
         {
             if (await AddAsync(db, outbox, fields, platform, spec, playerIds[spec.Captain], now, cancellationToken) is { } id)
             {
@@ -85,6 +98,10 @@ internal static class DevelopmentSeed
 
     private static int IndexOf(Guid id) =>
         int.Parse(id.ToString().AsSpan(IdPrefix.Length, 4), System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Not for the match that is open now.</summary>
+    private static DateOnly DayOf(Guid id) =>
+        DateOnly.ParseExact(id.ToString().AsSpan(IdPrefix.Length + 4), "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
 
     private static async Task<Guid?> AddAsync(
         BookingsDbContext db,
@@ -107,7 +124,7 @@ internal static class DevelopmentSeed
         }
 
         var id = Guid.Parse($"{IdPrefix}{spec.Index:D4}{day:yyyyMMdd}");
-        var heldAt = spec.Index >= FirstPast ? startsAt.AddDays(-5) : now.AddHours(-1);
+        var heldAt = spec.Days < 0 ? startsAt.AddDays(-5) : now.AddHours(-1);
         var booking = Booking.Hold(id, fieldId, quote.OwnerId, captainId, startsAt, endsAt, quote.PriceMinor, heldAt, platform).Value;
         await SaveAsync(db, outbox, booking, spec.Status, endsAt, cancellationToken);
         return id;

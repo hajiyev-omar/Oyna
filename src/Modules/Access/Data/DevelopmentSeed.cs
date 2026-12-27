@@ -8,7 +8,7 @@ namespace Access.Data;
 
 /// <summary>
 /// Staff of the seeded complexes, tickets for all their matches that are not over (also for those made before tickets existed),
-/// and a few entries in a match that is open for entry now.
+/// a few entries in a match that is open for entry now, and all entries of those that were played.
 /// </summary>
 internal static class DevelopmentSeed
 {
@@ -25,6 +25,7 @@ internal static class DevelopmentSeed
         IMatchesQueries matches,
         Guid ownerId,
         IReadOnlyList<Guid> playerIds,
+        IReadOnlyList<(Guid MatchId, IReadOnlyList<Guid> Missed)> scanned,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -48,17 +49,35 @@ internal static class DevelopmentSeed
                 continue;
             }
 
-            foreach (var seat in match.Seats)
-            {
-                await seatEvents.HandleAsync(new SeatTakenV1(
-                    Guid.NewGuid(), now, 1, seat.SeatId, match.MatchId, match.BookingId, seat.PlayerId, "Seed", match.FieldId,
-                    match.StartsAt, match.EndsAt, match.EntryOpensAt), cancellationToken);
-            }
-
+            await TicketsAsync(seatEvents, match, now, cancellationToken);
             if (match.EntryOpensAt <= now && playerIds.Contains(match.CaptainId))
             {
-                await EnterAsync(db, match, now, cancellationToken);
+                await EnterAsync(
+                    db, match, tickets => tickets.Where(t => t.PlayerId != match.CaptainId).Take(Entered), cancellationToken);
             }
+        }
+
+        foreach (var (matchId, missed) in scanned)
+        {
+            var match = (await matches.GetRosterAsync(matchId, cancellationToken))!;
+            await TicketsAsync(seatEvents, match, match.StartsAt.AddDays(-1), cancellationToken);
+            await EnterAsync(db, match, tickets => tickets.Where(t => !missed.Contains(t.PlayerId)), cancellationToken);
+            db.NoShows.AddRange(missed.Select(p => new NoShow
+            {
+                MatchId = matchId, PlayerId = p, StartsAt = match.StartsAt, RecordedAt = match.EndsAt.AddHours(6),
+            }));
+            await db.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    private static async Task TicketsAsync(
+        SeatEventsConsumer seatEvents, MatchRoster match, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        foreach (var seat in match.Seats)
+        {
+            await seatEvents.HandleAsync(new SeatTakenV1(
+                Guid.NewGuid(), at, 1, seat.SeatId, match.MatchId, match.BookingId, seat.PlayerId, "Seed", match.FieldId,
+                match.StartsAt, match.EndsAt, match.EntryOpensAt), cancellationToken);
         }
     }
 
@@ -80,7 +99,9 @@ internal static class DevelopmentSeed
         });
     }
 
-    private static async Task EnterAsync(AccessDbContext db, MatchRoster match, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <param name="who">Chooses from the good tickets of the match, by place.</param>
+    private static async Task EnterAsync(
+        AccessDbContext db, MatchRoster match, Func<IEnumerable<Ticket>, IEnumerable<Ticket>> who, CancellationToken cancellationToken)
     {
         if (await db.CheckIns.AnyAsync(c => c.BookingId == match.BookingId, cancellationToken))
         {
@@ -88,11 +109,11 @@ internal static class DevelopmentSeed
         }
 
         var tickets = await db.Tickets.AsNoTracking()
-            .Where(t => t.MatchId == match.MatchId && t.Status == TicketStatus.Issued && t.PlayerId != match.CaptainId)
+            .Where(t => t.MatchId == match.MatchId && t.Status == TicketStatus.Issued)
             .ToListAsync(cancellationToken);
         var staffId = await db.Staff.Where(s => s.ComplexId == tickets[0].ComplexId && s.Phone == ScannerPhone)
             .OrderByDescending(s => s.AddedAt).Select(s => s.Id).FirstAsync(cancellationToken);
-        foreach (var ticket in match.Seats.Select(s => tickets.Find(t => t.SeatId == s.SeatId)).OfType<Ticket>().Take(Entered))
+        foreach (var ticket in who(match.Seats.Select(s => tickets.Find(t => t.SeatId == s.SeatId)).OfType<Ticket>()))
         {
             var checkIn = CheckIn.Scan(ticket, staffId, isRepeat: false, match.EntryOpensAt);
             checkIn.Confirm(staffId, match.EntryOpensAt);

@@ -84,8 +84,10 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
                 SELECT m.access || m.capacity || m.status || '/' || b.status || ':'
                     || (SELECT count(*) FROM matches.seats s WHERE s.match_id = m.id) || '+'
                     || (SELECT count(*) FROM matches.open_joins j WHERE j.match_id = m.id)
-                    || CASE WHEN m.split_at IS NULL THEN '' ELSE 'split' END AS line
-                FROM matches.matches m JOIN bookings.bookings b ON b.id = m.booking_id
+                    || CASE WHEN m.split_at IS NULL THEN '' ELSE 'split' END
+                    || coalesce('=' || r.status || coalesce('/' || r.source, ''), '')
+                    || coalesce((SELECT string_agg('!' || d.kind, '') FROM matches.disputes d WHERE d.match_id = m.id), '') AS line
+                FROM matches.matches m JOIN bookings.bookings b ON b.id = m.booking_id LEFT JOIN matches.results r ON r.match_id = m.id
                 WHERE b.id::text LIKE '5eed0000-0000-4000-c000-%') l
             """;
         const string timers = """
@@ -98,9 +100,24 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
         const string coming =
             "Closed14Active/Confirmed:3+2 Open10Active/Confirmed:10+0split Open22Active/Confirmed:4+0 OpenByRequest10Active/Confirmed:3+3";
         const string open = "Open10Active/Confirmed:10+0split";
-        const string past = "Open10Cancelled/Cancelled:6+0 Open10Finished/Completed:10+0split";
+        const string played = "Open10Finished/Completed:10+0split=";
+        const string past = $"Open10Cancelled/Cancelled:6+0 {played}Final/NoResult {played}Final/Agreed "
+            + $"{played}AwaitingScores {played}OneSubmitted {played}Accepted/Agreed {played}Disputed!Score {played}Accepted/Agreed!Person";
         await using var factory = new DevelopmentFactory(postgres, files.Settings);
         _ = factory.Services;   // starting a host clears the stored messages, also those of a seed from another test
+        foreach (var table in new[] { "check_ins", "tickets", "no_shows" })
+        {
+            await ScalarAsync($"""
+                DELETE FROM access.{table} WHERE match_id IN (
+                    SELECT id FROM matches.matches WHERE booking_id::text LIKE '5eed0000-0000-4000-c000-%')
+                """);
+        }
+
+        await ScalarAsync("""
+            DELETE FROM matches.dispute_answers WHERE dispute_id IN (
+                SELECT d.id FROM matches.disputes d JOIN matches.matches m ON m.id = d.match_id
+                WHERE m.booking_id::text LIKE '5eed0000-0000-4000-c000-%')
+            """);
         foreach (var table in new[] { "open_joins", "score_reports", "disputes", "results", "seats", "matches" })
         {
             await ScalarAsync($"""
@@ -116,6 +133,19 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
 
         (await ScalarAsync(states)).ShouldBe(Sorted($"{coming} {open} {past}"));
         (await ScalarAsync(timers)).ShouldBeOneOf(9L, 10L);   // the gathering of the open match is over and may have run
+
+        // The final one: eight played, one left late and one did not come.
+        const string lines = """
+            SELECT coalesce(string_agg(kind || n, ' ' ORDER BY kind), '') FROM (
+                SELECT c.kind, count(*) AS n FROM players.rating_changes c JOIN matches.matches m ON m.id = c.match_id
+                WHERE m.booking_id::text LIKE '5eed0000-0000-4000-c000-0102%' GROUP BY c.kind) k
+            """;
+        for (var i = 0; i < 400 && (string)(await ScalarAsync(lines))! == string.Empty; i++)
+        {
+            await Task.Delay(25);
+        }
+
+        (await ScalarAsync(lines)).ShouldBe("LateLeave1 Match8 NoShow1");
 
         // Eleven days later: all of them are over.
         await ScalarAsync("""

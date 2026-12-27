@@ -145,14 +145,15 @@ public static class MatchesModule
     }
 
     /// <summary>Matches on the seeded bookings. Called only from the separate --seed step.</summary>
-    public static async Task SeedMatchesAsync(
+    /// <returns>Matches that were scanned, with the players who did not come: for Access.</returns>
+    public static async Task<IReadOnlyList<(Guid MatchId, IReadOnlyList<Guid> Missed)>> SeedMatchesAsync(
         this IServiceProvider services,
         IReadOnlyList<(int Index, Guid BookingId)> bookings,
         IReadOnlyList<Guid> playerIds,
         CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
-        await DevelopmentSeed.RunAsync(
+        return await DevelopmentSeed.RunAsync(
             scope.ServiceProvider.GetRequiredService<MatchesDbContext>(),
             scope.ServiceProvider.GetRequiredService<IDbContextOutbox<MatchesDbContext>>(),
             scope.ServiceProvider.GetRequiredService<IBookingsQueries>(),
@@ -163,6 +164,26 @@ public static class MatchesModule
             playerIds,
             scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
             cancellationToken);
+    }
+
+    /// <summary>Scores and disputes of the seeded matches, after Access knows who entered. Only for the --seed step.</summary>
+    public static async Task SeedResultsAsync(
+        this IServiceProvider services,
+        IReadOnlyList<(int Index, Guid BookingId)> bookings,
+        IReadOnlyList<Guid> playerIds,
+        CancellationToken cancellationToken)
+    {
+        foreach (var booking in bookings)
+        {
+            await using var scope = services.CreateAsyncScope();
+            await DevelopmentSeed.AddResultAsync(
+                scope.ServiceProvider.GetRequiredService<MatchesDbContext>(),
+                scope.ServiceProvider.GetRequiredService<ResultStore>(),
+                booking,
+                playerIds,
+                scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
+                cancellationToken);
+        }
     }
 
     internal static void ConfigureDbContext(DbContextOptionsBuilder options, string connectionString) =>

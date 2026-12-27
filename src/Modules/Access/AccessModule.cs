@@ -103,7 +103,11 @@ public static class AccessModule
 
     /// <summary>Staff, tickets and a few entries. Called only from the separate --seed step.</summary>
     public static async Task SeedAccessAsync(
-        this IServiceProvider services, Guid ownerId, IReadOnlyList<Guid> playerIds, CancellationToken cancellationToken)
+        this IServiceProvider services,
+        Guid ownerId,
+        IReadOnlyList<Guid> playerIds,
+        IReadOnlyList<(Guid MatchId, IReadOnlyList<Guid> Missed)> scanned,
+        CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
         await DevelopmentSeed.RunAsync(
@@ -113,6 +117,7 @@ public static class AccessModule
             scope.ServiceProvider.GetRequiredService<IMatchesQueries>(),
             ownerId,
             playerIds,
+            scanned,
             scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
             cancellationToken);
     }
