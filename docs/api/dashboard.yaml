@@ -5,7 +5,7 @@ info:
   description: |
     The numbers of A-02 and the badges in the admin menu, in one read-only call for the role `Admin`.
 
-    **Sections.** Each one comes from one module: `bookings`, `fields`, `companies`, `disputes`, `sms`. A section is null when its module
+    **Sections.** Each one comes from one module: `bookings`, `fields`, `companies`, `disputes`, `forum`, `sms`. A section is null when its module
     failed or took longer than 3 seconds; the others are still there and the answer is still 200. Null means "unavailable", never zero:
     show a dash and offer to load again.
 
@@ -27,12 +27,12 @@ info:
     "A month ago" on a day the last month did not have is its last day. Percentages are whole numbers, null when the earlier value is 0:
     show no change then. Bookings that were cancelled later are missing from the earlier period too.
 
-    **Menu badges** are `fields.waitingApplications`, `companies.waitingApplications` and `disputes.open`. Read this route again after a
-    decision. The numbers are the totals of the lists A-03 (`fields.yaml`), A-06 (`companies.yaml`) and A-09 (`results.yaml`).
+    **Menu badges** are `fields.waitingApplications`, `companies.waitingApplications`, `disputes.open` and `forum.openComplaints`. Read this
+    route again after a decision. The numbers are the totals of the lists A-03 (`fields.yaml`), A-06 (`companies.yaml`) and A-09
+    (`results.yaml`), and `openComplaints` of A-14 (`community.yaml`): complaints, not messages, so one decision can take several off.
 
     **Not available**, the API does not send placeholders:
     - the cost of SMS and its budget, and whether an SMS arrived: there is no real provider;
-    - forum complaints, the row and the badge: there is no forum yet;
     - money that was really paid: players pay at the field, so the turnover is only expected;
     - the name "Moderator" and the level "Super-admin": there is a phone number (`GET /auth/me`) and one role, `Admin`.
 servers:
@@ -69,7 +69,7 @@ components:
   schemas:
     Dashboard:
       type: object
-      required: [serverTime, today, bookings, fields, companies, disputes, sms]
+      required: [serverTime, today, bookings, fields, companies, disputes, forum, sms]
       properties:
         serverTime: { type: string, format: date-time, description: The moment all numbers are for. }
         today: { type: string, format: date, description: The day in Baku., examples: ['2026-12-27'] }
@@ -88,6 +88,10 @@ components:
         disputes:
           oneOf:
             - $ref: '#/components/schemas/Disputes'
+            - type: 'null'
+        forum:
+          oneOf:
+            - $ref: '#/components/schemas/Forum'
             - type: 'null'
         sms:
           oneOf:
@@ -127,6 +131,11 @@ components:
       required: [open]
       properties:
         open: { type: integer, description: 'Mübahisələr: without a decision.' }
+    Forum:
+      type: object
+      required: [openComplaints]
+      properties:
+        openComplaints: { type: integer, description: 'Forum şikayətləri: without a decision.' }
     Sms:
       type: object
       required: [sent, confirmed]

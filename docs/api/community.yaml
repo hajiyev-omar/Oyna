@@ -1,0 +1,672 @@
+openapi: 3.1.0
+info:
+  title: Oyna — forum
+  version: 1.0.0
+  description: |
+    The forum for players (M-38 to M-41) and its complaints for admins (A-14).
+
+    **Sections** are fixed: `Reviews` (Meydançalar haqqında rəylər), `Search` (Oyunçu və komanda axtarışı), `Tactics` (Taktika və məşq),
+    `About` (Oyna haqqında). The client has their names, the API sends only the codes.
+
+    **A topic** is a title and its first message; `topic.id` is also the id of that message. Everything that is done to a message
+    (like, complaint, hide, show again) works for a topic with this id.
+
+    **Replies** are one flat list, the oldest first. "Cavab" quotes a message of the same topic: `quote` has its author and at most the first
+    100 characters. There are no replies under replies. `isTopicAuthor` is the mark "Müəllif", on every message of the author of the topic.
+
+    **Text** is plain text: it is saved and returned as it was typed, `<b>` is three characters. Never put it into a page as HTML.
+    Only line breaks are kept, spaces around the text are cut. A title is one line.
+    A message cannot be edited or deleted by its author: a complaint must point to the text that people saw.
+
+    **Popular.** The score of a topic is the number of different players, without its author, who wrote a reply that is visible and not
+    older than 14 days, plus the likes its first message got in these 14 days. Equal scores: the newer topic first.
+    M-38 shows at most 5 topics with a score above 0, without pinned ones. In M-39 pinned topics come first in both tabs, on the first page
+    and in addition to `pageSize`. A score can change between two pages: drop a topic you have already.
+
+    **Counts.** Hidden topics and hidden replies are in no count. Pinned topics are counted.
+
+    **Reviews** need a complex where the caller has played: the entry was by QR, staff confirmed it, and the match is over. An entry on any
+    field of the complex counts. An entry by hand does not, as for the rating. An entry made without internet can come up to a day later.
+    `GET /forum/complexes` tells it before; the server checks again.
+
+    **Who writes** needs a profile (`players.yaml`): 404 `Community.ProfileNotFound`. Reading does not.
+
+    **Limits** of a player in the last 24 hours: 5 topics, 50 replies, 20 complaints; over it 429 `Community.DailyLimit` with `limit` and
+    `Retry-After`. Topics, replies and complaints together: 10 a minute (429 without a body).
+
+    **A hidden message** keeps its place in the topic: `isHidden` is true, `author` and `text` are null. Nobody gets the text here, also
+    not its author and not an admin; admins read it in `GET /admin/forum/messages/{id}`. A quote of it has no author and no text.
+    **A hidden topic** is a topic whose first message is hidden. It leaves the lists, the counts and the popular topics. Who has its id can
+    still open it: `title` is null, the old replies are there, a new one is 409 `Community.TopicHidden`.
+
+    **The writing ban** lasts 14 days, from A-14, or until an admin lifts it. It stops topics and replies: 403 `Community.WritingBanned` with
+    `until`. Reading, likes and complaints stay. It is not a block of the account (`admin-users.yaml`).
+
+    **Undo.** `POST /admin/forum/messages/{id}/show` shows a hidden message or topic again, `POST /admin/forum/players/{id}/lift-writing-ban`
+    ends a ban early. **No screen of the design has a button for them**, and none for pinning: they are only here. The list with
+    `tab=Hidden` finds the messages. After "show again" the text, the counts, the likes, the quotes and the place among the popular topics are
+    as before. The two calls do not touch each other: showing a message does not end the ban it brought.
+
+    **Authors.** `author` is null when the account is gone: show "Silinmiş istifadəçi". It is also null for `isOfficial` ("Oyna · moderator"):
+    such topics come from the platform and nobody writes them through the API. `rating` is null for a new player.
+
+    **Not available**, the API does not send placeholders: search in topics (hide the box of M-38), pictures, every notification (M-07,
+    M-08), the name of the moderator (show "Moderator").
+
+    **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
+servers:
+  - url: http://localhost:5010
+    description: Local development
+tags:
+  - name: forum
+    description: Role `Player`.
+  - name: admin-forum
+    description: Role `Admin`.
+security:
+  - bearer: []
+paths:
+  /api/v1/forum:
+    get:
+      tags: [forum]
+      operationId: getForum
+      summary: Sections and popular topics (M-38)
+      responses:
+        '200':
+          description: The start page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sections, popular, writingBannedUntil]
+                properties:
+                  sections:
+                    type: array
+                    description: All four, in the order of M-38.
+                    items:
+                      type: object
+                      required: [section, topics]
+                      properties:
+                        section: { $ref: '#/components/schemas/Section' }
+                        topics: { type: integer }
+                  popular:
+                    type: array
+                    maxItems: 5
+                    items: { $ref: '#/components/schemas/TopicCard' }
+                  writingBannedUntil: { $ref: '#/components/schemas/BannedUntil' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/forum/topics:
+    get:
+      tags: [forum]
+      operationId: listTopics
+      summary: Topics of a section (M-39)
+      parameters:
+        - name: section
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Section' }
+        - name: sort
+          in: query
+          description: '`New` is by the time of the topic, not of its last reply.'
+          schema: { type: string, enum: [New, Popular], default: New }
+        - name: cursor
+          in: query
+          description: '`nextCursor` of the page before, with the same `section` and `sort`.'
+          schema: { type: string }
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, items, nextCursor]
+                properties:
+                  total: { type: integer, description: '"128 MÖVZU", the number of M-38.' }
+                  items: { type: array, items: { $ref: '#/components/schemas/TopicCard' } }
+                  nextCursor: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [forum]
+      operationId: createTopic
+      summary: New topic ("Dərc et", M-41)
+      description: A repeat with the same `requestId` makes no second topic.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, section, title, text]
+              properties:
+                requestId: { type: string, format: uuid, description: 'New for every form, the same for a repeat.' }
+                section: { $ref: '#/components/schemas/Section' }
+                complexId: { type: [string, 'null'], format: uuid, description: 'Required for `Reviews`, null for the others.' }
+                title: { type: string, minLength: 5, maxLength: 100 }
+                text: { $ref: '#/components/schemas/Text' }
+      responses:
+        '200': { $ref: '#/components/responses/Topic', description: The topic of the first request. }
+        '201': { $ref: '#/components/responses/Topic' }
+        '400':
+          description: '`Community.ComplexNotFound` — no such complex, or it is hidden; `Validation.{Property}`.'
+          content: &problem
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`Community.NotPlayedThere`; `Community.WritingBanned` with `until`.'
+          content: *problem
+        '404': { $ref: '#/components/responses/ProfileNotFound' }
+        '409': { $ref: '#/components/responses/RequestIdReused' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/forum/topics/{id}:
+    parameters:
+      - $ref: '#/components/parameters/TopicId'
+    get:
+      tags: [forum]
+      operationId: getTopic
+      summary: A topic with one page of its replies (M-40)
+      parameters:
+        - name: cursor
+          in: query
+          description: '`nextCursor` of the page before.'
+          schema: { type: string }
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200': { $ref: '#/components/responses/Topic' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/TopicNotFound' }
+  /api/v1/forum/topics/{id}/replies:
+    parameters:
+      - $ref: '#/components/parameters/TopicId'
+    post:
+      tags: [forum]
+      operationId: reply
+      summary: Reply ("Cavab yazın…", M-40)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, text]
+              properties:
+                requestId: { type: string, format: uuid }
+                text: { $ref: '#/components/schemas/Text' }
+                quotedId: { type: [string, 'null'], format: uuid, description: '"Cavab": a message of this topic, also the first one.' }
+      responses:
+        '200': { $ref: '#/components/responses/Message', description: The reply of the first request. }
+        '201': { $ref: '#/components/responses/Message' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`Community.WritingBanned` with `until`.'
+          content: *problem
+        '404':
+          description: '`Community.TopicNotFound`; `Community.MessageNotFound` — the quoted one is not in this topic; `Community.ProfileNotFound`.'
+          content: *problem
+        '409':
+          description: '`Community.TopicHidden`; `Community.MessageHidden` — the quoted one; `Community.RequestIdReused`.'
+          content: *problem
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/forum/messages/{id}/like:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+    put:
+      tags: [forum]
+      operationId: like
+      summary: Like a topic or a reply
+      description: One like per player. A repeat changes nothing.
+      responses:
+        '204': { description: Liked. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/MessageOrProfileNotFound' }
+        '409': { $ref: '#/components/responses/MessageHidden' }
+    delete:
+      tags: [forum]
+      operationId: unlike
+      summary: Take the like back
+      description: A repeat changes nothing.
+      responses:
+        '204': { description: There is no like of the caller. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/MessageOrProfileNotFound' }
+        '409': { $ref: '#/components/responses/MessageHidden' }
+  /api/v1/forum/messages/{id}/complaints:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+    post:
+      tags: [forum]
+      operationId: complain
+      summary: Complain about a topic or a reply (the flag on M-40)
+      description: |
+        No screen shows this form. Once per player and message, for ever: also after an admin has rejected it. A repeat with the same data
+        changes nothing. The author does not learn who complained.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { $ref: '#/components/schemas/Reason' }
+                comment: { type: [string, 'null'], minLength: 3, maxLength: 300, description: 'Required for `Other`.' }
+      responses:
+        '204': { description: An admin will look at it. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/MessageOrProfileNotFound' }
+        '409':
+          description: |
+            `Community.AlreadyComplained` — with other data. `Community.OwnMessage`. `Community.OfficialMessage` — by the platform.
+            `Community.MessageHidden`.
+          content: *problem
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/v1/forum/complexes:
+    get:
+      tags: [forum]
+      operationId: listReviewComplexes
+      summary: The list "Meydança" of M-41
+      description: |
+        Those the caller can review come first, then by name. For the others show "Bu meydançada hələ oynamamısınız — rəy yazmaq olmur."
+        Complexes hidden by an admin are not here.
+      responses:
+        '200':
+          description: All complexes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, canReview]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        canReview: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/admin/forum/complaints:
+    get:
+      tags: [admin-forum]
+      operationId: listComplaints
+      summary: Messages with complaints (A-14, the list on the left)
+      description: |
+        One item per message. `Open`: with complaints that nobody has decided, the most complaints first, then the oldest.
+        `Hidden`: messages that are hidden now, the last one first; no screen shows this tab, it is there to find a message for "show again".
+      parameters:
+        - name: tab
+          in: query
+          schema: { type: string, enum: [Open, Hidden], default: Open }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, pageSize, total, openComplaints]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [messageId, topicId, isTopic, section, title, reason, complaints, firstAt]
+                      properties:
+                        messageId: { type: string, format: uuid }
+                        topicId: { type: string, format: uuid }
+                        isTopic: { type: boolean, description: The first message of the topic. }
+                        section: { $ref: '#/components/schemas/Section' }
+                        title: { type: string, description: 'Of the topic, also when it is hidden.' }
+                        reason: { $ref: '#/components/schemas/Reason', description: 'The most common one. People can give different reasons: see `reasons` of the message.' }
+                        complaints: { type: integer, description: 'Open ones; in the tab `Hidden` those it was hidden for.' }
+                        firstAt: { type: string, format: date-time, description: Of the first of these complaints. }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer, description: Messages in this tab. }
+                  openComplaints: { type: integer, description: '"5 açıq şikayət", in both tabs. The number of the menu badge.' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/admin/forum/messages/{id}:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+    get:
+      tags: [admin-forum]
+      operationId: getMessageForAdmin
+      summary: A message with its complaints (A-14, on the right)
+      description: Any message, also a hidden one and one without complaints. Always with the full text.
+      responses:
+        '200':
+          description: The message.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminMessage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/MessageNotFound' }
+  /api/v1/admin/forum/messages/{id}/decide:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+    post:
+      tags: [admin-forum]
+      operationId: decideComplaints
+      summary: Decide on all open complaints of a message (A-14)
+      description: |
+        `Reject` — "Şikayəti rədd et": the message stays. `Hide` — "Gizlət". `HideAndBan` — "Yazmağı qadağan et · 14 gün": hides the message
+        too. A ban that is there already is made longer, never shorter. One decision closes all open complaints; of two admins the
+        second one gets 409. A message whose complaints were rejected can get new ones from other players.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [Reject, Hide, HideAndBan] }
+      responses:
+        '204': { description: Decided. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OwnCase' }
+        '404': { $ref: '#/components/responses/MessageNotFound' }
+        '409':
+          description: '`Community.NothingToDecide` — no open complaints: another admin was faster. Read the list again.'
+          content: *problem
+  /api/v1/admin/forum/messages/{id}/show:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+    post:
+      tags: [admin-forum]
+      operationId: showMessageAgain
+      summary: Show a hidden message or topic again
+      description: |
+        No screen has this button. The decision to hide stays in the log, and its complaints stay decided. The writing ban of the author, if
+        there is one, stays too.
+      requestBody: { $ref: '#/components/requestBodies/Reason' }
+      responses:
+        '204': { description: Visible for everybody. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OwnCase' }
+        '404': { $ref: '#/components/responses/MessageNotFound' }
+        '409':
+          description: '`Community.NotHidden` — also when another admin was faster.'
+          content: *problem
+  /api/v1/admin/forum/players/{id}/lift-writing-ban:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [admin-forum]
+      operationId: liftWritingBan
+      summary: End a writing ban early
+      description: No screen has this button. The player can write at once. The ban stays in the log, and hidden messages stay hidden.
+      requestBody: { $ref: '#/components/requestBodies/Reason' }
+      responses:
+        '204': { description: The ban is over. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OwnCase' }
+        '409':
+          description: '`Community.NotBanned` — no ban now, also when another admin was faster.'
+          content: *problem
+  /api/v1/admin/forum/topics/{id}/pin:
+    parameters:
+      - $ref: '#/components/parameters/TopicId'
+    put:
+      tags: [admin-forum]
+      operationId: pinTopic
+      summary: Pin a topic ("Sabitlənib", M-39)
+      description: |
+        No screen has this button. At most 3 in a section, the last pinned one first. A pinned topic that is hidden keeps its place among
+        the 3 and is pinned again when it is shown again. A repeat changes nothing.
+      responses:
+        '204': { description: Pinned. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/TopicNotFound' }
+        '409':
+          description: '`Community.TooManyPinned`; `Community.TopicHidden`.'
+          content: *problem
+    delete:
+      tags: [admin-forum]
+      operationId: unpinTopic
+      summary: Unpin a topic
+      description: A repeat changes nothing.
+      responses:
+        '204': { description: Not pinned. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/TopicNotFound' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from `auth.yaml`.
+  parameters:
+    TopicId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    MessageId:
+      name: id
+      in: path
+      required: true
+      description: Of a reply, or of a topic for its first message.
+      schema: { type: string, format: uuid }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+  requestBodies:
+    Reason:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [reason]
+            properties:
+              reason: { type: string, minLength: 3, maxLength: 500, description: Only for the log. }
+  responses:
+    Topic:
+      description: The topic.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Topic' }
+    Message:
+      description: The reply.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Message' }
+    ValidationError:
+      description: '`Validation.{Property}`, e.g. `Validation.Text`, `Validation.Section`, `Validation.Cursor`.'
+      content: *problem
+    Unauthorized:
+      description: No, expired or ended access token (no body). Refresh once and retry.
+    Forbidden:
+      description: The caller is not an admin (no body).
+    OwnCase:
+      description: 'No body: not an admin. `Community.OwnCase` — the admin wrote the message, complained about it or has the ban.'
+      content: *problem
+    ProfileNotFound:
+      description: '`Community.ProfileNotFound` — the caller has no player profile yet.'
+      content: *problem
+    TopicNotFound:
+      description: '`Community.TopicNotFound`.'
+      content: *problem
+    MessageNotFound:
+      description: '`Community.MessageNotFound`.'
+      content: *problem
+    MessageOrProfileNotFound:
+      description: '`Community.MessageNotFound`, `Community.ProfileNotFound`.'
+      content: *problem
+    MessageHidden:
+      description: '`Community.MessageHidden`.'
+      content: *problem
+    RequestIdReused:
+      description: '`Community.RequestIdReused` — this `requestId` came before with other data.'
+      content: *problem
+    TooManyRequests:
+      description: '`Community.DailyLimit` with `limit`, or no body: too many in a minute. Wait for `Retry-After`.'
+      content: *problem
+  schemas:
+    Section: { type: string, enum: [Reviews, Search, Tactics, About] }
+    Reason:
+      type: string
+      enum: [Insult, Advertising, FalseReview, Other]
+      description: '"Təhqir", "Reklam", "Yalan rəy", other.'
+    Text: { type: string, minLength: 1, maxLength: 2000 }
+    BannedUntil: { type: [string, 'null'], format: date-time, description: The writing ban of the caller. Null when there is none. }
+    Author:
+      type: object
+      required: [id, name, rating, isNew]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        rating: { type: [integer, 'null'] }
+        isNew: { type: boolean, description: '"Yeni".' }
+    NullableAuthor: { oneOf: [{ $ref: '#/components/schemas/Author' }, { type: 'null' }] }
+    Complex:
+      oneOf:
+        - type: object
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string, description: As it was when the topic was written. }
+        - type: 'null'
+      description: Only for `Reviews`. Null for the others and for official topics.
+    TopicCard:
+      type: object
+      required: [id, section, title, author, isOfficial, isPinned, createdAt, replies, likes]
+      properties:
+        id: { type: string, format: uuid }
+        section: { $ref: '#/components/schemas/Section' }
+        title: { type: string }
+        author: { $ref: '#/components/schemas/NullableAuthor' }
+        isOfficial: { type: boolean, description: '"Oyna · moderator".' }
+        isPinned: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        replies: { type: integer, description: Visible ones. }
+        likes: { type: integer, description: Of the first message. }
+    Quote:
+      oneOf:
+        - type: object
+          required: [messageId, author, text, isHidden]
+          properties:
+            messageId: { type: string, format: uuid }
+            author: { type: [string, 'null'], description: The name. }
+            text: { type: [string, 'null'], description: At most 100 characters. }
+            isHidden: { type: boolean }
+        - type: 'null'
+    Message:
+      type: object
+      required: [id, author, isOfficial, isTopicAuthor, text, isHidden, quote, likes, isLiked, isMine, hasComplained, createdAt]
+      description: Of a hidden one only `id`, `isHidden` and `createdAt` mean something.
+      properties:
+        id: { type: string, format: uuid }
+        author: { $ref: '#/components/schemas/NullableAuthor' }
+        isOfficial: { type: boolean }
+        isTopicAuthor: { type: boolean, description: '"Müəllif".' }
+        text: { type: [string, 'null'] }
+        isHidden: { type: boolean, description: '"Bu mesaj moderator tərəfindən gizlədilib".' }
+        quote: { $ref: '#/components/schemas/Quote' }
+        likes: { type: integer }
+        isLiked: { type: boolean, description: By the caller. }
+        isMine: { type: boolean }
+        hasComplained: { type: boolean, description: The caller cannot complain again. }
+        createdAt: { type: string, format: date-time }
+    Topic:
+      type: object
+      required: [id, section, title, complex, isPinned, isHidden, replyCount, first, replies, nextCursor, writingBannedUntil, serverTime]
+      properties:
+        id: { type: string, format: uuid }
+        section: { $ref: '#/components/schemas/Section' }
+        title: { type: [string, 'null'], description: Null when the topic is hidden. }
+        complex: { $ref: '#/components/schemas/Complex' }
+        isPinned: { type: boolean }
+        isHidden: { type: boolean, description: No new replies. }
+        replyCount: { type: integer, description: '"24 CAVAB": visible ones.' }
+        first: { $ref: '#/components/schemas/Message', description: The first message. On every page. }
+        replies: { type: array, items: { $ref: '#/components/schemas/Message' }, description: 'Hidden ones too, in their places.' }
+        nextCursor: { type: [string, 'null'] }
+        writingBannedUntil: { $ref: '#/components/schemas/BannedUntil' }
+        serverTime: { type: string, format: date-time }
+    AdminText:
+      type: object
+      required: [id, author, isOfficial, text, isHidden, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        author: { $ref: '#/components/schemas/NullableAuthor' }
+        isOfficial: { type: boolean }
+        text: { type: string, description: 'In full, also when it is hidden.' }
+        isHidden: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    AdminMessage:
+      type: object
+      required: [message, topic, reasons, complaints, authorPast]
+      properties:
+        message: { $ref: '#/components/schemas/AdminText', description: '"Şikayət edilən".' }
+        topic:
+          type: object
+          required: [id, section, title, complex, first]
+          properties:
+            id: { type: string, format: uuid }
+            section: { $ref: '#/components/schemas/Section' }
+            title: { type: string }
+            complex: { $ref: '#/components/schemas/Complex' }
+            first: { $ref: '#/components/schemas/AdminText', description: The same as `message` when the complaint is about the topic. }
+        reasons:
+          type: array
+          description: Of the open complaints, the most common first.
+          items:
+            type: object
+            required: [reason, count]
+            properties:
+              reason: { $ref: '#/components/schemas/Reason' }
+              count: { type: integer }
+        complaints:
+          type: array
+          description: '"Şikayətçilər": all of them, open ones first, then by time.'
+          items:
+            type: object
+            required: [player, reason, comment, at, decision]
+            properties:
+              player: { $ref: '#/components/schemas/NullableAuthor' }
+              reason: { $ref: '#/components/schemas/Reason' }
+              comment: { type: [string, 'null'] }
+              at: { type: string, format: date-time }
+              decision: { type: [string, 'null'], enum: [Rejected, Hidden, null], description: Null while it is open. }
+        authorPast:
+          type: object
+          required: [hiddenMessages, writingBannedUntil]
+          properties:
+            hiddenMessages: { type: integer, description: '"2 gizlədilmiş mesaj": other messages of the author that are hidden now.' }
+            writingBannedUntil: { type: [string, 'null'], format: date-time }
+    Problem:
+      type: object
+      required: [title, status, code]
+      properties:
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string, description: English text for developers. }
+        code: { type: string, description: Stable; localise by it. }
