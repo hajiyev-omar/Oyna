@@ -1,0 +1,136 @@
+openapi: 3.1.0
+info:
+  title: Oyna — admin dashboard
+  version: 1.0.0
+  description: |
+    The numbers of A-02 and the badges in the admin menu, in one read-only call for the role `Admin`.
+
+    **Sections.** Each one comes from one module: `bookings`, `fields`, `companies`, `disputes`, `sms`. A section is null when its module
+    failed or took longer than 3 seconds; the others are still there and the answer is still 200. Null means "unavailable", never zero:
+    show a dash and offer to load again.
+
+    **Days** are calendar days in `Asia/Baku`. A booking belongs to the day when play starts, not to the day it was made; a
+    game at 01:00 on Saturday is Saturday's.
+
+    **What counts as a booking:** a confirmed or already played slot of a match. Holds, expired and cancelled bookings and hours an
+    owner has blocked do not count. A number can go down later, when a booking is cancelled.
+
+    **What the changes compare.** Always the earlier period *as it was booked at the same moment*, so a day or a month that has just begun
+    does not look worse than a finished one:
+
+    | Field | Now | Earlier |
+    |---|---|---|
+    | `todayChangePercent` | All bookings of today, later hours too | The same weekday last week, bookings made until this time 7 days ago |
+    | `turnoverChangePercent` | All bookings of this month, coming days too | The whole last month, bookings made until this day and time a month ago |
+    | `activeChange` | Active fields now | Active fields at this day and time a month ago; a number of fields, not a percentage |
+
+    "A month ago" on a day the last month did not have is its last day. Percentages are whole numbers, null when the earlier value is 0:
+    show no change then. Bookings that were cancelled later are missing from the earlier period too.
+
+    **Menu badges** are `fields.waitingApplications`, `companies.waitingApplications` and `disputes.open`. Read this route again after a
+    decision. The numbers are the totals of the lists A-03 (`fields.yaml`), A-06 (`companies.yaml`) and A-09 (`results.yaml`).
+
+    **Not available**, the API does not send placeholders:
+    - the cost of SMS and its budget, and whether an SMS arrived: there is no real provider;
+    - forum complaints, the row and the badge: there is no forum yet;
+    - money that was really paid: players pay at the field, so the turnover is only expected;
+    - the name "Moderator" and the level "Super-admin": there is a phone number (`GET /auth/me`) and one role, `Admin`.
+servers:
+  - url: http://localhost:5010
+    description: Local development
+tags:
+  - name: admin-dashboard
+    description: Role `Admin`.
+security:
+  - bearer: []
+paths:
+  /api/v1/admin/dashboard:
+    get:
+      tags: [admin-dashboard]
+      operationId: getDashboard
+      summary: The numbers of the dashboard and of the menu badges (A-02)
+      responses:
+        '200':
+          description: All sections, a failed one as null.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dashboard' }
+        '401':
+          description: No, expired or ended access token (no body). Refresh once and retry.
+        '403':
+          description: The caller is not an admin (no body).
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from `auth.yaml`.
+  schemas:
+    Dashboard:
+      type: object
+      required: [serverTime, today, bookings, fields, companies, disputes, sms]
+      properties:
+        serverTime: { type: string, format: date-time, description: The moment all numbers are for. }
+        today: { type: string, format: date, description: The day in Baku., examples: ['2026-12-27'] }
+        bookings:
+          oneOf:
+            - $ref: '#/components/schemas/Bookings'
+            - type: 'null'
+        fields:
+          oneOf:
+            - $ref: '#/components/schemas/Fields'
+            - type: 'null'
+        companies:
+          oneOf:
+            - $ref: '#/components/schemas/Companies'
+            - type: 'null'
+        disputes:
+          oneOf:
+            - $ref: '#/components/schemas/Disputes'
+            - type: 'null'
+        sms:
+          oneOf:
+            - $ref: '#/components/schemas/Sms'
+            - type: 'null'
+    Bookings:
+      type: object
+      required: [today, todayChangePercent, monthTurnoverMinor, turnoverChangePercent, days]
+      properties:
+        today: { type: integer, description: 'Bron (bu gün), also "Bu gün" of the chart.' }
+        todayChangePercent: { type: [integer, 'null'] }
+        monthTurnoverMinor: { type: integer, format: int64, description: 'Gözlənilən dövriyyə (ay), in qəpik: the prices the bookings were made with.' }
+        turnoverChangePercent: { type: [integer, 'null'] }
+        days:
+          type: array
+          description: Gündəlik bronlar. Every day from the 1st until today, also those without bookings. The last one equals `today`.
+          items:
+            type: object
+            required: [date, count]
+            properties:
+              date: { type: string, format: date }
+              count: { type: integer }
+    Fields:
+      type: object
+      required: [active, activeChange, waitingApplications]
+      properties:
+        active: { type: integer, description: 'Aktiv meydança: fields of complexes that are not hidden. `fieldTotal` of A-05 with the status Active.' }
+        activeChange: { type: integer, description: Can be negative. }
+        waitingApplications: { type: integer, description: Meydança sorğuları. }
+    Companies:
+      type: object
+      required: [waitingApplications]
+      properties:
+        waitingApplications: { type: integer, description: Şirkət sorğuları. }
+    Disputes:
+      type: object
+      required: [open]
+      properties:
+        open: { type: integer, description: 'Mübahisələr: without a decision.' }
+    Sms:
+      type: object
+      required: [sent, confirmed]
+      description: SMS bu gün. Only sign-in codes are sent. The client counts the percentage.
+      properties:
+        sent: { type: integer, description: 'Göndərilib: codes handed to the SMS sender today, also those replaced by a newer one.' }
+        confirmed: { type: integer, description: 'Təsdiqlənib: how many of these codes were entered correctly.' }
