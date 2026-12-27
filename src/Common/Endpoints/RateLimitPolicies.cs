@@ -18,6 +18,9 @@ public static class RateLimitPolicies
     /// <summary>Per user: creating and joining matches, inviting.</summary>
     public const string MatchRequests = "match-requests";
 
+    /// <summary>Per user: topics, replies and complaints of the forum. The limits of a day live in Community.</summary>
+    public const string ForumPosts = "forum-posts";
+
     /// <summary>Per user: scans and entries of a staff member.</summary>
     public const string Scans = "scans";
 

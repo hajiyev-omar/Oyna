@@ -3,6 +3,7 @@ using Common.Endpoints;
 using Common.Identity;
 using Common.Messaging;
 using Common.Text;
+using Community.Contracts;
 using Companies.Contracts;
 using Fields.Contracts;
 using Identity.Contracts;
@@ -25,6 +26,7 @@ internal static partial class GetDashboard
         FieldsSection? Fields,
         CompaniesSection? Companies,
         DisputesSection? Disputes,
+        ForumSection? Forum,
         SmsSection? Sms);
 
     internal sealed record BookingsSection(
@@ -38,6 +40,8 @@ internal static partial class GetDashboard
 
     internal sealed record DisputesSection(int Open);
 
+    internal sealed record ForumSection(int OpenComplaints);
+
     internal sealed record SmsSection(int Sent, int Confirmed);
 
     internal sealed record Query : IQuery<Response>;
@@ -47,6 +51,7 @@ internal static partial class GetDashboard
         IFieldsQueries fields,
         ICompaniesQueries companies,
         IMatchesQueries matches,
+        ICommunityQueries community,
         IIdentityQueries identity,
         TimeProvider clock,
         ILogger<Handler> logger) : IQueryHandler<Query, Response>
@@ -65,9 +70,11 @@ internal static partial class GetDashboard
                 "companies", async token => new CompaniesSection(await companies.CountWaitingApplicationsAsync(token)), cancellationToken);
             var open = SectionAsync(
                 "disputes", async token => new DisputesSection(await matches.CountOpenDisputesAsync(token)), cancellationToken);
+            var complaints = SectionAsync(
+                "forum", async token => new ForumSection(await community.CountOpenComplaintsAsync(token)), cancellationToken);
             var sms = SectionAsync("sms", async token => Of(await identity.GetSmsStatsAsync(today, token)), cancellationToken);
 
-            return new Response(now, today, await booked, await active, await waiting, await open, await sms);
+            return new Response(now, today, await booked, await active, await waiting, await open, await complaints, await sms);
         }
 
         /// <summary>One broken or slow module must not hide the numbers of the others.</summary>

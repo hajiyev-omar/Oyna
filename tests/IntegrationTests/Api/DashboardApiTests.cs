@@ -4,6 +4,7 @@ using System.Text.Json;
 using Api.Dashboard;
 using Bookings.Contracts;
 using Common.Identity;
+using Community.Contracts;
 using Companies.Contracts;
 using Companies.Data;
 using Companies.Domain;
@@ -26,7 +27,7 @@ namespace IntegrationTests.Api;
 public sealed class DashboardApiTests(PostgresFixture postgres) : IAsyncLifetime
 {
     private const string Url = "/api/v1/admin/dashboard";
-    private static readonly string[] Sections = ["bookings", "fields", "companies", "disputes", "sms"];
+    private static readonly string[] Sections = ["bookings", "fields", "companies", "disputes", "forum", "sms"];
 
     private readonly FakeTimeProvider _clock = new(Baku("2046-10-14 15:00"));
     private ApiFactory _factory = null!;
@@ -100,6 +101,7 @@ public sealed class DashboardApiTests(PostgresFixture postgres) : IAsyncLifetime
             waitingCompanies.ShouldBeGreaterThan(0);
             waitingCompanies.ShouldBe(await NumberAsync("company-applications", "waitingTotal"));
             answer.GetProperty("disputes").GetProperty("open").GetInt32().ShouldBe(await NumberAsync("disputes", "openCount"));
+            answer.GetProperty("forum").GetProperty("openComplaints").GetInt32().ShouldBe(await NumberAsync("forum/complaints", "openComplaints"));
             answer.GetProperty("fields").GetProperty("active").GetInt32()
                 .ShouldBe(await NumberAsync("complexes?status=Active", "fieldTotal"));
 
@@ -120,6 +122,7 @@ public sealed class DashboardApiTests(PostgresFixture postgres) : IAsyncLifetime
     [InlineData(typeof(IFieldsQueries), "fields")]
     [InlineData(typeof(ICompaniesQueries), "companies")]
     [InlineData(typeof(IMatchesQueries), "disputes")]
+    [InlineData(typeof(ICommunityQueries), "forum")]
     [InlineData(typeof(IIdentityQueries), "sms")]
     public async Task A_broken_module_should_lose_only_its_own_section(Type facade, string section)
     {

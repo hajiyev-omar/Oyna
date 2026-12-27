@@ -88,6 +88,11 @@ internal static class ApiSecurity
                 context.User.FindFirst("sub")?.Value ?? IpOf(context),
                 _ => PerMinute(matchRequestsPerMinute)));
 
+            var forumPostsPerMinute = configuration.GetValue("RateLimiting:ForumPostsPerMinute", 10);
+            options.AddPolicy(RateLimitPolicies.ForumPosts, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirst("sub")?.Value ?? IpOf(context),
+                _ => PerMinute(forumPostsPerMinute)));
+
             // A full match passes the gate in a few minutes, with repeats and refusals.
             var scansPerMinute = configuration.GetValue("RateLimiting:ScansPerMinute", 120);
             options.AddPolicy(RateLimitPolicies.Scans, context => RateLimitPartition.GetFixedWindowLimiter(

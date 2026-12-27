@@ -59,7 +59,7 @@ servers:
     description: Local development
 tags:
   - name: forum
-    description: Role `Player`.
+    description: Every signed-in user. Writing, likes and complaints need a profile.
   - name: admin-forum
     description: Role `Admin`.
 security:

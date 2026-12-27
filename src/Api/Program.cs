@@ -9,6 +9,7 @@ using Common.Endpoints;
 using Common.Files;
 using Common.Identity;
 using Common.Messaging;
+using Community;
 using Companies;
 using Fields;
 using Identity;
@@ -34,6 +35,7 @@ builder.Services.AddBookings(builder.Configuration);
 builder.Services.AddMatches(builder.Configuration);
 builder.Services.AddAccess(builder.Configuration);
 builder.Services.AddChampionships(builder.Configuration);
+builder.Services.AddCommunity(builder.Configuration);
 builder.Services.AddModuleHandlers(typeof(Program).Assembly);   // the dashboard, which belongs to no module
 builder.Services.AddHandlerDecorators();   // once, after every module: see HandlerRegistration
 builder.Host.UseOynaMessaging(builder.Configuration);
@@ -94,6 +96,7 @@ api.MapBookings();
 api.MapMatches();
 api.MapAccess();
 api.MapChampionships();
+api.MapCommunity();
 api.MapModuleEndpoints(typeof(Program).Assembly);   // the dashboard
 
 app.Run();
