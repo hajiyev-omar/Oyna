@@ -54,7 +54,7 @@ internal static class DatabaseBootstrap
         await services.MigrateMessagingAsync();
     }
 
-    /// <summary>The --seed step: a test owner with approved complexes, applications to review, players, teams, matches, staff and championships.</summary>
+    /// <summary>The --seed step: a test owner with approved complexes, applications to review, players, teams, matches, staff, championships and the forum.</summary>
     public static async Task SeedAllAsync(this IServiceProvider services, CancellationToken cancellationToken)
     {
         var (ownerId, companyApplicantId, fieldApplicantIds, playerIds, squadPlayerIds) = await services.SeedIdentityAsync(cancellationToken);
@@ -69,5 +69,6 @@ internal static class DatabaseBootstrap
         await services.SeedResultsAsync(bookings, playerIds, cancellationToken);
         var hours = await services.SeedChampionshipsAsync(teamIds, playerIds, cancellationToken);
         await services.SeedGameHoursAsync(hours, cancellationToken);
+        await services.SeedCommunityAsync(everybody, cancellationToken);
     }
 }

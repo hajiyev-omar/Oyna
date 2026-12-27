@@ -45,6 +45,18 @@ public static class CommunityModule
         await scope.ServiceProvider.GetRequiredService<CommunityDbContext>().Database.MigrateAsync(cancellationToken);
     }
 
+    /// <summary>Part of the --seed step, Development only (checked in Api).</summary>
+    public static async Task SeedCommunityAsync(
+        this IServiceProvider services, IReadOnlyList<Guid> playerIds, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        await DevelopmentSeed.RunAsync(
+            scope.ServiceProvider.GetRequiredService<CommunityDbContext>(),
+            playerIds,
+            scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
+            cancellationToken);
+    }
+
     internal static void ConfigureDbContext(DbContextOptionsBuilder options, string connectionString) =>
         options
             .UseNpgsql(connectionString, pg => pg.MigrationsHistoryTable("__EFMigrationsHistory", Schema))
