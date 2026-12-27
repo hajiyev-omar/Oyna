@@ -206,6 +206,10 @@ namespace Players.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("rating_after");
 
+                    b.Property<bool>("WasNew")
+                        .HasColumnType("boolean")
+                        .HasColumnName("was_new");
+
                     b.HasKey("Id")
                         .HasName("pk_rating_changes");
 
@@ -223,9 +227,9 @@ namespace Players.Data.Migrations
 
                     b.ToTable("rating_changes", "players", t =>
                         {
-                            t.HasCheckConstraint("ck_kind", "kind IN ('Start', 'Match')");
+                            t.HasCheckConstraint("ck_kind", "kind IN ('Start', 'Match', 'LateLeave', 'NoShow')");
 
-                            t.HasCheckConstraint("ck_shape", "CASE kind WHEN 'Start' THEN match_id IS NULL AND k_factor IS NULL AND delta = 0\nELSE match_id IS NOT NULL AND k_factor IS NOT NULL AND abs(delta) <= k_factor END");
+                            t.HasCheckConstraint("ck_shape", "CASE kind WHEN 'Start' THEN match_id IS NULL AND k_factor IS NULL AND delta = 0 AND was_new\nWHEN 'Match' THEN match_id IS NOT NULL AND k_factor IS NOT NULL AND abs(delta) <= k_factor\nELSE match_id IS NOT NULL AND k_factor IS NULL AND delta < 0 END");
                         });
                 });
 

@@ -8,6 +8,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Matches.Contracts;
+using Players.Consumers;
 using Players.Contracts;
 using Players.Data;
 using Players.Domain;
@@ -33,6 +35,7 @@ public static class PlayersModule
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<PlayersOptions>, PlayersOptionsValidator>());
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IPlayersQueries, PlayersQueries>();
+        services.AddScoped<MatchResultConsumer>();
 
         services.AddModuleHandlers(typeof(PlayersModule).Assembly);
         services.AddValidatorsFromAssembly(typeof(PlayersModule).Assembly, includeInternalTypes: true);
@@ -42,6 +45,14 @@ public static class PlayersModule
 
     public static IEndpointRouteBuilder MapPlayers(this IEndpointRouteBuilder app) =>
         app.MapModuleEndpoints(typeof(PlayersModule).Assembly);
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleMatchResultFinalizedAsync(
+        IServiceScopeFactory scopes, MatchResultFinalizedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<MatchResultConsumer>().HandleAsync(message, cancellationToken);
+    }
 
     /// <summary>Applies pending migrations of this module. Called only from the separate --migrate step.</summary>
     public static async Task MigratePlayersAsync(this IServiceProvider services, CancellationToken cancellationToken)

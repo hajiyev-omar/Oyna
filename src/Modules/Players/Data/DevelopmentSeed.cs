@@ -13,8 +13,6 @@ internal static class DevelopmentSeed
     /// <summary>Has no ticket until a photo comes.</summary>
     private const int WithoutPhoto = 18;
 
-    private const int KNew = 48;
-    private const int KRegular = 24;
 
     private static readonly (string Name, Position Position, string District, Experience Experience, int Rating, int Matches)[] Specs =
     [
@@ -131,7 +129,7 @@ internal static class DevelopmentSeed
             db.RatingChanges.Add(player.ApplyMatch(
                 Guid.Parse($"5eed0000-0000-4000-9000-{index:D4}{played:D8}"),
                 even + swing,
-                played < options.NewMatches ? KNew : KRegular,
+                options,
                 lastMatch.AddDays(-3 * (left - 1))));
         }
     }

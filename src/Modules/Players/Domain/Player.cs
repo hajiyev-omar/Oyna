@@ -96,11 +96,19 @@ internal sealed class Player
     }
 
     /// <summary>One rated match: the new value here and the line for the log; save both.</summary>
-    public RatingChange ApplyMatch(Guid matchId, int delta, int kFactor, DateTimeOffset now)
+    public RatingChange ApplyMatch(Guid matchId, int delta, PlayersOptions options, DateTimeOffset now)
     {
+        var wasNew = IsNew(options.NewMatches);
         Rating += delta;
         RatedMatches++;
-        return RatingChange.Match(this, matchId, delta, kFactor, now);
+        return RatingChange.Match(this, matchId, delta, options.KFactor(wasNew), wasNew, now);
+    }
+
+    /// <summary>Not a rated match: a new player does not become a known one by staying away.</summary>
+    public RatingChange ApplyPenalty(Guid matchId, RatingChangeKind kind, PlayersOptions options, DateTimeOffset now)
+    {
+        Rating -= options.Penalty;
+        return RatingChange.OfPenalty(this, matchId, kind, -options.Penalty, IsNew(options.NewMatches), now);
     }
 
     /// <summary>The key of the photo this one replaces, if any.</summary>
@@ -119,6 +127,12 @@ internal enum RatingChangeKind
 {
     Start,
     Match,
+
+    /// <summary>Left after the free time, and nobody took the place.</summary>
+    LateLeave,
+
+    /// <summary>Had a place and did not come.</summary>
+    NoShow,
 }
 
 /// <summary>One line of the append-only rating log. A trigger refuses UPDATE, DELETE and TRUNCATE.</summary>
@@ -138,14 +152,21 @@ internal sealed class RatingChange
 
     public int RatingAfter { get; init; }
 
+    /// <summary>Only for a match.</summary>
     public short? KFactor { get; init; }
+
+    /// <summary>
+    /// The player was "Yeni" before this line. Such a line stays hidden for ever: with the rating of today it would tell the
+    /// start, and the start tells the experience.
+    /// </summary>
+    public bool WasNew { get; init; }
 
     public DateTimeOffset At { get; init; }
 
     public static RatingChange Start(Player player, DateTimeOffset now) =>
-        new() { PlayerId = player.Id, Kind = RatingChangeKind.Start, RatingAfter = player.Rating, At = now };
+        new() { PlayerId = player.Id, Kind = RatingChangeKind.Start, RatingAfter = player.Rating, WasNew = true, At = now };
 
-    public static RatingChange Match(Player player, Guid matchId, int delta, int kFactor, DateTimeOffset now) => new()
+    public static RatingChange Match(Player player, Guid matchId, int delta, int kFactor, bool wasNew, DateTimeOffset now) => new()
     {
         PlayerId = player.Id,
         Kind = RatingChangeKind.Match,
@@ -153,6 +174,19 @@ internal sealed class RatingChange
         Delta = delta,
         RatingAfter = player.Rating,
         KFactor = (short)kFactor,
+        WasNew = wasNew,
+        At = now,
+    };
+
+    public static RatingChange OfPenalty(
+        Player player, Guid matchId, RatingChangeKind kind, int delta, bool wasNew, DateTimeOffset now) => new()
+    {
+        PlayerId = player.Id,
+        Kind = kind,
+        MatchId = matchId,
+        Delta = delta,
+        RatingAfter = player.Rating,
+        WasNew = wasNew,
         At = now,
     };
 }

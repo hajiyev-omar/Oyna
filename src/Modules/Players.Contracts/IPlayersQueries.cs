@@ -22,7 +22,16 @@ public interface IPlayersQueries
     /// the entry.
     /// </summary>
     Task<PlayerPhoto?> OpenPhotoAsync(Guid playerId, CancellationToken cancellationToken);
+
+    /// <summary>What these matches did to the rating of the player, by match id. Matches that changed nothing are absent.</summary>
+    Task<IReadOnlyDictionary<Guid, MatchRatingChange>> GetRatingChangesAsync(
+        Guid playerId, IReadOnlyCollection<Guid> matchIds, CancellationToken cancellationToken);
 }
+
+/// <param name="Kind">Match, LateLeave or NoShow.</param>
+/// <param name="Delta">Null, as <paramref name="Before"/> and <paramref name="After"/>, while <paramref name="IsNew"/>.</param>
+/// <param name="IsNew">The player was new at that moment. Such a change stays hidden for ever.</param>
+public sealed record MatchRatingChange(string Kind, int? Delta, int? Before, int? After, bool IsNew);
 
 /// <summary>The receiver disposes the stream.</summary>
 public sealed record PlayerPhoto(Stream Content, string ContentType);

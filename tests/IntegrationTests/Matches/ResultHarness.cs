@@ -179,6 +179,31 @@ internal sealed class ResultHarness(PostgresFixture postgres, Dictionary<string,
         return await ResultEventsHandler.WaitForAsync(match.Id);
     }
 
+    /// <summary>Lines of the rating log for a match, "Match +12", by player. Waits until there are so many.</summary>
+    public async Task<Dictionary<Guid, string>> RatingLinesAsync(Guid matchId, int count)
+    {
+        for (var i = 0; i < 400 && await Matches.ScalarAsync<long>(
+                 $"SELECT count(*) FROM players.rating_changes WHERE match_id = '{matchId}'") < count; i++)
+        {
+            await Task.Delay(25);
+        }
+
+        await using var command = Matches.Db.CreateCommand(
+            $"SELECT player_id, kind || ' ' || delta FROM players.rating_changes WHERE match_id = '{matchId}'");
+        await using var reader = await command.ExecuteReaderAsync();
+        var lines = new Dictionary<Guid, string>();
+        while (await reader.ReadAsync())
+        {
+            lines.Add(reader.GetGuid(0), reader.GetString(1));
+        }
+
+        lines.Count.ShouldBe(count);
+        return lines;
+    }
+
+    public Task<int> RatingAsync(TestPlayer player) =>
+        Matches.ScalarAsync<int>($"SELECT rating FROM players.players WHERE id = '{player.Id}'");
+
     /// <summary>When the scheduled messages of this kind are due.</summary>
     public async Task<DateTimeOffset[]> TimersAsync(string message, Guid matchId)
     {

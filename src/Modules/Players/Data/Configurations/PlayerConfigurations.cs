@@ -40,10 +40,11 @@ internal sealed class RatingChangeConfiguration : IEntityTypeConfiguration<Ratin
     {
         builder.ToTable("rating_changes", table =>
         {
-            table.HasCheckConstraint("ck_kind", "kind IN ('Start', 'Match')");
+            table.HasCheckConstraint("ck_kind", "kind IN ('Start', 'Match', 'LateLeave', 'NoShow')");
             table.HasCheckConstraint("ck_shape", """
-                CASE kind WHEN 'Start' THEN match_id IS NULL AND k_factor IS NULL AND delta = 0
-                ELSE match_id IS NOT NULL AND k_factor IS NOT NULL AND abs(delta) <= k_factor END
+                CASE kind WHEN 'Start' THEN match_id IS NULL AND k_factor IS NULL AND delta = 0 AND was_new
+                WHEN 'Match' THEN match_id IS NOT NULL AND k_factor IS NOT NULL AND abs(delta) <= k_factor
+                ELSE match_id IS NOT NULL AND k_factor IS NULL AND delta < 0 END
                 """);
         });
 

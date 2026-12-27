@@ -19,6 +19,13 @@ internal sealed record ResultSideDto(PersonDto? Captain, PersonDto? Scorer, bool
 
 internal sealed record ResultSidesDto(ResultSideDto A, ResultSideDto B);
 
+internal sealed record RatingChangeDto(
+    [property: Description("Match, LateLeave or NoShow")] string Kind, int? Delta, int? Before, int? After, bool IsNew)
+{
+    public static RatingChangeDto? Of(MatchRatingChange? change) =>
+        change is null ? null : new RatingChangeDto(change.Kind, change.Delta, change.Before, change.After, change.IsNew);
+}
+
 internal sealed record MyResultPart(string? Side, bool HasEntered, bool CanSendScore, ScoreDto? SentScore);
 
 /// <summary>The result as one of its players sees it (M-26, M-26b). The score of the other side stays a secret until both are here.</summary>
@@ -34,6 +41,7 @@ internal sealed record ResultView(
     DateTimeOffset? AnswerUntil,
     DateTimeOffset? DisputeUntil,
     DateTimeOffset? RatingAt,
+    RatingChangeDto? RatingChange,
     MyResultPart Me,
     DateTimeOffset ServerTime)
 {
@@ -44,6 +52,7 @@ internal sealed record ResultView(
         var (match, result) = (sheet.Match, sheet.Result);
         var seats = sheet.Lobby.Taken.ToList();
         var summaries = await players.GetSummariesAsync([.. seats.Select(s => s.PlayerId)], cancellationToken);
+        var changes = await players.GetRatingChangesAsync(userId, [match.Id], cancellationToken);
         return new ResultView(
             match.Id,
             result.Status.ToString(),
@@ -56,6 +65,7 @@ internal sealed record ResultView(
             result.AnswerUntil,
             result.DisputeUntil,
             result.RatingAt,
+            RatingChangeDto.Of(changes.GetValueOrDefault(match.Id)),
             new MyResultPart(
                 sheet.SideOf(userId)?.ToString(),
                 sheet.HasEntered(userId),

@@ -87,11 +87,78 @@ public sealed class PlayersTests
         for (var match = 1; match <= 10; match++)
         {
             player.VisibleRating(Options.NewMatches).ShouldBeNull();
-            var change = player.ApplyMatch(Guid.NewGuid(), delta: 5, kFactor: 48, Now);
-            change.RatingAfter.ShouldBe(1200 + (match * 5));
+            var change = player.ApplyMatch(Guid.NewGuid(), delta: 5, Options, Now);
+            (change.RatingAfter, change.KFactor, change.WasNew).ShouldBe((1200 + (match * 5), (short)48, true));
         }
 
         player.VisibleRating(Options.NewMatches).ShouldBe(1250);
+        var known = player.ApplyMatch(Guid.NewGuid(), delta: 5, Options, Now);
+        (known.KFactor, known.WasNew).ShouldBe(((short)24, false));
+    }
+
+    [Fact]
+    public void A_penalty_should_not_count_as_a_rated_match()
+    {
+        var (player, _) = Player.Create(Guid.NewGuid(), "Əli", Position.Forward, "Yasamal", Experience.Regular, Options, Now);
+
+        var change = player.ApplyPenalty(Guid.NewGuid(), RatingChangeKind.NoShow, Options, Now);
+
+        (change.Delta, change.RatingAfter, change.KFactor, change.WasNew).ShouldBe((-20, 1180, null, true));
+        (player.Rating, player.RatedMatches).ShouldBe((1180, 0));
+    }
+
+    // ---- Elo ----
+
+    [Theory]
+    [InlineData(1500, 1500, 5, 3, 12, -12)]
+    [InlineData(1500, 1500, 2, 2, 0, 0)]
+    [InlineData(1700, 1500, 1, 0, 6, -6)]    // expected 0.76
+    [InlineData(1700, 1500, 0, 1, -18, 18)]
+    [InlineData(1700, 1500, 1, 1, -6, 6)]
+    public void The_change_should_depend_on_how_surprising_the_result_is(int a, int b, int scoreA, int scoreB, int deltaA, int deltaB) =>
+        DeltasOf([Rated(a), Rated(a)], [Rated(b), Rated(b)], scoreA, scoreB).ShouldBe([deltaA, deltaA, deltaB, deltaB]);
+
+    [Fact]
+    public void Only_players_with_a_code_should_change_and_only_on_equal_sides()
+    {
+        var byHand = Rated(1500) with { ByQr = false };
+
+        DeltasOf([Rated(1500), byHand], [Rated(1500), Rated(1500)], 1, 0).ShouldBe([12, -12, -12]);
+        DeltasOf([Rated(1500)], [Rated(1500), byHand], 1, 0).ShouldBeEmpty();
+        DeltasOf([], [], 1, 0).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9)]
+    public void A_new_player_should_change_twice_as_fast_and_not_show_in_the_changes_of_others(int wins)
+    {
+        // Whatever the hidden rating is, the others see the same change.
+        var isNew = New(wins);
+
+        DeltasOf([Rated(1600), isNew], [Rated(1500), Rated(1700)], 1, 0).ShouldBe([12, 24, -12, -12]);
+        DeltasOf([New(wins)], [New(0)], 0, 1).ShouldBe([-24, 24]);
+    }
+
+    private static int[] DeltasOf(Participant[] a, Participant[] b, int scoreA, int scoreB) =>
+        [.. Elo.Changes(a, b, scoreA, scoreB, Options).Select(c => c.Delta)];
+
+    private static Participant Rated(int rating)
+    {
+        var player = New(wins: 9).Player;
+        player.ApplyMatch(Guid.NewGuid(), rating - player.Rating, Options, Now);
+        return new Participant(player, ByQr: true);
+    }
+
+    private static Participant New(int wins)
+    {
+        var (player, _) = Player.Create(Guid.NewGuid(), "Əli", Position.Forward, "Yasamal", Experience.Club, Options, Now);
+        for (var i = 0; i < wins; i++)
+        {
+            player.ApplyMatch(Guid.NewGuid(), delta: 40, Options, Now);
+        }
+
+        return new Participant(player, ByQr: true);
     }
 
     [Fact]
@@ -101,6 +168,7 @@ public sealed class PlayersTests
         validator.Validate(null, new PlayersOptions()).Succeeded.ShouldBeTrue();
         validator.Validate(null, new PlayersOptions { NewMatches = 0 }).Failed.ShouldBeTrue();
         validator.Validate(null, new PlayersOptions { StartRatingRare = 0 }).Failed.ShouldBeTrue();
+        validator.Validate(null, new PlayersOptions { Penalty = 0 }).Failed.ShouldBeTrue();
     }
 
     [Theory]

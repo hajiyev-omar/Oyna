@@ -92,8 +92,10 @@ internal static class GetRatingList
                     p => p.Rating > me.Rating || (p.Rating == me.Rating && p.Id.CompareTo(me.Id) < 0), cancellationToken)
                 : null;
             var monthStart = BakuTime.MonthStart(clock.GetUtcNow());
+
+            // Without the lines of a new player: the first visible rating minus them would be the hidden one.
             var change = await db.RatingChanges
-                .Where(c => c.PlayerId == me.Id && c.At >= monthStart)
+                .Where(c => c.PlayerId == me.Id && c.At >= monthStart && !c.WasNew)
                 .SumAsync(c => c.Delta, cancellationToken);
             return new Me(place, me.Name, me.Rating, IsNew: false, change);
         }

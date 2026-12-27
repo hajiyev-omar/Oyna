@@ -53,4 +53,17 @@ internal sealed class PlayersQueries(PlayersDbContext db, IFileStorage storage, 
             ? new PlayerPhoto(content, photo.PhotoType!)
             : null;
     }
+
+    public async Task<IReadOnlyDictionary<Guid, MatchRatingChange>> GetRatingChangesAsync(
+        Guid playerId, IReadOnlyCollection<Guid> matchIds, CancellationToken cancellationToken) =>
+        matchIds.Count == 0
+            ? new Dictionary<Guid, MatchRatingChange>()
+            : await db.RatingChanges.AsNoTracking()
+                .Where(c => c.PlayerId == playerId && c.MatchId != null && matchIds.Contains(c.MatchId.Value))
+                .ToDictionaryAsync(
+                    c => c.MatchId!.Value,
+                    c => c.WasNew
+                        ? new MatchRatingChange(c.Kind.ToString(), null, null, null, IsNew: true)
+                        : new MatchRatingChange(c.Kind.ToString(), c.Delta, c.RatingAfter - c.Delta, c.RatingAfter, IsNew: false),
+                    cancellationToken);
 }

@@ -216,14 +216,19 @@ public sealed class PlayersApiTests : IClassFixture<FilesFixture>, IAsyncLifetim
     {
         var player = await NewPlayerAsync("Monthly", rating: 1500);
         var month = BakuTime.MonthStart(_clock.GetUtcNow());
-        foreach (var (at, delta) in new[] { (month.AddSeconds(-1), 40), (month, 7), (month.AddSeconds(1), -3) })
+        // The last one is from the time when the player was new: it would tell the hidden rating.
+        foreach (var (at, delta, wasNew) in new[]
+                 {
+                     (month.AddSeconds(-1), 40, false), (month, 7, false), (month.AddSeconds(1), -3, false), (month, 11, true),
+                 })
         {
             await using var command = _postgres.DataSource.CreateCommand("""
-                INSERT INTO players.rating_changes (player_id, kind, match_id, delta, rating_after, k_factor, at)
-                VALUES (@id, 'Match', gen_random_uuid(), @delta, 1500, 48, @at)
+                INSERT INTO players.rating_changes (player_id, kind, match_id, delta, rating_after, k_factor, was_new, at)
+                VALUES (@id, 'Match', gen_random_uuid(), @delta, 1500, 48, @new, @at)
                 """);
             command.Parameters.AddWithValue("id", player.Id);
             command.Parameters.AddWithValue("delta", delta);
+            command.Parameters.AddWithValue("new", wasNew);
             command.Parameters.AddWithValue("at", at);
             await command.ExecuteNonQueryAsync();
         }
@@ -243,8 +248,8 @@ public sealed class PlayersApiTests : IClassFixture<FilesFixture>, IAsyncLifetim
     {
         var player = await NewPlayerAsync("Once");
         var insert = $"""
-            INSERT INTO players.rating_changes (player_id, kind, match_id, delta, rating_after, k_factor, at)
-            VALUES ('{player.Id}', 'Match', '{Guid.NewGuid()}', 5, 1205, 48, now())
+            INSERT INTO players.rating_changes (player_id, kind, match_id, delta, rating_after, k_factor, was_new, at)
+            VALUES ('{player.Id}', 'Match', '{Guid.NewGuid()}', 5, 1205, 48, true, now())
             """;
         await ExecuteAsync(insert);
         (await Should.ThrowAsync<PostgresException>(() => ExecuteAsync(insert))).SqlState.ShouldBe("23505");
