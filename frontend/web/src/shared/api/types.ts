@@ -388,3 +388,34 @@ export interface ForumUndo {
   id: string;
   reason: string;
 }
+
+export interface SettingsValues {
+  freeCancellationHours: number;
+  activeMatchLimit: number;
+  holdMinutes: number;
+  minLeadMinutes: number;
+  entryOpensMinutes: number;
+  secondCaptainHours: number;
+  noResultHours: number;
+  autoBlockNoShows: number;
+}
+
+export type SettingName = keyof SettingsValues;
+
+export interface SettingsSave extends SettingsValues {
+  version: number;
+}
+
+export type Settings = SettingsSave;
+
+export interface SettingsHistory {
+  items: {
+    version: number;
+    changedAt: string;
+    // The id of the admin
+    changedBy: string;
+    changes: { setting: SettingName; oldValue: number; newValue: number }[];
+  }[];
+  pageSize: number;
+  total: number;
+}

@@ -9,6 +9,7 @@ import FieldRequestsPage from "@/pages/admin/fieldRequests";
 import FieldRequestPage from "@/pages/admin/fieldRequests/details";
 import CompanyRequestsPage from "@/pages/admin/companyRequests";
 import ForumReportsPage from "@/pages/admin/forumReports";
+import SettingsPage from "@/pages/admin/settings";
 import UsersPage from "@/pages/admin/users";
 import UserPage from "@/pages/admin/users/details";
 import DisputesPage from "@/pages/admin/disputes";
@@ -59,7 +60,7 @@ const adminPages: RouteObject[] = [
   },
   {
     path: "/admin/settings",
-    element: <AdminPlaceholderPage title="admin.nav.settings" />,
+    element: <SettingsPage />,
   },
 ];
 
