@@ -86,6 +86,7 @@ function Navigation() {
       </Stack.Protected>
       <Stack.Protected guard={start === "(main)"} redirectTo={start}>
         <Stack.Screen name="(main)" />
+        <Stack.Screen name="filters" options={{ presentation: "fullScreenModal" }} />
       </Stack.Protected>
     </Stack>
   );

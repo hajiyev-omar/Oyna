@@ -17,6 +17,16 @@ const getToken = (state: unknown) => (state as { auth: AuthState }).auth.token;
 export const sendRequest = fetchBaseQuery({
   baseUrl: `${API_URL}/api/v1`,
   timeout: 30000,
+  // The server wants a list as a repeated name: amenities=Shower&amenities=Parking
+  paramsSerializer: (params) => {
+    const query = new URLSearchParams();
+    for (const [name, value] of Object.entries(params)) {
+      for (const item of [value].flat()) {
+        if (item !== undefined) query.append(name, String(item));
+      }
+    }
+    return query.toString();
+  },
   prepareHeaders: (headers, { getState }) => {
     const token = getToken(getState());
     if (token) headers.set("Authorization", `Bearer ${token}`);

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 // Gives the value only after the user has stopped typing.
-export function useDebounced(value: string) {
+export function useDebounced<T>(value: T) {
   const [debounced, setDebounced] = useState(value);
 
   useEffect(() => {

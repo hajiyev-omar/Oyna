@@ -1,10 +1,19 @@
-import { useState } from "react";
+import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, FlatList, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useDispatch } from "react-redux";
 import { useFindFieldsInfiniteQuery } from "@/shared/api/fieldsApi";
 import { ErrorText } from "@/shared/auth/ErrorText";
 import { FieldCard } from "@/shared/fields/FieldCard";
+import {
+  currentDate,
+  filtersChanged,
+  MAX_PRICE,
+  toParams,
+  useFilters,
+  type Filters,
+} from "@/shared/fields/filtersSlice";
 import { NextMatchCard } from "@/shared/fields/NextMatchCard";
 import { useDebounced } from "@/shared/lib/useDebounced";
 import { useLocation } from "@/shared/lib/useLocation";
@@ -18,22 +27,30 @@ export default function FieldsScreen() {
   const { top } = useSafeAreaInsets();
   const today = useToday();
   const location = useLocation();
-  const [search, setSearch] = useState("");
-  const [onlyToday, setOnlyToday] = useState(true);
-  const [only5x5, setOnly5x5] = useState(false);
-  const [onlyIndoor, setOnlyIndoor] = useState(false);
-  const debouncedSearch = useDebounced(search.trim());
+  const dispatch = useDispatch();
+  const filters = useFilters();
+  const search = useDebounced(filters.search);
+
+  const isToday = currentDate(filters, today) === today;
+  const is5x5 = filters.format === "5x5";
+  const isIndoor = filters.indoor === true;
+
+  // These have no chip here, so only the color of the "Filter" chip shows them.
+  const hasOtherFilters =
+    (filters.date && !isToday) ||
+    (filters.date && (filters.from || filters.to)) ||
+    (filters.format && !is5x5) ||
+    filters.indoor === false ||
+    filters.priceFrom > 0 ||
+    filters.priceTo < MAX_PRICE ||
+    filters.amenities.length > 0;
 
   const fields = useFindFieldsInfiniteQuery(
-    {
-      ...location,
-      search: debouncedSearch || undefined,
-      date: onlyToday ? today : undefined,
-      format: only5x5 ? "5x5" : undefined,
-      indoor: onlyIndoor || undefined,
-    },
+    { ...location, ...toParams({ ...filters, search }, today) },
     { refetchOnMountOrArgChange: 30 },
   );
+
+  const change = (changes: Partial<Filters>) => dispatch(filtersChanged(changes));
 
   // After an error the fields of the previous filters must not stay on the screen.
   const data = fields.isError ? fields.currentData : fields.data;
@@ -46,7 +63,7 @@ export default function FieldsScreen() {
       keyboardShouldPersistTaps="handled"
       data={items}
       keyExtractor={(field) => field.id}
-      renderItem={({ item }) => <FieldCard field={item} />}
+      renderItem={({ item }) => <FieldCard field={item} from={filters.from} />}
       onEndReached={() => {
         if (fields.hasNextPage && !fields.isFetching && !fields.isError) fields.fetchNextPage();
       }}
@@ -67,22 +84,32 @@ export default function FieldsScreen() {
               autoCorrect={false}
               returnKeyType="search"
               maxLength={100}
-              value={search}
-              onChangeText={setSearch}
+              value={filters.search}
+              onChangeText={(text) => change({ search: text })}
               className="h-full flex-1 font-body text-[16px] text-ink"
             />
           </View>
           <View className="flex-row flex-wrap gap-2">
             <Chip
               title={t("fields.today")}
-              selected={onlyToday}
-              onPress={() => setOnlyToday(!onlyToday)}
+              selected={isToday}
+              onPress={() => change({ date: isToday ? null : today })}
             />
-            <Chip title="5×5" selected={only5x5} onPress={() => setOnly5x5(!only5x5)} />
+            <Chip
+              title="5×5"
+              selected={is5x5}
+              onPress={() => change({ format: is5x5 ? null : "5x5" })}
+            />
             <Chip
               title={t("fields.indoor")}
-              selected={onlyIndoor}
-              onPress={() => setOnlyIndoor(!onlyIndoor)}
+              selected={isIndoor}
+              onPress={() => change({ indoor: isIndoor ? null : true })}
+            />
+            <Chip
+              icon="filter"
+              title={t("filters.open")}
+              selected={!!hasOtherFilters}
+              onPress={() => router.push("/filters")}
             />
           </View>
         </View>
@@ -90,7 +117,7 @@ export default function FieldsScreen() {
       ListEmptyComponent={
         fields.isSuccess ? (
           <Text className="py-10 text-center font-body text-base text-text-secondary">
-            {t(onlyToday ? "fields.emptyToday" : "fields.empty")}
+            {t(isToday ? "fields.emptyToday" : "fields.empty")}
           </Text>
         ) : undefined
       }

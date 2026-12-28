@@ -4,7 +4,13 @@ import { fieldPhotoUrl, type FoundField, type HourSlot } from "@/shared/api/fiel
 import { formatKm, formatPrice } from "@/shared/lib/format";
 import { Pitch } from "./Pitch";
 
-export function FieldCard({ field }: { field: FoundField }) {
+interface Props {
+  field: FoundField;
+  // The start of the time filter, empty when there is none.
+  from: string;
+}
+
+export function FieldCard({ field, from }: Props) {
   const { t, i18n } = useTranslation();
   const [photoId] = field.photoIds;
 
@@ -37,7 +43,7 @@ export function FieldCard({ field }: { field: FoundField }) {
         <Text className="font-body text-sm text-text-secondary">{details.join(" · ")}</Text>
         {field.hours && (
           <View className="mt-2.5 flex-row gap-2">
-            {nearestHours(field.hours).map((hour) => (
+            {nearestHours(field.hours, from).map((hour) => (
               <Hour key={hour.startsAt} hour={hour} />
             ))}
           </View>
@@ -66,8 +72,11 @@ function Hour({ hour }: { hour: HourSlot }) {
   );
 }
 
-// Three hours starting with the first free one. Half hours are used only when no whole hour is free.
-function nearestHours(hours: HourSlot[]) {
+// Three hours starting with the first free one after the time of the filter.
+// Half hours are used only when no whole hour is free.
+function nearestHours(allHours: HourSlot[], from: string) {
+  const start = allHours.findIndex((hour) => hour.time === from);
+  const hours = allHours.slice(Math.max(start, 0));
   const isFree = (hour: HourSlot) => hour.status === "Free";
   const wholeHours = hours.filter((hour) => hour.time.endsWith(":00"));
   const list = wholeHours.some(isFree) ? wholeHours : hours;
