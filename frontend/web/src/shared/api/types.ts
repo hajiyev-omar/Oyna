@@ -331,3 +331,60 @@ export interface DisputeDecide {
   decision: DisputeDecision;
   reason: string;
 }
+
+export type ForumTab = "Open" | "Hidden";
+export type ForumReason = "Insult" | "Advertising" | "FalseReview" | "Other";
+
+// One message with all its complaints
+export interface ForumReportItem {
+  messageId: string;
+  title: string;
+  // The most common reason
+  reason: ForumReason;
+  complaints: number;
+}
+
+export interface ForumReportList {
+  items: ForumReportItem[];
+  openComplaints: number;
+}
+
+// null when the account is deleted
+export type ForumAuthor = { id: string; name: string; rating: number | null } | null;
+
+export interface ForumMessage {
+  id: string;
+  author: ForumAuthor;
+  // Written by the platform, not by a player
+  isOfficial: boolean;
+  text: string;
+  isHidden: boolean;
+  createdAt: string;
+}
+
+export interface ForumReport {
+  message: ForumMessage;
+  // "first" is the first message of the topic
+  topic: { title: string; first: ForumMessage };
+  // Only of the open complaints
+  reasons: { reason: ForumReason; count: number }[];
+  complaints: {
+    player: ForumAuthor;
+    reason: ForumReason;
+    comment: string | null;
+    at: string;
+    // null while the complaint is open
+    decision: "Rejected" | "Hidden" | null;
+  }[];
+  authorPast: { hiddenMessages: number; writingBannedUntil: string | null };
+}
+
+export interface ForumDecide {
+  id: string;
+  decision: "Reject" | "Hide" | "HideAndBan";
+}
+
+export interface ForumUndo {
+  id: string;
+  reason: string;
+}
