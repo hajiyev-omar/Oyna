@@ -9,6 +9,10 @@ const icons = {
   info: { ios: "info.circle", android: "info", web: "info" },
   clock: { ios: "clock", android: "schedule", web: "schedule" },
   lock: { ios: "lock", android: "lock", web: "lock" },
+  search: { ios: "magnifyingglass", android: "search", web: "search" },
+  calendar: { ios: "calendar", android: "event", web: "event" },
+  field: { ios: "sportscourt", android: "stadium", web: "stadium" },
+  person: { ios: "person", android: "person", web: "person" },
 } satisfies Record<string, SymbolViewProps["name"]>;
 
 interface Props {

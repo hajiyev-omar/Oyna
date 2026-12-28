@@ -7,19 +7,19 @@ Football field booking and player matching in Baku. Diploma MVP.
 - Never edit files outside frontend/.
 
 ## Current task
-Finish the web app: branch `frontend-web`, only `web/`. One commit per group.
-1. A-13 `/admin/championships/:id`: applications, registration, groups
-   (championships.yaml)
-2. Games of a championship on the same page: groups with tables, play-off,
-   schedule, time, results
-3. Small fixes in the admin: autosave of A-12, the dashboard and the menu
-   badges read again every 60 s and on focus, a failed background refresh
-   keeps the page
-4. Owner: O-01 sign-in, O-02 and O-03 application of a field (fields.yaml),
-   O-11 staff (access.yaml)
-5. Company: H-01 and H-02, application of a company (companies.yaml)
+Player screens of the mobile app: branch `frontend-mobile`, only `mobile/`.
+One screen at a time, one commit per screen.
+1. Fields: M-11, M-13, M-12, M-14 (fields.yaml)
+2. Holding a slot and creating a match: M-15 to M-19 (matches.yaml)
+3. Open games, joining, my games: M-20 to M-24, M-28 (matches.yaml)
+4. Ticket: M-25. Staff scanner: S-00 to S-04 (access.yaml)
+5. Score and disputes: M-26 (results.yaml)
+6. Profile, friends, rating: M-09, M-10, M-35, M-36 (players.yaml)
+7. Teams M-29 to M-32, championships M-42 to M-45, forum M-38 to M-41
 
-Not now, there is no API: O-04 to O-10, O-14, O-15, H-03 to H-07.
+A tab or a button appears together with its screen, never before it.
+Not now, there is no API: the rating and reviews of a field, notifications,
+team challenges (M-33, M-34).
 
 ## Stack
 - mobile/: React Native (Expo), TypeScript, NativeWind

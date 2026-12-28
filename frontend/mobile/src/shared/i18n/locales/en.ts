@@ -73,6 +73,26 @@ export const en: Translation = {
     rating: "Rating",
     newPlayer: "New",
   },
+  tabs: {
+    fields: "Fields",
+    profile: "Profile",
+  },
+  fields: {
+    title: "Fields",
+    search: "Search by field or area",
+    today: "Today",
+    tomorrow: "Tomorrow",
+    indoor: "Indoor",
+    isIndoor: "indoor",
+    isOutdoor: "outdoor",
+    perHour: "{{price}} AZN/hour",
+    km: "{{value}} km",
+    free: "free",
+    taken: "taken",
+    nextMatch: "Your next game",
+    empty: "Nothing found. Change the search or the filters.",
+    emptyToday: "No free time found for today. Turn off the “Today” filter.",
+  },
   errors: {
     Identity: {
       InvalidCode: "Wrong code. Tries left: {{left}}.",

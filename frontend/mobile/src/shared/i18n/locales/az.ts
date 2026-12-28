@@ -71,6 +71,26 @@ export const az = {
     rating: "Reytinq",
     newPlayer: "Yeni",
   },
+  tabs: {
+    fields: "Meydançalar",
+    profile: "Profil",
+  },
+  fields: {
+    title: "Meydançalar",
+    search: "Meydança və ya ərazi axtar",
+    today: "Bu gün",
+    tomorrow: "Sabah",
+    indoor: "Qapalı",
+    isIndoor: "qapalı",
+    isOutdoor: "açıq",
+    perHour: "{{price}} AZN/saat",
+    km: "{{value}} km",
+    free: "boşdur",
+    taken: "tutulub",
+    nextMatch: "Növbəti oyununuz",
+    empty: "Heç nə tapılmadı. Axtarışı və ya filtrləri dəyişin.",
+    emptyToday: "Bu gün üçün boş vaxt tapılmadı. «Bu gün» filtrini söndürün.",
+  },
   errors: {
     Identity: {
       InvalidCode: "Kod səhvdir. {{left}} cəhd qalıb.",

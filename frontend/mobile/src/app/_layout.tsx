@@ -72,7 +72,7 @@ function Navigation() {
     );
 
   // The one place that decides which screens are open right now.
-  const start = !user ? "(auth)/login" : hasNoProfile ? "(onboarding)/profile" : "(main)/index";
+  const start = !user ? "(auth)/login" : hasNoProfile ? "(onboarding)/profile" : "(main)";
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
@@ -84,8 +84,8 @@ function Navigation() {
         <Stack.Screen name="(onboarding)/profile" />
         <Stack.Screen name="(onboarding)/permissions" />
       </Stack.Protected>
-      <Stack.Protected guard={start === "(main)/index"} redirectTo={start}>
-        <Stack.Screen name="(main)/index" />
+      <Stack.Protected guard={start === "(main)"} redirectTo={start}>
+        <Stack.Screen name="(main)" />
       </Stack.Protected>
     </Stack>
   );

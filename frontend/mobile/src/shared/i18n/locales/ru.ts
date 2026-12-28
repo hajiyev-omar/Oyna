@@ -73,6 +73,26 @@ export const ru: Translation = {
     rating: "Рейтинг",
     newPlayer: "Новичок",
   },
+  tabs: {
+    fields: "Поля",
+    profile: "Профиль",
+  },
+  fields: {
+    title: "Поля",
+    search: "Поле или район",
+    today: "Сегодня",
+    tomorrow: "Завтра",
+    indoor: "Крытые",
+    isIndoor: "крытое",
+    isOutdoor: "открытое",
+    perHour: "{{price}} AZN/час",
+    km: "{{value}} км",
+    free: "свободно",
+    taken: "занято",
+    nextMatch: "Ваша следующая игра",
+    empty: "Ничего не найдено. Измените поиск или фильтры.",
+    emptyToday: "На сегодня свободного времени не найдено. Выключите фильтр «Сегодня».",
+  },
   errors: {
     Identity: {
       InvalidCode: "Неверный код. Осталось попыток: {{left}}.",
