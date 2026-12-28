@@ -6,6 +6,7 @@ import { useUserActionMutation } from "@/shared/api/usersApi";
 import { ErrorText } from "@/shared/auth/ErrorText";
 import { formatDateTime } from "@/shared/lib/format";
 import { Note } from "@/shared/ui/note";
+import { RadioCard } from "@/shared/ui/radio-card";
 import { Select } from "@/shared/ui/select";
 import { SmallButton } from "@/shared/ui/small-button";
 import { Textarea } from "@/shared/ui/textarea";
@@ -80,26 +81,14 @@ export function BlockForm({ user }: { user: UserCard }) {
             </p>
           ))}
           {(["Remove", "Keep"] as const).map((value) => (
-            <label
+            <RadioCard
               key={value}
-              className="flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 has-checked:border-brand"
-            >
-              <input
-                type="radio"
-                name="matches"
-                checked={matches === value}
-                onChange={() => setMatches(value)}
-                className="size-5 shrink-0 accent-brand"
-              />
-              <span>
-                <span className="block font-semibold">
-                  {t(`admin.users.matchChoice.${value}`)}
-                </span>
-                <span className="text-xs text-text-secondary">
-                  {t(`admin.users.matchChoice.${value}Hint`)}
-                </span>
-              </span>
-            </label>
+              name="matches"
+              title={t(`admin.users.matchChoice.${value}`)}
+              text={t(`admin.users.matchChoice.${value}Hint`)}
+              checked={matches === value}
+              onChange={() => setMatches(value)}
+            />
           ))}
         </fieldset>
       )}

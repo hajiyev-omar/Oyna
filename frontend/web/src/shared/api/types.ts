@@ -250,3 +250,84 @@ export interface UserAction {
   // Only for "phone"
   phone?: string;
 }
+
+// "Score": two different scores. "Person": "it was someone else" about a player.
+export type DisputeKind = "Score" | "Person";
+export type DisputeDecision = "ScoreA" | "ScoreB" | "Rejected" | "NoResult";
+export type Side = "A" | "B";
+
+export interface DisputeItem {
+  id: string;
+  number: number;
+  kind: DisputeKind;
+  match: { startsAt: string; complexName: string; format: string };
+  openedBy: { name: string; side: Side | null; isCaptain: boolean };
+  openedAt: string;
+  // null while the dispute is open
+  decision: DisputeDecision | null;
+}
+
+export interface DisputeList {
+  items: DisputeItem[];
+  pageSize: number;
+  total: number;
+  openCount: number;
+}
+
+export interface DisputeFilter {
+  tab: "Open" | "Decided";
+  page: number;
+}
+
+export interface Score {
+  scoreA: number;
+  scoreB: number;
+}
+
+export interface DisputeParty {
+  player: { id: string; name: string } | null;
+  score: Score | null;
+  text: string | null;
+  files: DisputeFile[];
+}
+
+export interface DisputeFile {
+  id: string;
+  contentType: string;
+}
+
+export interface DisputeEntry {
+  player: { id: string; name: string };
+  side: Side | null;
+  enteredAt: string;
+  method: "Qr" | "Manual";
+  manualReason: "PhoneOff" | "NoPhone" | "CodeNotRead" | "Other" | null;
+  staffName: string;
+}
+
+export interface AnswerCounts {
+  scoreA: number;
+  scoreB: number;
+  samePerson: number;
+  otherPerson: number;
+  dontKnow: number;
+  notAnswered: number;
+}
+
+export interface Dispute extends Omit<DisputeItem, "decision"> {
+  // Side A and side B, or who complains and about whom
+  first: DisputeParty;
+  second: DisputeParty;
+  entries: DisputeEntry[];
+  enteredCount: number;
+  seatCount: number;
+  // null until the players are asked
+  question: { counts: AnswerCounts } | null;
+  decision: { decision: DisputeDecision; reason: string; at: string } | null;
+}
+
+export interface DisputeDecide {
+  id: string;
+  decision: DisputeDecision;
+  reason: string;
+}

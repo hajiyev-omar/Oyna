@@ -50,3 +50,7 @@ export function formatRating(player: { rating: number | null } | null, newText: 
   if (!player) return "—";
   return player.rating === null ? newText : formatNumber(player.rating);
 }
+
+export function formatScore(score: { scoreA: number; scoreB: number }) {
+  return `${score.scoreA} : ${score.scoreB}`;
+}
