@@ -38,19 +38,19 @@ export const en: Translation = {
     namePlaceholder: "Your name",
     position: "Position",
     positions: {
-      goalkeeper: "Goalkeeper",
-      defender: "Defender",
-      midfielder: "Midfielder",
-      forward: "Forward",
+      Goalkeeper: "Goalkeeper",
+      Defender: "Defender",
+      Midfielder: "Midfielder",
+      Forward: "Forward",
     },
     district: "District",
     districtPlaceholder: "Choose a district",
     experience: "Your football experience",
     experienceHint: "Helps us pick suitable opponents for your first games",
     experiences: {
-      sometimes: { title: "I play sometimes", text: "1–2 times a month or less" },
-      weekly: { title: "I play every week", text: "Once a week or more" },
-      team: { title: "I play in a team", text: "A football school or an amateur league" },
+      Rare: { title: "I play sometimes", text: "1–2 times a month or less" },
+      Regular: { title: "I play every week", text: "Once a week or more" },
+      Club: { title: "I play in a team", text: "A football school or an amateur league" },
     },
   },
   permissions: {
@@ -70,7 +70,8 @@ export const en: Translation = {
     signIn: "Sign in with another number",
   },
   home: {
-    signedInAs: "You are signed in",
+    rating: "Rating",
+    newPlayer: "New",
   },
   errors: {
     Identity: {
@@ -80,7 +81,15 @@ export const en: Translation = {
       TooManyRequests: "Too many requests. Try again a little later.",
       UserBlocked: "The account is blocked.",
     },
+    Players: {
+      ProfileNotFound: "Profile not found.",
+      ProfileExists: "The profile already exists.",
+      PhotoTooLarge: "The photo is too big: 10 MB at most.",
+      PhotoTypeNotAllowed: "Only a JPG or PNG photo is allowed.",
+      PhotoLocked: "Less than 2 hours before a match, the photo cannot be changed.",
+    },
     Validation: {
+      Name: "The name must be 2 to 40 characters and start with a letter.",
       Phone: "Check the number: +994 and 9 digits.",
       Code: "The code has 6 digits.",
     },

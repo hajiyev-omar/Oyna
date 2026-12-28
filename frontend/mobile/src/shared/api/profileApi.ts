@@ -1,23 +1,56 @@
+import { File } from "expo-file-system";
+import type { ImagePickerAsset } from "expo-image-picker";
 import { baseApi } from "./baseApi";
 
-export const positions = ["goalkeeper", "defender", "midfielder", "forward"] as const;
-export const experiences = ["sometimes", "weekly", "team"] as const;
+export const positions = ["Goalkeeper", "Defender", "Midfielder", "Forward"] as const;
+export const experiences = ["Rare", "Regular", "Club"] as const;
 
-export interface Profile {
-  photoUri: string | null;
+export interface ProfileForm {
   name: string;
   position: (typeof positions)[number];
   district: string;
+}
+
+export interface NewProfile extends ProfileForm {
   experience: (typeof experiences)[number];
 }
 
-// Mock: the backend has no player profile yet, so nothing is saved.
+export interface Profile extends ProfileForm {
+  id: string;
+  // null until the player has 10 rated matches
+  rating: number | null;
+}
+
 export const profileApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    saveProfile: build.mutation<null, Profile>({
-      queryFn: () => ({ data: null }),
+    // The user id is only for the cache: another user must not see an old profile.
+    getProfile: build.query<Profile, string>({
+      query: () => "/players/me",
+      providesTags: ["Profile"],
+    }),
+
+    createProfile: build.mutation<Profile, NewProfile>({
+      query: (body) => ({ url: "/players/me", method: "POST", body }),
+    }),
+
+    updateProfile: build.mutation<Profile, ProfileForm>({
+      query: (body) => ({ url: "/players/me", method: "PUT", body }),
+    }),
+
+    uploadPhoto: build.mutation<Profile, ImagePickerAsset>({
+      query: (photo) => {
+        const body = new FormData();
+        // The browser gives a ready file, the phone gives only its address.
+        body.append("file", photo.file ?? new File(photo.uri));
+        return { url: "/players/me/photo", method: "PUT", body };
+      },
     }),
   }),
 });
 
-export const { useSaveProfileMutation } = profileApi;
+export const {
+  useGetProfileQuery,
+  useCreateProfileMutation,
+  useUpdateProfileMutation,
+  useUploadPhotoMutation,
+} = profileApi;

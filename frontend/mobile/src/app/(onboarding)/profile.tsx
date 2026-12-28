@@ -6,8 +6,10 @@ import { Image, Pressable, Text, TextInput, View } from "react-native";
 import {
   experiences,
   positions,
-  useSaveProfileMutation,
-  type Profile,
+  useCreateProfileMutation,
+  useUpdateProfileMutation,
+  useUploadPhotoMutation,
+  type NewProfile,
 } from "@/shared/api/profileApi";
 import { ErrorText } from "@/shared/auth/ErrorText";
 import { districts } from "@/shared/lib/districts";
@@ -19,37 +21,45 @@ import { Select } from "@/shared/ui/Select";
 
 export default function ProfileScreen() {
   const { t } = useTranslation();
-  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset>();
   const [name, setName] = useState("");
-  const [position, setPosition] = useState<Profile["position"]>();
+  const [position, setPosition] = useState<NewProfile["position"]>();
   const [district, setDistrict] = useState("");
-  const [experience, setExperience] = useState<Profile["experience"]>();
-  const [saveProfile, { isLoading, error }] = useSaveProfileMutation();
+  const [experience, setExperience] = useState<NewProfile["experience"]>();
+  const [createProfile, creation] = useCreateProfileMutation();
+  const [updateProfile, update] = useUpdateProfileMutation();
+  const [uploadPhoto, upload] = useUploadPhotoMutation();
 
-  const isFilled = name.trim() && position && district && experience;
+  const isLoading = creation.isLoading || update.isLoading || upload.isLoading;
+  const isFilled = name.trim().length > 1 && position && district && experience;
 
   async function takePhoto() {
     const { granted } = await ImagePicker.requestCameraPermissionsAsync();
     if (!granted) return;
-    const photo = await ImagePicker.launchCameraAsync({
+    const result = await ImagePicker.launchCameraAsync({
       cameraType: ImagePicker.CameraType.front,
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.7,
     });
-    if (!photo.canceled) setPhotoUri(photo.assets[0].uri);
+    if (!result.canceled) setPhoto(result.assets[0]);
   }
 
   async function save() {
     if (!position || !experience) return;
-    const result = await saveProfile({
-      photoUri,
-      name: name.trim(),
-      position,
-      district,
-      experience,
-    });
-    if (!result.error) router.push("/permissions");
+    const form = { name: name.trim(), position, district };
+
+    // The user can come back here after the profile was created, then we only change it.
+    const saved = creation.isSuccess
+      ? await updateProfile(form)
+      : await createProfile({ ...form, experience });
+    if (saved.error) return;
+
+    if (photo) {
+      const uploaded = await uploadPhoto(photo);
+      if (uploaded.error) return;
+    }
+    router.push("/permissions");
   }
 
   return (
@@ -64,8 +74,8 @@ export default function ProfileScreen() {
       <View className="gap-4">
         <View className="flex-row items-center gap-4">
           <View className="h-[88px] w-[88px] items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-input-strong bg-surface-muted">
-            {photoUri ? (
-              <Image source={{ uri: photoUri }} className="h-full w-full" />
+            {photo ? (
+              <Image source={{ uri: photo.uri }} className="h-full w-full" />
             ) : (
               <Icon name="camera" size={26} color="#4d5b54" />
             )}
@@ -88,7 +98,7 @@ export default function ProfileScreen() {
           <TextInput
             accessibilityLabel={t("profile.name")}
             autoComplete="name"
-            maxLength={50}
+            maxLength={40}
             placeholder={t("profile.namePlaceholder")}
             placeholderTextColor="#4d5b54"
             value={name}
@@ -142,7 +152,7 @@ export default function ProfileScreen() {
             />
           ))}
         </Field>
-        <ErrorText error={error} />
+        <ErrorText error={creation.error ?? update.error ?? upload.error} />
       </View>
     </Screen>
   );

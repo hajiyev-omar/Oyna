@@ -38,19 +38,19 @@ export const ru: Translation = {
     namePlaceholder: "Ваше имя",
     position: "Позиция",
     positions: {
-      goalkeeper: "Вратарь",
-      defender: "Защитник",
-      midfielder: "Полузащитник",
-      forward: "Нападающий",
+      Goalkeeper: "Вратарь",
+      Defender: "Защитник",
+      Midfielder: "Полузащитник",
+      Forward: "Нападающий",
     },
     district: "Район",
     districtPlaceholder: "Выберите район",
     experience: "Ваш опыт в футболе",
     experienceHint: "Чтобы подобрать подходящих соперников для первых игр",
     experiences: {
-      sometimes: { title: "Играю иногда", text: "1–2 раза в месяц или реже" },
-      weekly: { title: "Играю каждую неделю", text: "Раз в неделю или чаще" },
-      team: { title: "Играю в команде", text: "Футбольная секция или любительская лига" },
+      Rare: { title: "Играю иногда", text: "1–2 раза в месяц или реже" },
+      Regular: { title: "Играю каждую неделю", text: "Раз в неделю или чаще" },
+      Club: { title: "Играю в команде", text: "Футбольная секция или любительская лига" },
     },
   },
   permissions: {
@@ -70,7 +70,8 @@ export const ru: Translation = {
     signIn: "Войти с другим номером",
   },
   home: {
-    signedInAs: "Вы вошли",
+    rating: "Рейтинг",
+    newPlayer: "Новичок",
   },
   errors: {
     Identity: {
@@ -80,7 +81,15 @@ export const ru: Translation = {
       TooManyRequests: "Слишком много запросов. Попробуйте чуть позже.",
       UserBlocked: "Аккаунт заблокирован.",
     },
+    Players: {
+      ProfileNotFound: "Профиль не найден.",
+      ProfileExists: "Профиль уже создан.",
+      PhotoTooLarge: "Фото слишком большое: не больше 10 МБ.",
+      PhotoTypeNotAllowed: "Подходит только фото JPG или PNG.",
+      PhotoLocked: "До матча меньше 2 часов, фото менять нельзя.",
+    },
     Validation: {
+      Name: "Имя: от 2 до 40 символов, начинается с буквы.",
       Phone: "Проверьте номер: +994 и 9 цифр.",
       Code: "Код состоит из 6 цифр.",
     },

@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Provider } from "react-redux";
 import { useRestoreSessionMutation } from "@/shared/api/authApi";
+import { useGetProfileQuery } from "@/shared/api/profileApi";
 import { useAuth } from "@/shared/auth/authSlice";
 import { BlockedScreen } from "@/shared/auth/BlockedScreen";
 import { LanguageScreen } from "@/shared/auth/LanguageScreen";
@@ -45,26 +46,33 @@ export default function RootLayout() {
 
 function Navigation() {
   const { t } = useTranslation();
-  const { status, user, isNewUser } = useAuth();
+  const { status, user } = useAuth();
   const [restoreSession] = useRestoreSessionMutation();
+  const profile = useGetProfileQuery(user?.id ?? "", { skip: !user });
+
+  const profileError = profile.error && "status" in profile.error ? profile.error.status : null;
+  const hasNoProfile = profileError === 404;
 
   const [hasLanguage, setHasLanguage] = useState(() => !!getSavedLanguage());
 
   if (!hasLanguage) return <LanguageScreen onDone={() => setHasLanguage(true)} />;
-  if (status === "loading") return <LoadingScreen />;
+  if (status === "loading" || (user && profile.isLoading)) return <LoadingScreen />;
   if (status === "blocked") return <BlockedScreen />;
-  if (status === "error")
+  if (status === "error" || (profileError && !hasNoProfile))
     return (
       <View className="flex-1 justify-center gap-4 bg-background px-5">
         <Text className="text-center font-body text-base text-ink">
           {t("errors.Client.Network")}
         </Text>
-        <Button title={t("common.retry")} onPress={() => restoreSession()} />
+        <Button
+          title={t("common.retry")}
+          onPress={() => (user ? profile.refetch() : restoreSession())}
+        />
       </View>
     );
 
   // The one place that decides which screens are open right now.
-  const start = !user ? "(auth)/login" : isNewUser ? "(onboarding)/profile" : "(main)/index";
+  const start = !user ? "(auth)/login" : hasNoProfile ? "(onboarding)/profile" : "(main)/index";
 
   return (
     <Stack screenOptions={{ headerShown: false }}>

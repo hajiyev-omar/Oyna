@@ -36,19 +36,19 @@ export const az = {
     namePlaceholder: "Adınız",
     position: "Mövqe",
     positions: {
-      goalkeeper: "Qapıçı",
-      defender: "Müdafiəçi",
-      midfielder: "Yarımmüdafiəçi",
-      forward: "Hücumçu",
+      Goalkeeper: "Qapıçı",
+      Defender: "Müdafiəçi",
+      Midfielder: "Yarımmüdafiəçi",
+      Forward: "Hücumçu",
     },
     district: "Rayon",
     districtPlaceholder: "Rayon seçin",
     experience: "Futbol təcrübəniz",
     experienceHint: "İlk oyunlarda sizə uyğun rəqiblər seçmək üçün",
     experiences: {
-      sometimes: { title: "Arabir oynayıram", text: "Ayda 1–2 dəfə və ya daha az" },
-      weekly: { title: "Hər həftə oynayıram", text: "Həftədə 1 dəfə və ya daha çox" },
-      team: { title: "Komandada oynayıram", text: "Futbol bölməsi və ya həvəskar liqa" },
+      Rare: { title: "Arabir oynayıram", text: "Ayda 1–2 dəfə və ya daha az" },
+      Regular: { title: "Hər həftə oynayıram", text: "Həftədə 1 dəfə və ya daha çox" },
+      Club: { title: "Komandada oynayıram", text: "Futbol bölməsi və ya həvəskar liqa" },
     },
   },
   permissions: {
@@ -68,7 +68,8 @@ export const az = {
     signIn: "Başqa nömrə ilə daxil ol",
   },
   home: {
-    signedInAs: "Daxil olmusunuz",
+    rating: "Reytinq",
+    newPlayer: "Yeni",
   },
   errors: {
     Identity: {
@@ -78,7 +79,15 @@ export const az = {
       TooManyRequests: "Çox sayda sorğu. Bir az sonra yenidən cəhd edin.",
       UserBlocked: "Hesab bloklanıb.",
     },
+    Players: {
+      ProfileNotFound: "Profil tapılmadı.",
+      ProfileExists: "Profil artıq yaradılıb.",
+      PhotoTooLarge: "Şəkil çox böyükdür: ən çoxu 10 MB.",
+      PhotoTypeNotAllowed: "Yalnız JPG və ya PNG şəkli olar.",
+      PhotoLocked: "Matça 2 saatdan az qalıb, şəkli dəyişmək olmaz.",
+    },
     Validation: {
+      Name: "Ad 2–40 simvol olmalı və hərflə başlamalıdır.",
       Phone: "Nömrəni yoxlayın: +994 və 9 rəqəm.",
       Code: "Kod 6 rəqəmdən ibarətdir.",
     },
