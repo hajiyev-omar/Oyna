@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { FieldRequestStatus } from "@/shared/api/types";
+import type { RequestStatus } from "@/shared/api/types";
 import { Badge } from "@/shared/ui/badge";
 
 const tones = {
@@ -8,7 +8,7 @@ const tones = {
   Rejected: "danger",
 } as const;
 
-export function StatusBadge({ status }: { status: FieldRequestStatus }) {
+export function StatusBadge({ status }: { status: RequestStatus }) {
   const { t } = useTranslation();
   return (
     <Badge tone={tones[status]}>

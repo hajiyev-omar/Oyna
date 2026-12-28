@@ -54,12 +54,12 @@ export interface Dashboard {
   sms: { sent: number; confirmed: number } | null;
 }
 
-export type FieldRequestStatus = "Submitted" | "Approved" | "Rejected";
+export type RequestStatus = "Submitted" | "Approved" | "Rejected";
 
 export interface FieldRequestItem {
   id: string;
   number: number;
-  status: FieldRequestStatus;
+  status: RequestStatus;
   companyName: string;
   complexName: string;
   district: string;
@@ -77,7 +77,7 @@ export interface FieldRequestList {
 export interface FieldRequest {
   id: string;
   number: number;
-  status: FieldRequestStatus;
+  status: RequestStatus;
   submittedAt: string;
   form: {
     companyName: string;
@@ -96,7 +96,7 @@ export interface FieldRequestFile {
   name: string;
 }
 
-export interface FieldRequestReject {
+export interface RequestReject {
   id: string;
   reason: string;
   message: string;
@@ -133,4 +133,36 @@ export interface ComplexShow {
 
 export interface ComplexHide extends ComplexShow {
   days: number | null;
+}
+
+export interface CompanyRequestItem {
+  id: string;
+  number: number;
+  status: RequestStatus;
+  companyName: string;
+  emailDomain: string;
+  submittedAt: string;
+  decidedAt: string | null;
+}
+
+export interface CompanyRequestList {
+  items: CompanyRequestItem[];
+}
+
+export interface CompanyRequest {
+  id: string;
+  number: number;
+  status: RequestStatus;
+  // Empty values are possible while a rejected request is being corrected.
+  form: {
+    companyName: string | null;
+    voen: string | null;
+    emailDomain: string | null;
+    contactName: string | null;
+    contactPhone: string | null;
+    contactEmail: string | null;
+  };
+  documents: { id: string; name: string }[];
+  // The last decision. It stays when a rejected request is sent again.
+  decision: { message: string | null } | null;
 }

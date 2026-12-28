@@ -1,5 +1,5 @@
 import { baseApi } from "./baseApi";
-import type { FieldRequest, FieldRequestList, FieldRequestReject } from "./types";
+import type { FieldRequest, FieldRequestList, RequestReject } from "./types";
 
 const url = "/admin/field-applications";
 
@@ -20,7 +20,7 @@ export const fieldRequestsApi = baseApi.injectEndpoints({
       invalidatesTags: ["FieldRequests", "Dashboard"],
     }),
 
-    rejectFieldRequest: build.mutation<void, FieldRequestReject>({
+    rejectFieldRequest: build.mutation<void, RequestReject>({
       query: ({ id, reason, message }) => ({
         url: `${url}/${id}/reject`,
         method: "POST",

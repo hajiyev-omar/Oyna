@@ -98,6 +98,8 @@ export const en: Translation = {
         Documents: "Documents do not fit",
         Address: "Wrong address",
         Company: "Wrong company details",
+        Domain: "The domain does not fit",
+        Contact: "Wrong contact details",
         Other: "Other",
       },
     },
@@ -122,6 +124,16 @@ export const en: Translation = {
         Hidden: "Hidden",
       },
     },
+    companyRequests: {
+      subtitle: "Corporate accounts: VÖEN and email domain",
+      empty: "No requests",
+      domain: "Corporate domain",
+      contact: "HR contact",
+      email: "Email",
+      phone: "Phone",
+      message: "Message to the company",
+      lastReject: "Reason of the last rejection",
+    },
   },
   errors: {
     Identity: {
@@ -135,6 +147,12 @@ export const en: Translation = {
     Fields: {
       ComplexNotFound: "Complex not found. Refresh the page.",
       ApplicationNotSubmitted: "This request is already decided. Reload the page.",
+    },
+    Companies: {
+      ApplicationNotFound: "Request not found. Refresh the page.",
+      ApplicationNotSubmitted: "This request is already reviewed.",
+      VoenTaken: "Another company has this VÖEN. Reject the request.",
+      DomainTaken: "Another company has this domain. Reject the request.",
     },
     Validation: {
       Reason: "The reason must be 3 to 500 characters.",

@@ -98,6 +98,8 @@ export const ru: Translation = {
         Documents: "Документы не подходят",
         Address: "Неверный адрес",
         Company: "Неверные данные компании",
+        Domain: "Домен не подходит",
+        Contact: "Неверные контакты",
         Other: "Другое",
       },
     },
@@ -122,6 +124,16 @@ export const ru: Translation = {
         Hidden: "Скрыт",
       },
     },
+    companyRequests: {
+      subtitle: "Корпоративные аккаунты: VÖEN и домен почты",
+      empty: "Заявок нет",
+      domain: "Корпоративный домен",
+      contact: "Контакт HR",
+      email: "Почта",
+      phone: "Телефон",
+      message: "Сообщение компании",
+      lastReject: "Причина прошлого отказа",
+    },
   },
   errors: {
     Identity: {
@@ -135,6 +147,12 @@ export const ru: Translation = {
     Fields: {
       ComplexNotFound: "Комплекс не найден. Обновите страницу.",
       ApplicationNotSubmitted: "Эта заявка уже рассмотрена. Обновите страницу.",
+    },
+    Companies: {
+      ApplicationNotFound: "Заявка не найдена. Обновите страницу.",
+      ApplicationNotSubmitted: "Эта заявка уже рассмотрена.",
+      VoenTaken: "Этот VÖEN уже занят другой компанией. Отклоните заявку.",
+      DomainTaken: "Этот домен уже занят другой компанией. Отклоните заявку.",
     },
     Validation: {
       Reason: "Причина должна быть от 3 до 500 символов.",

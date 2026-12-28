@@ -18,6 +18,14 @@ import { Checklist } from "./components/Checklist";
 import { RejectForm } from "./components/RejectForm";
 import { RequestInfo } from "./components/RequestInfo";
 
+const reasons = [
+  "Photos",
+  "Documents",
+  "Address",
+  "Company",
+  "Other",
+] as const;
+
 const listPath = "/admin/field-requests";
 
 export default function FieldRequestPage() {
@@ -85,7 +93,12 @@ export default function FieldRequestPage() {
           <div className="flex min-w-0 flex-col gap-4">
             <Checklist onChange={setAllChecked} />
             {showReject && (
-              <RejectForm disabled={isLoading} onReject={handleReject} />
+              <RejectForm
+                reasons={reasons}
+                messageLabel={t("admin.fieldRequests.message")}
+                disabled={isLoading}
+                onReject={handleReject}
+              />
             )}
           </div>
         )}

@@ -96,6 +96,8 @@ export const az = {
         Documents: "Sənədlər uyğun deyil",
         Address: "Ünvan səhvdir",
         Company: "Şirkət məlumatı səhvdir",
+        Domain: "Domen uyğun deyil",
+        Contact: "Əlaqə məlumatı səhvdir",
         Other: "Digər",
       },
     },
@@ -120,6 +122,16 @@ export const az = {
         Hidden: "Gizlədilib",
       },
     },
+    companyRequests: {
+      subtitle: "Korporativ hesablar: VÖEN və e-poçt domeni",
+      empty: "Sorğu yoxdur",
+      domain: "Korporativ domen",
+      contact: "HR əlaqəsi",
+      email: "E-poçt",
+      phone: "Telefon",
+      message: "Şirkətə mesaj",
+      lastReject: "Əvvəlki rədd səbəbi",
+    },
   },
   errors: {
     Identity: {
@@ -133,6 +145,12 @@ export const az = {
     Fields: {
       ComplexNotFound: "Kompleks tapılmadı. Səhifəni yeniləyin.",
       ApplicationNotSubmitted: "Bu sorğu artıq yoxlanılıb. Səhifəni yeniləyin.",
+    },
+    Companies: {
+      ApplicationNotFound: "Sorğu tapılmadı. Səhifəni yeniləyin.",
+      ApplicationNotSubmitted: "Bu sorğu artıq yoxlanılıb.",
+      VoenTaken: "Bu VÖEN başqa şirkətdədir. Sorğunu rədd edin.",
+      DomainTaken: "Bu domen başqa şirkətdədir. Sorğunu rədd edin.",
     },
     Validation: {
       Reason: "Səbəb 3–500 simvol olmalıdır.",

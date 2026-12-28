@@ -4,22 +4,30 @@ import { Select } from "@/shared/ui/select";
 import { SmallButton } from "@/shared/ui/small-button";
 import { Textarea } from "@/shared/ui/textarea";
 
-const reasons = [
-  "Photos",
-  "Documents",
-  "Address",
-  "Company",
-  "Other",
-] as const;
+type Reason =
+  | "Photos"
+  | "Documents"
+  | "Address"
+  | "Company"
+  | "Domain"
+  | "Contact"
+  | "Other";
 
 interface Props {
+  reasons: readonly Reason[];
+  messageLabel: string;
   disabled: boolean;
   onReject: (reason: string, message: string) => void;
 }
 
-export function RejectForm({ disabled, onReject }: Props) {
+export function RejectForm({
+  reasons,
+  messageLabel,
+  disabled,
+  onReject,
+}: Props) {
   const { t } = useTranslation();
-  const [reason, setReason] = useState<string>("Photos");
+  const [reason, setReason] = useState<string>(reasons[0]);
   const [message, setMessage] = useState("");
 
   function handleSubmit(event: FormEvent) {
@@ -49,7 +57,7 @@ export function RejectForm({ disabled, onReject }: Props) {
       </Select>
 
       <Textarea
-        label={t("admin.fieldRequests.message")}
+        label={messageLabel}
         value={message}
         onChange={(e) => setMessage(e.target.value)}
       />
