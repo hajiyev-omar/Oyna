@@ -30,5 +30,4 @@ export interface AuthState {
   status: "loading" | "error" | "blocked" | "ready";
   user: User | null;
   token: string | null;
-  isNewUser: boolean;
 }

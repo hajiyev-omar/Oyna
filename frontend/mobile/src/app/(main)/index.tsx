@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { useSignOutMutation } from "@/shared/api/authApi";
+import { useGetProfileQuery } from "@/shared/api/profileApi";
 import { useAuth } from "@/shared/auth/authSlice";
 import { ErrorText } from "@/shared/auth/ErrorText";
 import { formatPhone } from "@/shared/lib/phone";
@@ -8,10 +9,11 @@ import { Button } from "@/shared/ui/Button";
 import { Logo } from "@/shared/ui/Logo";
 import { Screen } from "@/shared/ui/Screen";
 
-// Temporary home screen: shows who is signed in.
+// Temporary home screen: shows the profile of the player.
 export default function HomeScreen() {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const { data: profile } = useGetProfileQuery(user?.id ?? "", { skip: !user });
   const [signOut, { isLoading, error }] = useSignOutMutation();
 
   return (
@@ -22,8 +24,14 @@ export default function HomeScreen() {
     >
       <Logo />
       <Text className="mt-10 font-heading text-[32px] leading-10 text-ink">
-        {t("home.signedInAs")}
+        {profile?.name}
       </Text>
+      {profile && (
+        <Text className="font-body text-base text-ink">
+          {t(`profile.positions.${profile.position}`)} · {profile.district} ·{" "}
+          {t("home.rating")}: {profile.rating ?? t("home.newPlayer")}
+        </Text>
+      )}
       <Text className="font-body text-base text-text-secondary">
         {user && `${formatPhone(user.phone)} · ${user.roles.join(", ")}`}
       </Text>

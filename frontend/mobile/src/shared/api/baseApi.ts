@@ -84,4 +84,8 @@ const baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> =
   return newToken && newToken !== token ? sendRequest(args, api, options) : result;
 };
 
-export const baseApi = createApi({ baseQuery, endpoints: () => ({}) });
+export const baseApi = createApi({
+  baseQuery,
+  tagTypes: ["Profile"],
+  endpoints: () => ({}),
+});

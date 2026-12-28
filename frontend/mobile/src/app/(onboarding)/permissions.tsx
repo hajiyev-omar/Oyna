@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { useDispatch } from "react-redux";
-import { onboardingFinished } from "@/shared/auth/authSlice";
+import { baseApi } from "@/shared/api/baseApi";
 import { askLocation, askNotifications } from "@/shared/lib/permissions";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
@@ -11,7 +11,11 @@ import { Screen } from "@/shared/ui/Screen";
 export default function PermissionsScreen() {
   const { t } = useTranslation();
   const dispatch = useDispatch();
-  const finish = () => dispatch(onboardingFinished());
+
+  // The profile is loaded again, and the app opens the main screen.
+  function finish() {
+    dispatch(baseApi.util.invalidateTags(["Profile"]));
+  }
 
   async function allow() {
     try {

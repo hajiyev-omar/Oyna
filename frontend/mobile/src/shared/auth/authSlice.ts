@@ -6,25 +6,19 @@ const initialState: AuthState = {
   status: "loading",
   user: null,
   token: null,
-  isNewUser: false,
 };
 
 export const authSlice = createSlice({
   name: "auth",
   initialState,
   reducers: {
-    signedIn: (state, action: PayloadAction<Session>): AuthState => ({
+    signedIn: (_, action: PayloadAction<Session>): AuthState => ({
       status: "ready",
       user: action.payload.user,
       token: action.payload.accessToken,
-      // A token refresh in the middle of filling in the profile must not skip it.
-      isNewUser: state.isNewUser || action.payload.isNewUser,
     }),
     signedOut: (): AuthState => ({ ...initialState, status: "ready" }),
     accountBlocked: (): AuthState => ({ ...initialState, status: "blocked" }),
-    onboardingFinished: (state) => {
-      state.isNewUser = false;
-    },
     restoreStarted: (state) => {
       state.status = "loading";
     },
@@ -39,7 +33,6 @@ export const {
   signedIn,
   signedOut,
   accountBlocked,
-  onboardingFinished,
   restoreStarted,
   restoreFailed,
 } = authSlice.actions;
