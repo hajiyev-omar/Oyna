@@ -101,6 +101,27 @@ export const ru: Translation = {
         Other: "Другое",
       },
     },
+    fields: {
+      subtitle: "Комплексов: {{complexes}} · полей: {{fields}}",
+      search: "Найти комплекс или владельца",
+      all: "Все",
+      empty: "Ничего не найдено",
+      complex: "Комплекс",
+      owner: "Владелец",
+      fields: "Поля",
+      statusTitle: "Статус",
+      hide: "Скрыть",
+      show: "Показать",
+      daysLeft: "{{count}} дн.",
+      reason: "Причина",
+      hideReason: "Причина скрытия",
+      days: "На сколько дней",
+      daysPlaceholder: "Пусто — пока вы не покажете снова",
+      status: {
+        Active: "Активен",
+        Hidden: "Скрыт",
+      },
+    },
   },
   errors: {
     Identity: {
@@ -112,9 +133,12 @@ export const ru: Translation = {
       UserBlocked: "Аккаунт заблокирован.",
     },
     Fields: {
+      ComplexNotFound: "Комплекс не найден. Обновите страницу.",
       ApplicationNotSubmitted: "Эта заявка уже рассмотрена. Обновите страницу.",
     },
     Validation: {
+      Reason: "Причина должна быть от 3 до 500 символов.",
+      Days: "Количество дней: от 1 до 3650.",
       Message: "Сообщение должно быть от 3 до 500 символов.",
       Phone: "Проверьте номер: +994 и 9 цифр.",
       Code: "Код состоит из 6 цифр.",

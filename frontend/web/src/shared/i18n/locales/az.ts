@@ -99,6 +99,27 @@ export const az = {
         Other: "Digər",
       },
     },
+    fields: {
+      subtitle: "{{complexes}} kompleks · {{fields}} meydança",
+      search: "Kompleks və ya sahib axtar",
+      all: "Hamısı",
+      empty: "Heç nə tapılmadı",
+      complex: "Kompleks",
+      owner: "Sahib",
+      fields: "Meydança",
+      statusTitle: "Status",
+      hide: "Gizlət",
+      show: "Aç",
+      daysLeft: "{{count}} gün",
+      reason: "Səbəb",
+      hideReason: "Gizlətmə səbəbi",
+      days: "Neçə gün",
+      daysPlaceholder: "Boşdursa, siz açana qədər",
+      status: {
+        Active: "Aktiv",
+        Hidden: "Gizlədilib",
+      },
+    },
   },
   errors: {
     Identity: {
@@ -110,9 +131,12 @@ export const az = {
       UserBlocked: "Hesab bloklanıb.",
     },
     Fields: {
+      ComplexNotFound: "Kompleks tapılmadı. Səhifəni yeniləyin.",
       ApplicationNotSubmitted: "Bu sorğu artıq yoxlanılıb. Səhifəni yeniləyin.",
     },
     Validation: {
+      Reason: "Səbəb 3–500 simvol olmalıdır.",
+      Days: "Gün sayı 1–3650 olmalıdır.",
       Message: "Mesaj 3–500 simvol olmalıdır.",
       Phone: "Nömrəni yoxlayın: +994 və 9 rəqəm.",
       Code: "Kod 6 rəqəmdən ibarətdir.",

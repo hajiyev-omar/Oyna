@@ -101,6 +101,27 @@ export const en: Translation = {
         Other: "Other",
       },
     },
+    fields: {
+      subtitle: "{{complexes}} complexes · {{fields}} fields",
+      search: "Find a complex or an owner",
+      all: "All",
+      empty: "Nothing found",
+      complex: "Complex",
+      owner: "Owner",
+      fields: "Fields",
+      statusTitle: "Status",
+      hide: "Hide",
+      show: "Show",
+      daysLeft: "{{count}} d",
+      reason: "Reason",
+      hideReason: "Reason for hiding",
+      days: "For how many days",
+      daysPlaceholder: "Empty: until you show it again",
+      status: {
+        Active: "Active",
+        Hidden: "Hidden",
+      },
+    },
   },
   errors: {
     Identity: {
@@ -112,9 +133,12 @@ export const en: Translation = {
       UserBlocked: "The account is blocked.",
     },
     Fields: {
+      ComplexNotFound: "Complex not found. Refresh the page.",
       ApplicationNotSubmitted: "This request is already decided. Reload the page.",
     },
     Validation: {
+      Reason: "The reason must be 3 to 500 characters.",
+      Days: "The number of days must be 1 to 3650.",
       Message: "The message must be 3 to 500 characters.",
       Phone: "Check the number: +994 and 9 digits.",
       Code: "The code has 6 digits.",

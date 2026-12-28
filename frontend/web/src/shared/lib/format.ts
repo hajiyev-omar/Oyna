@@ -26,3 +26,8 @@ const bakuTime = new Intl.DateTimeFormat("ru", {
 export function formatDateTime(iso: string) {
   return bakuTime.format(new Date(iso));
 }
+
+export function daysLeft(iso: string) {
+  const day = 24 * 60 * 60 * 1000;
+  return Math.max(1, Math.ceil((new Date(iso).getTime() - Date.now()) / day));
+}

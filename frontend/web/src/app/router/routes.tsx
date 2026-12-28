@@ -7,6 +7,7 @@ import AdminLoginPage from "@/pages/auth/admin";
 import NotFoundPage from "@/pages/notFound";
 import FieldRequestsPage from "@/pages/admin/fieldRequests";
 import FieldRequestPage from "@/pages/admin/fieldRequests/details";
+import FieldsPage from "@/pages/admin/fields";
 
 const adminPages: RouteObject[] = [
   { path: "/admin", element: <AdminDashboardPage /> },
@@ -20,7 +21,7 @@ const adminPages: RouteObject[] = [
   },
   {
     path: "/admin/fields",
-    element: <AdminPlaceholderPage title="admin.nav.fields" />,
+    element: <FieldsPage />,
   },
   {
     path: "/admin/company-requests",

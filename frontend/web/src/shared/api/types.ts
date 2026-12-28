@@ -101,3 +101,36 @@ export interface FieldRequestReject {
   reason: string;
   message: string;
 }
+
+export type ComplexStatus = "Active" | "Hidden";
+
+export interface Complex {
+  id: string;
+  name: string;
+  companyName: string;
+  fieldCount: number;
+  status: ComplexStatus;
+  // null for a hidden complex: until an admin shows it again
+  hiddenUntil: string | null;
+  hideReason: string | null;
+}
+
+export interface ComplexList {
+  items: Complex[];
+  total: number;
+  fieldTotal: number;
+}
+
+export interface ComplexFilter {
+  search?: string;
+  status?: ComplexStatus;
+}
+
+export interface ComplexShow {
+  id: string;
+  reason: string;
+}
+
+export interface ComplexHide extends ComplexShow {
+  days: number | null;
+}
