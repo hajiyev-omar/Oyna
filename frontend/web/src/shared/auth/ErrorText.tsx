@@ -12,6 +12,7 @@ export function ErrorText({ error }: { error?: ApiError | SerializedError }) {
 
   if ("status" in error) {
     if (error.status === null) key = "errors.Client.Network";
+    if (error.status === 429) key = "errors.Client.TooManyRequests";
     if (error.data?.code) key = `errors.${error.data.code}`;
     attemptsLeft = error.data?.attemptsLeft;
     needed = error.data?.needed;

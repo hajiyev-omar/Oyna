@@ -1,12 +1,16 @@
 import { Navigate, type RouteObject } from "react-router";
 import AdminLayout from "@/app/layouts/adminLayout";
+import OwnerLayout from "@/app/layouts/ownerLayout";
 import { RequireRole } from "@/app/router/RequireRole";
 import AdminDashboardPage from "@/pages/admin/dashboard";
 import ChampionshipsPage from "@/pages/admin/championships";
 import ChampionshipPage from "@/pages/admin/championships/details";
 import EditChampionshipPage from "@/pages/admin/championships/edit";
 import AdminLoginPage from "@/pages/auth/admin";
+import OwnerLoginPage from "@/pages/auth/owner";
 import NotFoundPage from "@/pages/notFound";
+import OwnerApplicationPage from "@/pages/owner/application";
+import StaffPage from "@/pages/owner/staff";
 import FieldRequestsPage from "@/pages/admin/fieldRequests";
 import FieldRequestPage from "@/pages/admin/fieldRequests/details";
 import CompanyRequestsPage from "@/pages/admin/companyRequests";
@@ -84,6 +88,25 @@ export const routes: RouteObject[] = [
   {
     element: <RequireRole role="Admin" loginPath="/admin/login" />,
     children: [{ element: <AdminLayout />, children: adminPages }],
+  },
+  { path: "/owner", element: <Navigate to="/owner/staff" replace /> },
+  { path: "/owner/login", element: <OwnerLoginPage /> },
+  { path: "/owner/become-partner", element: <OwnerLoginPage isNewPartner /> },
+  {
+    element: <RequireRole role="Owner" loginPath="/owner/login" />,
+    children: [
+      {
+        element: <OwnerLayout />,
+        children: [{ path: "/owner/staff", element: <StaffPage /> }],
+      },
+    ],
+  },
+  {
+    // The applicant is not an owner yet.
+    element: <RequireRole loginPath="/owner/become-partner" />,
+    children: [
+      { path: "/owner/application", element: <OwnerApplicationPage /> },
+    ],
   },
   { path: "*", element: <NotFoundPage /> },
 ];

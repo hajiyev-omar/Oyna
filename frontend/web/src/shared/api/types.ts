@@ -22,7 +22,7 @@ export interface CodeSent {
 
 export interface ApiError {
   status: number | null;
-  data?: { code?: string; attemptsLeft?: number; fields?: string[]; needed?: number; games?: number[] };
+  data?: { code?: string; attemptsLeft?: number; fields?: string[]; needed?: number; games?: number[]; missing?: string[] };
 }
 
 export type ApiResult =
@@ -90,10 +90,13 @@ export interface FieldRequest {
   photos: FieldRequestFile[];
 }
 
+export type DocumentKind = "Registration" | "DirectorId" | "Lease";
+
 export interface FieldRequestFile {
   id: string;
-  kind: "Registration" | "DirectorId" | "Lease" | "Photo";
+  kind: DocumentKind | "Photo";
   name: string;
+  sizeBytes: number;
 }
 
 export interface RequestReject {
@@ -666,4 +669,69 @@ export interface GameResultSave extends GameIds {
 
 export interface GameResultRemove extends GameIds {
   resultNo: number;
+}
+
+export interface PartnerField {
+  name: string;
+  format: "5x5" | "6x6" | "7x7" | "8x8" | "11x11";
+  surface: "ArtificialGrass" | "NaturalGrass" | "Parquet" | "Rubber";
+  indoor: boolean;
+  lengthMeters: number | null;
+  widthMeters: number | null;
+  // null only while the owner types
+  pricePerHourMinor: number | null;
+}
+
+export interface PartnerForm {
+  companyName: string | null;
+  voen: string | null;
+  directorName: string | null;
+  complexName: string | null;
+  address: string | null;
+  district: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  amenities: string[] | null;
+  opensAt: string | null;
+  closesAt: string | null;
+  fields: PartnerField[] | null;
+}
+
+export interface PartnerApplication {
+  id: string;
+  number: number;
+  status: "Draft" | RequestStatus;
+  form: PartnerForm;
+  documents: FieldRequestFile[];
+  photos: FieldRequestFile[];
+  savedAt: string;
+  submittedAt: string | null;
+  // The last one. It stays while a rejected application is corrected.
+  decision: {
+    approved: boolean;
+    reason: string | null;
+    message: string | null;
+  } | null;
+}
+
+export interface OwnerComplex {
+  id: string;
+  name: string;
+}
+
+export type StaffRole = "Scanner" | "Manager";
+
+export interface NewStaffMember {
+  complexId: string;
+  phone: string;
+  name: string;
+  role: StaffRole;
+}
+
+export interface StaffMember extends NewStaffMember {
+  id: string;
+  complexName: string;
+  scansThisMonth: number;
+  // null until the first use of the scanner
+  lastActiveAt: string | null;
 }

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Panel } from "@/shared/ui/panel";
 import type { FormProps } from "../form";
-import { MoneyField } from "../../components/NumberField";
+import { MoneyField } from "@/shared/ui/number-field";
 
 const prizes = ["first", "second", "third"] as const;
 

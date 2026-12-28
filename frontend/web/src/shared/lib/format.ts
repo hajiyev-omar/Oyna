@@ -27,6 +27,20 @@ export function formatDateTime(iso: string) {
   return bakuTime.format(new Date(iso));
 }
 
+const bakuHour = new Intl.DateTimeFormat("ru", {
+  timeStyle: "short",
+  timeZone: "Asia/Baku",
+});
+
+export function formatTime(iso: string) {
+  return bakuHour.format(new Date(iso));
+}
+
+export function formatFileSize(bytes: number) {
+  const megabytes = bytes / 1024 / 1024;
+  return `${formatNumber(Math.max(0.1, Math.round(megabytes * 10) / 10))} MB`;
+}
+
 export function daysLeft(iso: string) {
   const day = 24 * 60 * 60 * 1000;
   return Math.max(1, Math.ceil((new Date(iso).getTime() - Date.now()) / day));

@@ -8,7 +8,7 @@ import type { Championship, Game, GameResult } from "@/shared/api/types";
 import { Select } from "@/shared/ui/select";
 import { SmallButton } from "@/shared/ui/small-button";
 import { FormError } from "../../components/FormError";
-import { NumberField } from "../../components/NumberField";
+import { NumberField } from "@/shared/ui/number-field";
 import { SquadGoals, type Goals } from "./SquadGoals";
 
 type Team = { id: string; name: string };

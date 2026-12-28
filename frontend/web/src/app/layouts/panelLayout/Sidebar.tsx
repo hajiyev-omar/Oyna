@@ -1,43 +1,45 @@
-import { LogOut } from "lucide-react";
+import { LogOut, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { NavLink } from "react-router";
 import { useSignOutMutation } from "@/shared/api/authApi";
-import { useGetDashboardQuery } from "@/shared/api/dashboardApi";
 import { useAuth } from "@/shared/auth/authSlice";
 import { maskPhone } from "@/shared/lib/phone";
 import { cn } from "@/shared/lib/utils";
 import { Logo } from "@/shared/ui/logo";
-import { adminNav } from "./nav";
 
-export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+export interface PanelProps {
+  role: string;
+  title: string;
+  person: string;
+  nav: readonly { path: string; label: string; icon: LucideIcon }[];
+  // A number next to a menu item, by its path
+  badges?: Record<string, number | undefined>;
+}
+
+export function Sidebar({
+  role,
+  title,
+  person,
+  nav,
+  badges = {},
+  onNavigate,
+}: PanelProps & { onNavigate?: () => void }) {
   const { t } = useTranslation();
   const { user } = useAuth();
-  // The dashboard page shows the same answer, so this also updates its numbers.
-  const { data } = useGetDashboardQuery(undefined, {
-    pollingInterval: 60_000,
-    refetchOnFocus: true,
-  });
   const [signOut, { isError: signOutFailed }] = useSignOutMutation();
-
-  const badges: Record<string, number | undefined> = {
-    "/admin/field-requests": data?.fields?.waitingApplications,
-    "/admin/company-requests": data?.companies?.waitingApplications,
-    "/admin/disputes": data?.disputes?.open,
-    "/admin/forum-reports": data?.forum?.openComplaints,
-  };
 
   return (
     <div className="flex h-full flex-col gap-6 overflow-y-auto bg-ink px-4 py-7 text-on-ink">
       <div className="flex flex-col gap-1.5 px-3">
         <Logo />
         <p className="mt-1.5 text-xs leading-[15px] font-semibold tracking-wider text-on-ink-muted">
-          {t("admin.role")}
+          {role}
         </p>
-        <p className="text-sm leading-[17px] font-semibold">{t("admin.platform")}</p>
+        <p className="text-sm leading-[17px] font-semibold">{title}</p>
       </div>
 
       <nav aria-label={t("admin.menu")} className="flex flex-col gap-1">
-        {adminNav.map((item) => (
+        {nav.map((item) => (
           <NavLink
             key={item.path}
             to={item.path}
@@ -69,10 +71,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         )}
         <div className="flex items-center gap-2.5 rounded-xl bg-ink-raised p-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-ink-avatar text-xs font-semibold">
-            {t("admin.moderator").charAt(0)}
+            {person.charAt(0)}
           </div>
           <div className="flex min-w-0 flex-1 flex-col">
-            <span className="text-sm font-semibold">{t("admin.moderator")}</span>
+            <span className="text-sm font-semibold">{person}</span>
             <span className="text-xs text-on-ink-muted">{user && maskPhone(user.phone)}</span>
           </div>
           <button

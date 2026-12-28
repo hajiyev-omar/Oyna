@@ -2,6 +2,8 @@ import type { Translation } from "./az";
 
 export const en: Translation = {
   common: {
+    uploading: "Uploading…",
+    chooseFile: "Choose file",
     next: "Next",
     loading: "Loading…",
     retry: "Try again",
@@ -58,7 +60,8 @@ export const en: Translation = {
       archive: "Archive",
       open: "Open",
       fieldsCount: "fields: {{count}}",
-      reviewTime: "Average review time: {{hours}} h. The goal is under 48 hours.",
+      reviewTime:
+        "Average review time: {{hours}} h. The goal is under 48 hours.",
       subtitle: "New partners and address or photo changes",
       request: "Request",
       company: "Company",
@@ -296,7 +299,8 @@ export const en: Translation = {
       },
     },
     settings: {
-      subtitle: "Rules for all fields and players · changes apply only to new matches",
+      subtitle:
+        "Rules for all fields and players · changes apply only to new matches",
       history: "Change history",
       noHistory: "No changes yet",
       date: "Date",
@@ -320,7 +324,8 @@ export const en: Translation = {
         autoBlockNoShows: "Automatic block",
       },
       hints: {
-        freeCancellationHours: "Free before the match; later only if the place is taken",
+        freeCancellationHours:
+          "Free before the match; later only if the place is taken",
         activeMatchLimit: "How many matches a player has at one time",
         holdMinutes: "The time is held this long while a match is created",
         minLeadMinutes: "Before the start",
@@ -412,7 +417,8 @@ export const en: Translation = {
       groups: "Groups",
       group: "Group {{name}}",
       teamOrder: "Order of the teams",
-      noGroups: "The groups are formed after the registration closes. Teams are divided by rating.",
+      noGroups:
+        "The groups are formed after the registration closes. Teams are divided by rating.",
       applications: {
         team: "Team",
         captain: "Captain",
@@ -458,7 +464,8 @@ export const en: Translation = {
       deleteQuestion: "Delete the draft?",
       notSaved: "Changes are not saved",
       draftNote: "After publishing only the name, dates and fields can change.",
-      publishedNote: "The championship is published. Only the enabled inputs can change.",
+      publishedNote:
+        "The championship is published. Only the enabled inputs can change.",
       busy: "busy:",
       complexHidden: "hidden from players",
       noField: "no field of this format",
@@ -509,7 +516,160 @@ export const en: Translation = {
       },
     },
   },
+  owner: {
+    role: "OWNER PANEL",
+    person: "Owner",
+    nav: {
+      staff: "Staff",
+      application: "Partner application",
+    },
+    login: {
+      title: "Owner panel",
+      slogan: "Bring your field to Oyna",
+      sloganText: "Bookings, matches and QR entry in one panel.",
+      notPartner: "Is your field not on Oyna yet?",
+      becomePartner: "Become a partner",
+      partnerTitle: "Become a partner",
+      partnerText: "Sign in and fill in the application.",
+      isPartner: "Already a partner?",
+    },
+    staff: {
+      subtitle:
+        "Scanner — only checks QR · Manager — schedule and own bookings",
+      new: "New staff member",
+      name: "Name",
+      phone: "Phone",
+      complex: "Complex",
+      role: "Role",
+      add: "Add",
+      hint: "The person signs in to the Oyna Scanner app with this number and an SMS code. Tell them yourself: no invitation is sent yet.",
+      person: "Person",
+      scans: "Scans this month",
+      lastActive: "Last active",
+      status: "Status",
+      active: "Active",
+      waiting: "Waiting",
+      remove: "Remove",
+      removeQuestion:
+        "Remove {{name}}? They will no longer be able to scan at {{complex}}.",
+      empty: "No staff yet",
+      roles: {
+        Scanner: "Scanner",
+        Manager: "Manager",
+      },
+    },
+    status: {
+      title: "Application status",
+      sentAt: "Sent",
+      number: "Application number",
+      company: "Company",
+      edit: "Correct",
+      openPanel: "Open the panel",
+      another: "Add another complex",
+      preparing: "The panel is being prepared, wait a few seconds…",
+      Submitted: {
+        title: "In review",
+        text: "A moderator is checking your documents. It usually takes 1–2 working days. The result will appear on this page.",
+      },
+      Approved: {
+        title: "Approved",
+        text: "Your complex is visible on Oyna. Add your staff.",
+      },
+      Rejected: {
+        title: "Rejected",
+        text: "Read the reason, correct it and send again.",
+      },
+    },
+    application: {
+      title: "Partner application",
+      subtitle:
+        "4 steps, about 10 minutes. You can stop at any time and continue later.",
+      saved: "Draft saved",
+      notSaved: "Changes are not saved yet",
+      panel: "Panel",
+      step: "Step",
+      next: "Continue",
+      send: "Send application",
+      choose: "Choose",
+      voenHint: "10 digits",
+      documentsHint:
+        "PDF, JPG or PNG, up to 10 MB each. Only an Oyna moderator sees the documents.",
+      bothSides: "Both sides, in one file",
+      fileTypes: "PDF, JPG or PNG",
+      uploaded: "Uploaded",
+      delete: "Delete",
+      mapHint: "Click where the entrance is. The point can be dragged.",
+      nextDay: "next day",
+      priceHint: "The price is information for players, they pay at the field.",
+      fieldName: "Field {{number}}",
+      addField: "Add a field",
+      addPhoto: "Add a photo",
+      photosHint: "JPG or PNG, up to 10 MB · {{count}} / 10",
+      steps: {
+        company: "Company and VÖEN",
+        documents: "Documents",
+        complex: "First complex",
+        contract: "Contract",
+      },
+      fields: {
+        companyName: "Company name",
+        voen: "VÖEN",
+        directorName: "Director's full name",
+        complexName: "Complex name",
+        address: "Address",
+        district: "District",
+        latitude: "Point on the map",
+        amenities: "Amenities",
+        opensAt: "Opens",
+        closesAt: "Closes",
+        fields: "Fields",
+        photos: "Photos",
+        Registration: "State registration certificate",
+        DirectorId: "Director's identity card",
+        Lease: "Ownership or lease contract",
+      },
+      field: {
+        name: "Field name",
+        format: "Format",
+        surface: "Surface",
+        price: "Price per hour",
+        length: "Length, m",
+        width: "Width, m",
+        indoor: "Indoor field",
+      },
+      surfaces: {
+        ArtificialGrass: "Artificial grass",
+        NaturalGrass: "Natural grass",
+        Parquet: "Parquet",
+        Rubber: "Rubber",
+      },
+      amenities: {
+        Shower: "Shower",
+        Parking: "Parking",
+        Lighting: "Lighting",
+        ChangingRoom: "Changing room",
+        Cafe: "Cafe",
+        Stands: "Stands",
+      },
+      contract: {
+        payment:
+          "Oyna takes no payments: players see the price in the app and pay at the field.",
+        entry: "Your staff check the QR codes of players at the entrance.",
+        cancellation:
+          "The rules for leaving a match are the same on the whole platform.",
+        documents:
+          "The information is true, only an Oyna moderator sees the documents.",
+        accept: "I have read and accept the terms",
+      },
+    },
+  },
   errors: {
+    Access: {
+      ComplexNotFound: "The complex was not found. Reload the page.",
+      AlreadyStaff:
+        "This number already works at the complex with another name or role. Remove it first.",
+      StaffNotFound: "The person was not found. Reload the page.",
+    },
     Identity: {
       AccountNotFound: "User not found.",
       CannotBlockSelf: "You cannot block your own account.",
@@ -523,9 +683,16 @@ export const en: Translation = {
       UserBlocked: "The account is blocked.",
     },
     Fields: {
+      ApplicationNotFound: "Save the draft first.",
+      ApplicationLocked: "The application was already sent. Reload the page.",
+      ApplicationIncomplete: "Fill in:",
+      FileTooLarge: "The file is over 10 MB — make it smaller and upload again",
+      FileTypeNotAllowed: "This type of file is not allowed",
+      TooManyPhotos: "At most 10 photos.",
       FieldNotFound: "The field is not found or hidden.",
       ComplexNotFound: "Complex not found. Refresh the page.",
-      ApplicationNotSubmitted: "This request is already decided. Reload the page.",
+      ApplicationNotSubmitted:
+        "This request is already decided. Reload the page.",
     },
     Companies: {
       ApplicationNotFound: "Request not found. Refresh the page.",
@@ -546,46 +713,59 @@ export const en: Translation = {
       OwnCase: "This is about you. Another admin has to decide.",
     },
     Settings: {
-      VersionConflict: "Another admin has already changed the settings. Check the new values and confirm again.",
+      VersionConflict:
+        "Another admin has already changed the settings. Check the new values and confirm again.",
     },
     Championships: {
       GameNotFound: "Game not found. Refresh the page.",
-      FieldNotSuitable: "This field does not fit: another complex, another format or it is hidden.",
+      FieldNotSuitable:
+        "This field does not fit: another complex, another format or it is hidden.",
       OutsideOpeningHours: "The field is closed at this time.",
       InvalidStart: "A game must start in the future, at :00 or :30.",
       OutsideDays: "This day is not a day of the championship.",
       TooFarAhead: "This day is too far, choose up to 60 days ahead.",
       SlotTaken: "This time is already taken.",
       TeamBusy: "One of the teams plays another game at this time.",
-      WrongOrder: "A play-off game must start after the games before it are over:",
-      SlotPending: "The last change of the time is not finished yet. Wait a moment.",
+      WrongOrder:
+        "A play-off game must start after the games before it are over:",
+      SlotPending:
+        "The last change of the time is not finished yet. Wait a moment.",
       HasResult: "The game has a result. Remove it first.",
       PenaltiesNeeded: "A draw in the play-off needs penalties with a winner.",
       PenaltiesNotAllowed: "Penalties are only for a draw in the play-off.",
-      GoalsNotFit: "There are more goals than in the score of the team, or a player is not in the squad.",
-      ResultConflict: "Another admin has already changed the result. Close the form and open it again.",
+      GoalsNotFit:
+        "There are more goals than in the score of the team, or a player is not in the squad.",
+      ResultConflict:
+        "Another admin has already changed the result. Close the form and open it again.",
       GameNotStarted: "The game has not started yet.",
       TeamsUnknown: "The teams are not known yet.",
-      NextGamePlayed: "The next game has already begun. Remove its result or time first:",
+      NextGamePlayed:
+        "The next game has already begun. Remove its result or time first:",
       ApplicationNotFound: "Application not found. Refresh the page.",
       ApplicationDecided: "This application is already decided.",
       Full: "All places are taken.",
       NotInTeam: "Some players have left the team. Reject the application.",
       GroupsFormed: "The groups are already formed.",
       ApplicationsWaiting: "Decide the waiting applications first.",
-      NotEnoughTeams: "Not enough teams, at least {{needed}} are needed. Reopen the registration or cancel the championship.",
+      NotEnoughTeams:
+        "Not enough teams, at least {{needed}} are needed. Reopen the registration or cancel the championship.",
       NotFound: "Championship not found.",
-      VersionConflict: "Another admin has already changed the championship. Refresh the page.",
+      VersionConflict:
+        "Another admin has already changed the championship. Refresh the page.",
       FieldsLocked: "These fields cannot change any more:",
-      WrongStatus: "The status of the championship has already changed. Refresh the page.",
+      WrongStatus:
+        "The status of the championship has already changed. Refresh the page.",
       Incomplete: "Fill in these fields:",
       FormInvalid: "Check these fields, the values do not fit together:",
       ComplexNotFound: "Complex not found. Refresh the page.",
-      CorporateNotAvailable: "There are no corporate teams yet, so this championship cannot be published.",
+      CorporateNotAvailable:
+        "There are no corporate teams yet, so this championship cannot be published.",
       RequestIdReused: "This draft already exists. Open the list.",
       GamesOutside: "Some games are outside of these dates. Move them first.",
     },
     Validation: {
+      Voen: "The VÖEN is 10 digits.",
+      ClosesAt: "Check the closing time.",
       ScoreA: "The score must be 0–99.",
       ScoreB: "The score must be 0–99.",
       PenaltiesA: "Penalties must be 0–99.",
@@ -595,7 +775,8 @@ export const en: Translation = {
       RegistrationUntil: "Check the last day of registration.",
       Name: "A name must be 3–80 characters.",
       ComplexIds: "You can choose at most 20 complexes.",
-      Search: "Type at least 2 letters of a name, a full number or its last 2 to 9 digits.",
+      Search:
+        "Type at least 2 letters of a name, a full number or its last 2 to 9 digits.",
       Reason: "The reason must be 3 to 500 characters.",
       Days: "The number of days must be 1 to 3650.",
       Message: "The message must be 3 to 500 characters.",
@@ -603,6 +784,7 @@ export const en: Translation = {
       Code: "The code has 6 digits.",
     },
     Client: {
+      TooManyRequests: "Too many requests. Try again in a minute.",
       Network: "Cannot reach the server. Try again.",
       Unknown: "Something went wrong. Try again.",
     },

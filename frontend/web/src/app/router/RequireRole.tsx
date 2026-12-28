@@ -7,7 +7,8 @@ import { LoadError } from "@/shared/ui/load-error";
 import { Loading } from "@/shared/ui/loading";
 
 interface Props {
-  role: Role;
+  // Without a role it is enough to be signed in.
+  role?: Role;
   loginPath: string;
 }
 
@@ -17,8 +18,9 @@ export function RequireRole({ role, loginPath }: Props) {
   const [restoreSession] = useRestoreSessionMutation();
 
   if (status === "loading") return <Loading />;
-  if (status === "error") return <LoadError text={t("errors.Client.Network")} onRetry={() => restoreSession()} />;
+  // A signed-in user keeps the page: the next request tries again.
+  if (status === "error" && !user) return <LoadError text={t("errors.Client.Network")} onRetry={() => restoreSession()} />;
 
-  if (user?.roles.includes(role)) return <Outlet />;
+  if (user && (!role || user.roles.includes(role))) return <Outlet />;
   return <Navigate to={loginPath} replace />;
 }

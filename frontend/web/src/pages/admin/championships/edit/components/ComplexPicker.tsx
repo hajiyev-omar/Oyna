@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useGetComplexesQuery } from "@/shared/api/complexesApi";
-import { cn } from "@/shared/lib/utils";
+import { Chip } from "@/shared/ui/chip";
 import { LoadError } from "@/shared/ui/load-error";
 import { Loading } from "@/shared/ui/loading";
 import type { FormProps } from "../form";
@@ -34,18 +34,13 @@ export function ComplexPicker({ form, change, isLocked }: FormProps) {
       </legend>
       <div className="flex flex-wrap gap-2">
         {complexes.map(({ id, name }) => (
-          <button
+          <Chip
             key={id}
-            type="button"
-            aria-pressed={complexIds.includes(id)}
+            isActive={complexIds.includes(id)}
             onClick={() => toggle(id)}
-            className={cn(
-              "h-9 rounded-full border px-3.5 text-sm font-medium disabled:opacity-60 pointer-coarse:h-11",
-              complexIds.includes(id) && "border-ink bg-ink text-on-ink",
-            )}
           >
             {name}
-          </button>
+          </Chip>
         ))}
       </div>
     </fieldset>

@@ -1,5 +1,7 @@
 export const az = {
   common: {
+    uploading: "Yüklənir…",
+    chooseFile: "Fayl seç",
     next: "Növbəti",
     loading: "Yüklənir…",
     retry: "Yenidən cəhd et",
@@ -56,7 +58,8 @@ export const az = {
       archive: "Arxiv",
       open: "Bax",
       fieldsCount: "{{count}} meydança",
-      reviewTime: "Orta yoxlama müddəti: {{hours}} saat. Hədəf — 48 saatdan az.",
+      reviewTime:
+        "Orta yoxlama müddəti: {{hours}} saat. Hədəf — 48 saatdan az.",
       subtitle: "Yeni partnyorlar və ünvan/şəkil dəyişiklikləri",
       request: "Sorğu",
       company: "Şirkət",
@@ -294,7 +297,8 @@ export const az = {
       },
     },
     settings: {
-      subtitle: "Bütün meydançalar və oyunçular üçün qaydalar · dəyişiklik yalnız yeni matçlara aiddir",
+      subtitle:
+        "Bütün meydançalar və oyunçular üçün qaydalar · dəyişiklik yalnız yeni matçlara aiddir",
       history: "Dəyişikliklər tarixçəsi",
       noHistory: "Hələ dəyişiklik olmayıb",
       date: "Tarix",
@@ -318,7 +322,8 @@ export const az = {
         autoBlockNoShows: "Avtomatik blok",
       },
       hints: {
-        freeCancellationHours: "Matçdan əvvəl cəriməsizdir; sonra yalnız yer tutulsa",
+        freeCancellationHours:
+          "Matçdan əvvəl cəriməsizdir; sonra yalnız yer tutulsa",
         activeMatchLimit: "Bir oyunçu eyni vaxtda ən çox",
         holdMinutes: "Matç yaradılarkən vaxt bu qədər tutulur",
         minLeadMinutes: "Başlanğıcdan əvvəl",
@@ -404,13 +409,15 @@ export const az = {
       reopen: "Qeydiyyatı yenidən aç",
       cancel: "Çempionatı ləğv et",
       formGroups: "Qrupları formalaşdır",
-      formGroupsQuestion: "Qruplar formalaşdırılsın? Bunu geri qaytarmaq olmaz.",
+      formGroupsQuestion:
+        "Qruplar formalaşdırılsın? Bunu geri qaytarmaq olmaz.",
       decideFirst: "Əvvəlcə gözləyən sorğulara baxın: {{count}}.",
       noApplications: "Hələ sorğu yoxdur",
       groups: "Qruplar",
       group: "{{name}} qrupu",
       teamOrder: "Komandaların sırası",
-      noGroups: "Qruplar qeydiyyat bağlandıqdan sonra formalaşır. Komandalar reytinqə görə bölünür.",
+      noGroups:
+        "Qruplar qeydiyyat bağlandıqdan sonra formalaşır. Komandalar reytinqə görə bölünür.",
       applications: {
         team: "Komanda",
         captain: "Kapitan",
@@ -455,8 +462,10 @@ export const az = {
       delete: "Sil",
       deleteQuestion: "Qaralama silinsin?",
       notSaved: "Dəyişikliklər saxlanılmayıb",
-      draftNote: "Dərc etdikdən sonra yalnız ad, tarixlər və meydançalar dəyişir.",
-      publishedNote: "Çempionat dərc olunub. Yalnız açıq qalan sahələr dəyişir.",
+      draftNote:
+        "Dərc etdikdən sonra yalnız ad, tarixlər və meydançalar dəyişir.",
+      publishedNote:
+        "Çempionat dərc olunub. Yalnız açıq qalan sahələr dəyişir.",
       busy: "dolu vaxtlar:",
       complexHidden: "oyunçulardan gizlədilib",
       noField: "bu formatda meydança yoxdur",
@@ -507,7 +516,159 @@ export const az = {
       },
     },
   },
+  owner: {
+    role: "SAHIB PANELI",
+    person: "Sahib",
+    nav: {
+      staff: "İşçilər",
+      application: "Partnyor sorğusu",
+    },
+    login: {
+      title: "Sahib paneli",
+      slogan: "Meydançanızı Oyna-ya qoşun",
+      sloganText: "Bron, matçlar və QR ilə giriş bir paneldə.",
+      notPartner: "Meydançanız hələ Oyna-da deyil?",
+      becomePartner: "Partnyor ol",
+      partnerTitle: "Partnyor ol",
+      partnerText: "Daxil olun və sorğunu doldurun.",
+      isPartner: "Artıq partnyorsunuz?",
+    },
+    staff: {
+      subtitle: "Skaner — yalnız QR yoxlayır · Menecer — cədvəl və öz bronları",
+      new: "Yeni işçi",
+      name: "Ad",
+      phone: "Telefon",
+      complex: "Kompleks",
+      role: "Rol",
+      add: "Əlavə et",
+      hint: "İşçi Oyna Skaner tətbiqinə bu nömrə və SMS kodu ilə daxil olur. Özünüz xəbər verin: dəvət SMS-i hələ göndərilmir.",
+      person: "İşçi",
+      scans: "Bu ay skan",
+      lastActive: "Son aktivlik",
+      status: "Status",
+      active: "Aktiv",
+      waiting: "Gözlənilir",
+      remove: "Sil",
+      removeQuestion:
+        "{{name}} silinsin? {{complex}} kompleksində daha skan edə bilməyəcək.",
+      empty: "Hələ işçi yoxdur",
+      roles: {
+        Scanner: "Skaner",
+        Manager: "Menecer",
+      },
+    },
+    status: {
+      title: "Sorğunun statusu",
+      sentAt: "Göndərildi",
+      number: "Sorğu nömrəsi",
+      company: "Şirkət",
+      edit: "Düzəlt",
+      openPanel: "Panelə keç",
+      another: "Başqa kompleks əlavə et",
+      preparing: "Panel hazırlanır, bir neçə saniyə gözləyin…",
+      Submitted: {
+        title: "Yoxlanılır",
+        text: "Moderator sənədlərinizi yoxlayır. Adətən 1–2 iş günü çəkir. Nəticə bu səhifədə görünəcək.",
+      },
+      Approved: {
+        title: "Təsdiqləndi",
+        text: "Kompleksiniz Oyna-da görünür. İşçiləri əlavə edin.",
+      },
+      Rejected: {
+        title: "Rədd edildi",
+        text: "Səbəbi oxuyun, düzəldin və yenidən göndərin.",
+      },
+    },
+    application: {
+      title: "Partnyor sorğusu",
+      subtitle:
+        "4 addım, təxminən 10 dəqiqə. İstənilən vaxt dayanıb sonra davam edə bilərsiniz.",
+      saved: "Qaralama saxlanıldı",
+      notSaved: "Dəyişikliklər hələ saxlanılmayıb",
+      panel: "Panel",
+      step: "Addım",
+      next: "Davam et",
+      send: "Sorğunu göndər",
+      choose: "Seçin",
+      voenHint: "10 rəqəm",
+      documentsHint:
+        "PDF, JPG və ya PNG, hər biri 10 MB-a qədər. Sənədləri yalnız Oyna moderatoru görür.",
+      bothSides: "Hər iki tərəf, bir faylda",
+      fileTypes: "PDF, JPG və ya PNG",
+      uploaded: "Yükləndi",
+      delete: "Sil",
+      mapHint: "Xəritədə girişin yerinə klikləyin. Nöqtəni dartmaq olar.",
+      nextDay: "növbəti gün",
+      priceHint: "Qiymət oyunçular üçün məlumatdır, ödəniş meydançada olur.",
+      fieldName: "Meydança №{{number}}",
+      addField: "Meydança əlavə et",
+      addPhoto: "Şəkil əlavə et",
+      photosHint: "JPG və ya PNG, 10 MB-a qədər · {{count}} / 10",
+      steps: {
+        company: "Şirkət və VÖEN",
+        documents: "Sənədlər",
+        complex: "İlk kompleks",
+        contract: "Müqavilə",
+      },
+      fields: {
+        companyName: "Şirkətin adı",
+        voen: "VÖEN",
+        directorName: "Direktorun adı və soyadı",
+        complexName: "Kompleksin adı",
+        address: "Ünvan",
+        district: "Rayon",
+        latitude: "Xəritədəki nöqtə",
+        amenities: "İmkanlar",
+        opensAt: "Açılır",
+        closesAt: "Bağlanır",
+        fields: "Meydançalar",
+        photos: "Şəkillər",
+        Registration: "Dövlət qeydiyyatı haqqında şəhadətnamə",
+        DirectorId: "Direktorun şəxsiyyət vəsiqəsi",
+        Lease: "Mülkiyyət və ya icarə müqaviləsi",
+      },
+      field: {
+        name: "Meydançanın adı",
+        format: "Format",
+        surface: "Örtük",
+        price: "1 saatın qiyməti",
+        length: "Uzunluq, m",
+        width: "En, m",
+        indoor: "Qapalı meydança",
+      },
+      surfaces: {
+        ArtificialGrass: "Süni ot",
+        NaturalGrass: "Təbii ot",
+        Parquet: "Parket",
+        Rubber: "Rezin",
+      },
+      amenities: {
+        Shower: "Duş",
+        Parking: "Parkinq",
+        Lighting: "İşıqlandırma",
+        ChangingRoom: "Soyunma otağı",
+        Cafe: "Kafe",
+        Stands: "Tribuna",
+      },
+      contract: {
+        payment:
+          "Oyna ödəniş qəbul etmir: oyunçular qiyməti tətbiqdə görür və meydançada ödəyir.",
+        entry: "Oyunçuların QR kodunu girişdə meydançanın işçisi yoxlayır.",
+        cancellation:
+          "Oyunçuların matçdan çıxma qaydası bütün platforma üçün eynidir.",
+        documents:
+          "Məlumatlar doğrudur, sənədləri yalnız Oyna moderatoru görür.",
+        accept: "Şərtləri oxudum və qəbul edirəm",
+      },
+    },
+  },
   errors: {
+    Access: {
+      ComplexNotFound: "Kompleks tapılmadı. Səhifəni yeniləyin.",
+      AlreadyStaff:
+        "Bu nömrə artıq bu kompleksdə başqa ad və ya rolla işləyir. Əvvəlcə onu silin.",
+      StaffNotFound: "İşçi tapılmadı. Səhifəni yeniləyin.",
+    },
     Identity: {
       AccountNotFound: "İstifadəçi tapılmadı.",
       CannotBlockSelf: "Öz hesabınızı bloklaya bilməzsiniz.",
@@ -521,6 +682,12 @@ export const az = {
       UserBlocked: "Hesab bloklanıb.",
     },
     Fields: {
+      ApplicationNotFound: "Əvvəlcə qaralamanı saxlayın.",
+      ApplicationLocked: "Sorğu artıq göndərilib. Səhifəni yeniləyin.",
+      ApplicationIncomplete: "Bunları doldurun:",
+      FileTooLarge: "Fayl 10 MB-dan böyükdür — kiçildib yenidən yükləyin",
+      FileTypeNotAllowed: "Bu fayl növü uyğun deyil",
+      TooManyPhotos: "Ən çox 10 şəkil olar.",
       FieldNotFound: "Meydança tapılmadı və ya gizlədilib.",
       ComplexNotFound: "Kompleks tapılmadı. Səhifəni yeniləyin.",
       ApplicationNotSubmitted: "Bu sorğu artıq yoxlanılıb. Səhifəni yeniləyin.",
@@ -544,11 +711,13 @@ export const az = {
       OwnCase: "Bu iş sizə aiddir. Qərarı başqa admin verməlidir.",
     },
     Settings: {
-      VersionConflict: "Başqa admin tənzimləmələri artıq dəyişib. Yeni qiymətləri yoxlayın və yenidən təsdiqləyin.",
+      VersionConflict:
+        "Başqa admin tənzimləmələri artıq dəyişib. Yeni qiymətləri yoxlayın və yenidən təsdiqləyin.",
     },
     Championships: {
       GameNotFound: "Oyun tapılmadı. Səhifəni yeniləyin.",
-      FieldNotSuitable: "Bu meydança uyğun deyil: başqa kompleks, başqa format və ya gizlədilib.",
+      FieldNotSuitable:
+        "Bu meydança uyğun deyil: başqa kompleks, başqa format və ya gizlədilib.",
       OutsideOpeningHours: "Meydança bu vaxt bağlıdır.",
       InvalidStart: "Oyun gələcəkdə, tam və ya yarım saatda başlamalıdır.",
       OutsideDays: "Bu gün çempionatın günlərinə daxil deyil.",
@@ -558,32 +727,43 @@ export const az = {
       WrongOrder: "Pley-off oyunu əvvəlki oyunlar bitəndən sonra başlamalıdır:",
       SlotPending: "Əvvəlki vaxt dəyişikliyi hələ bitməyib. Bir az gözləyin.",
       HasResult: "Oyunun nəticəsi var. Əvvəlcə nəticəni silin.",
-      PenaltiesNeeded: "Pley-offda heç-heçə olanda qalibi olan penaltilər lazımdır.",
-      PenaltiesNotAllowed: "Penaltilər yalnız pley-offda heç-heçə olanda yazılır.",
-      GoalsNotFit: "Qollar komandanın hesabından çoxdur və ya oyunçu heyətdə deyil.",
-      ResultConflict: "Başqa admin nəticəni artıq dəyişib. Formanı bağlayıb yenidən açın.",
+      PenaltiesNeeded:
+        "Pley-offda heç-heçə olanda qalibi olan penaltilər lazımdır.",
+      PenaltiesNotAllowed:
+        "Penaltilər yalnız pley-offda heç-heçə olanda yazılır.",
+      GoalsNotFit:
+        "Qollar komandanın hesabından çoxdur və ya oyunçu heyətdə deyil.",
+      ResultConflict:
+        "Başqa admin nəticəni artıq dəyişib. Formanı bağlayıb yenidən açın.",
       GameNotStarted: "Oyun hələ başlamayıb.",
       TeamsUnknown: "Komandalar hələ məlum deyil.",
-      NextGamePlayed: "Növbəti oyun artıq başlayıb. Əvvəlcə onun nəticəsini və ya vaxtını silin:",
+      NextGamePlayed:
+        "Növbəti oyun artıq başlayıb. Əvvəlcə onun nəticəsini və ya vaxtını silin:",
       ApplicationNotFound: "Sorğu tapılmadı. Səhifəni yeniləyin.",
       ApplicationDecided: "Bu sorğuya artıq baxılıb.",
       Full: "Bütün yerlər tutulub.",
       NotInTeam: "Bəzi oyunçular komandadan çıxıb. Sorğunu rədd edin.",
       GroupsFormed: "Qruplar artıq formalaşıb.",
       ApplicationsWaiting: "Əvvəlcə gözləyən sorğulara baxın.",
-      NotEnoughTeams: "Komanda azdır, ən azı {{needed}} lazımdır. Qeydiyyatı yenidən açın və ya çempionatı ləğv edin.",
+      NotEnoughTeams:
+        "Komanda azdır, ən azı {{needed}} lazımdır. Qeydiyyatı yenidən açın və ya çempionatı ləğv edin.",
       NotFound: "Çempionat tapılmadı.",
-      VersionConflict: "Başqa admin çempionatı artıq dəyişib. Səhifəni yeniləyin.",
+      VersionConflict:
+        "Başqa admin çempionatı artıq dəyişib. Səhifəni yeniləyin.",
       FieldsLocked: "Bu sahələri artıq dəyişmək olmaz:",
       WrongStatus: "Çempionatın statusu artıq dəyişib. Səhifəni yeniləyin.",
       Incomplete: "Bu sahələri doldurun:",
       FormInvalid: "Bu sahələri yoxlayın, qiymətlər bir-birinə uyğun deyil:",
       ComplexNotFound: "Kompleks tapılmadı. Səhifəni yeniləyin.",
-      CorporateNotAvailable: "Korporativ komandalar hələ yoxdur, belə çempionatı dərc etmək olmaz.",
+      CorporateNotAvailable:
+        "Korporativ komandalar hələ yoxdur, belə çempionatı dərc etmək olmaz.",
       RequestIdReused: "Bu qaralama artıq yaradılıb. Siyahını açın.",
-      GamesOutside: "Bəzi oyunlar bu tarixlərdən kənarda qalır. Əvvəlcə onları köçürün.",
+      GamesOutside:
+        "Bəzi oyunlar bu tarixlərdən kənarda qalır. Əvvəlcə onları köçürün.",
     },
     Validation: {
+      Voen: "VÖEN 10 rəqəmdir.",
+      ClosesAt: "Bağlanma saatını yoxlayın.",
       ScoreA: "Hesab 0–99 olmalıdır.",
       ScoreB: "Hesab 0–99 olmalıdır.",
       PenaltiesA: "Penaltilər 0–99 olmalıdır.",
@@ -593,7 +773,8 @@ export const az = {
       RegistrationUntil: "Qeydiyyatın son gününü yoxlayın.",
       Name: "Ad 3–80 simvol olmalıdır.",
       ComplexIds: "Ən çox 20 kompleks seçmək olar.",
-      Search: "Ad üçün ən azı 2 hərf, nömrə üçün tam nömrə və ya son 2–9 rəqəm yazın.",
+      Search:
+        "Ad üçün ən azı 2 hərf, nömrə üçün tam nömrə və ya son 2–9 rəqəm yazın.",
       Reason: "Səbəb 3–500 simvol olmalıdır.",
       Days: "Gün sayı 1–3650 olmalıdır.",
       Message: "Mesaj 3–500 simvol olmalıdır.",
@@ -601,6 +782,7 @@ export const az = {
       Code: "Kod 6 rəqəmdən ibarətdir.",
     },
     Client: {
+      TooManyRequests: "Çox sayda sorğu. Bir dəqiqə sonra yenidən cəhd edin.",
       Network: "Serverlə əlaqə yoxdur. Yenidən cəhd edin.",
       Unknown: "Xəta baş verdi. Yenidən cəhd edin.",
     },
