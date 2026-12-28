@@ -31,3 +31,22 @@ export function daysLeft(iso: string) {
   const day = 24 * 60 * 60 * 1000;
   return Math.max(1, Math.ceil((new Date(iso).getTime() - Date.now()) / day));
 }
+
+const bakuDate = new Intl.DateTimeFormat("ru", {
+  dateStyle: "short",
+  timeZone: "Asia/Baku",
+});
+
+export function formatDate(iso: string) {
+  return bakuDate.format(new Date(iso));
+}
+
+export function minutesBetween(from: string, to: string) {
+  return Math.ceil((new Date(to).getTime() - new Date(from).getTime()) / 60_000);
+}
+
+// "—" without a profile, "new" until the player has a rating
+export function formatRating(player: { rating: number | null } | null, newText: string) {
+  if (!player) return "—";
+  return player.rating === null ? newText : formatNumber(player.rating);
+}

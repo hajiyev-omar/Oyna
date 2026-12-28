@@ -1,10 +1,10 @@
-import { Search } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useGetComplexesQuery } from "@/shared/api/complexesApi";
 import { LoadError } from "@/shared/ui/load-error";
 import { Loading } from "@/shared/ui/loading";
 import { PageHeader } from "@/shared/ui/page-header";
+import { SearchInput } from "@/shared/ui/search-input";
 import { Table } from "@/shared/ui/table";
 import { Tabs } from "@/shared/ui/tabs";
 import { ComplexRow } from "./components/ComplexRow";
@@ -36,18 +36,11 @@ export default function FieldsPage() {
       />
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-        <label className="flex h-11 items-center gap-3 rounded-xl border bg-surface px-4 focus-within:border-brand">
-          <Search className="size-4.5 shrink-0" />
-          <input
-            type="search"
-            aria-label={t("admin.fields.search")}
-            placeholder={t("admin.fields.search")}
-            maxLength={100}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-text-secondary"
-          />
-        </label>
+        <SearchInput
+          placeholder={t("admin.fields.search")}
+          value={search}
+          onChange={setSearch}
+        />
         <Tabs
           labels={[
             t("admin.fields.all"),

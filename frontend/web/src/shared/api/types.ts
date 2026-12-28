@@ -166,3 +166,87 @@ export interface CompanyRequest {
   // The last decision. It stays when a rejected request is sent again.
   decision: { message: string | null } | null;
 }
+
+export type UserStatus = "Active" | "Warned" | "Blocked";
+
+// null while the user has no player profile
+export type UserPlayer = {
+  name: string;
+  // null until the player has 10 rated matches
+  rating: number | null;
+} | null;
+
+export interface UserItem {
+  id: string;
+  number: number;
+  phone: string;
+  roles: Role[];
+  status: UserStatus;
+  // null for a blocked user: for good
+  blockedUntil: string | null;
+  player: UserPlayer;
+}
+
+export interface UserList {
+  items: UserItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface UserFilter {
+  search?: string;
+  role?: Role;
+  page: number;
+}
+
+export interface UserEvent {
+  kind: "Played" | "NoShow" | "LateLeave" | "Complaint";
+  at: string;
+  matchId: string;
+  complexName: string;
+  ratingChange: number | null;
+  // Only for a complaint. null means that it is still open.
+  decision: "Rejected" | "NoResult" | null;
+}
+
+export interface UserMatch {
+  id: string;
+  startsAt: string;
+  complexName: string;
+  fieldName: string;
+}
+
+export interface UserCard {
+  id: string;
+  number: number;
+  phone: string;
+  roles: Role[];
+  status: UserStatus;
+  createdAt: string;
+  // noShows is filled when the platform blocked the user by itself
+  block: { reason: string | null; until: string | null; noShows: number | null } | null;
+  warning: { reason: string } | null;
+  loginLockedUntil: string | null;
+  phoneHistory: { phone: string; since: string; until: string | null }[];
+  serverTime: string;
+  player: UserPlayer;
+  upcomingMatches: UserMatch[];
+  history: {
+    matches: number;
+    noShows: number;
+    complaints: number;
+    events: UserEvent[];
+  };
+}
+
+export interface UserAction {
+  id: string;
+  action: "block" | "unblock" | "warn" | "clear-warning" | "phone" | "clear-login-lock";
+  reason: string;
+  // Only for "block". No days means for good.
+  days?: number | null;
+  matches?: "Remove" | "Keep";
+  // Only for "phone"
+  phone?: string;
+}

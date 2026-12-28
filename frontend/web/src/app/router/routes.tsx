@@ -8,6 +8,8 @@ import NotFoundPage from "@/pages/notFound";
 import FieldRequestsPage from "@/pages/admin/fieldRequests";
 import FieldRequestPage from "@/pages/admin/fieldRequests/details";
 import CompanyRequestsPage from "@/pages/admin/companyRequests";
+import UsersPage from "@/pages/admin/users";
+import UserPage from "@/pages/admin/users/details";
 import FieldsPage from "@/pages/admin/fields";
 
 const adminPages: RouteObject[] = [
@@ -30,7 +32,11 @@ const adminPages: RouteObject[] = [
   },
   {
     path: "/admin/users",
-    element: <AdminPlaceholderPage title="admin.nav.users" />,
+    element: <UsersPage />,
+  },
+  {
+    path: "/admin/users/:id",
+    element: <UserPage />,
   },
   {
     path: "/admin/disputes",
