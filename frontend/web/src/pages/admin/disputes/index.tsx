@@ -23,12 +23,12 @@ export default function DisputesPage() {
   const { t } = useTranslation();
   const [tab, setTab] = useState(0);
   const [page, setPage] = useState(1);
-  const { data, isError, refetch } = useGetDisputesQuery({
+  const { data, currentData, isError, refetch } = useGetDisputesQuery({
     tab: tabs[tab],
     page,
   });
 
-  if (isError)
+  if (isError && !currentData)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!data) return <Loading />;
 

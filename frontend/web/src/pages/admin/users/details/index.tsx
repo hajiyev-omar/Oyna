@@ -15,9 +15,9 @@ import { UnblockForm } from "./components/UnblockForm";
 export default function UserPage() {
   const { t } = useTranslation();
   const { id = "" } = useParams();
-  const { data: user, isError, refetch } = useGetUserQuery(id);
+  const { data: user, currentData, isError, refetch } = useGetUserQuery(id);
 
-  if (isError)
+  if (isError && !currentData)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!user) return <Loading />;
 

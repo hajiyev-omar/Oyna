@@ -11,9 +11,9 @@ import { Table } from "@/shared/ui/table";
 export function SettingsHistory() {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
-  const { data, isError, refetch } = useGetSettingsHistoryQuery(page);
+  const { data, currentData, isError, refetch } = useGetSettingsHistoryQuery(page);
 
-  if (isError)
+  if (isError && !currentData)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!data) return <Loading />;
   if (data.items.length === 0)

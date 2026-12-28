@@ -16,10 +16,10 @@ import { UndoForm } from "./UndoForm";
 
 export function ReportDetails({ messageId }: { messageId: string }) {
   const { t } = useTranslation();
-  const { data, isError, refetch } = useGetForumReportQuery(messageId);
+  const { data, currentData, isError, refetch } = useGetForumReportQuery(messageId);
   const [decide, { isLoading, error }] = useDecideForumReportMutation();
 
-  if (isError)
+  if (isError && !currentData)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!data) return <Loading />;
 

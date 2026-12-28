@@ -16,12 +16,12 @@ export default function FieldsPage() {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState(0);
-  const { data, isError, refetch } = useGetComplexesQuery({
+  const { data, currentData, isError, refetch } = useGetComplexesQuery({
     search: search.trim() || undefined,
     status: statuses[tab],
   });
 
-  if (isError)
+  if (isError && !currentData)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!data) return <Loading />;
 

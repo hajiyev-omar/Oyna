@@ -20,12 +20,12 @@ const reasons = ["Company", "Documents", "Domain", "Contact", "Other"] as const;
 
 export function CompanyDetails({ id }: { id: string }) {
   const { t } = useTranslation();
-  const { data: request, isError, refetch } = useGetCompanyRequestQuery(id);
+  const { data: request, currentData, isError, refetch } = useGetCompanyRequestQuery(id);
   const [approve, approval] = useApproveCompanyRequestMutation();
   const [reject, rejection] = useRejectCompanyRequestMutation();
   const [showReject, setShowReject] = useState(false);
 
-  if (isError)
+  if (isError && !currentData)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!request) return <Loading />;
 

@@ -12,9 +12,9 @@ const columns = ["name", "format", "dates", "teams", "entryFee", "status"] as co
 
 export default function ChampionshipsPage() {
   const { t } = useTranslation();
-  const { data, isError, refetch } = useGetChampionshipsQuery();
+  const { data, currentData, isError, refetch } = useGetChampionshipsQuery();
 
-  if (isError)
+  if (isError && !currentData)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!data) return <Loading />;
 

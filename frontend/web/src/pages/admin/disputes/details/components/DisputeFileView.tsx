@@ -15,7 +15,7 @@ export function DisputeFileView({ disputeId, file }: Props) {
 
   // A video is big, so it is loaded only after a click.
   const [isOpen, setIsOpen] = useState(!isVideo);
-  const { data: src, isError } = useGetDisputeFileQuery(
+  const { data: src, currentData, isError } = useGetDisputeFileQuery(
     { id: disputeId, fileId: file.id },
     { skip: !isOpen },
   );
@@ -28,7 +28,7 @@ export function DisputeFileView({ disputeId, file }: Props) {
         </SmallButton>
       </div>
     );
-  if (isError)
+  if (isError && !currentData)
     return (
       <p className="text-sm text-danger">{t("errors.Client.Unknown")}</p>
     );

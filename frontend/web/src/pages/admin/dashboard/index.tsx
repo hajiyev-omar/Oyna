@@ -19,9 +19,9 @@ import { PendingRow } from "./components/PendingRow";
 
 export default function AdminDashboardPage() {
   const { t } = useTranslation();
-  const { data, isError, refetch } = useGetDashboardQuery();
+  const { data, currentData, isError, refetch } = useGetDashboardQuery();
 
-  if (isError)
+  if (isError && !currentData)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!data) return <Loading />;
 

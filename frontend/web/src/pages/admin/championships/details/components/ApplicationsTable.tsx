@@ -17,17 +17,14 @@ export function ApplicationsTable({
 }) {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
-  const { data, isError, refetch } = useGetApplicationsQuery({
+  const { data, currentData, isError, refetch } = useGetApplicationsQuery({
     id: championship.id,
     page,
   });
 
-  if (!data)
-    return isError ? (
-      <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />
-    ) : (
-      <Loading />
-    );
+  if (isError && !currentData)
+    return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
+  if (!data) return <Loading />;
   if (data.items.length === 0)
     return (
       <p className="rounded-2xl border bg-surface p-6 text-sm text-text-secondary">

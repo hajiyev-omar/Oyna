@@ -134,6 +134,8 @@ export const az = {
       lastReject: "Əvvəlki rədd səbəbi",
     },
     users: {
+      phoneNotFound:
+        "Heç nə tapılmadı. Nömrəni tam və ya yalnız son rəqəmlərini yazın, nömrənin əvvəli ilə axtarış yoxdur.",
       subtitle: "{{total}} istifadəçi",
       search: "Ad və ya nömrə",
       all: "Hamısı",
@@ -337,6 +339,7 @@ export const az = {
       },
     },
     championships: {
+      autosave: "Qaralama avtomatik saxlanılır",
       table: "Turnir cədvəli",
       tabs: {
         groups: "Qruplar",

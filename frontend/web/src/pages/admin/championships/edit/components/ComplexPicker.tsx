@@ -7,10 +7,10 @@ import type { FormProps } from "../form";
 
 export function ComplexPicker({ form, change, isLocked }: FormProps) {
   const { t } = useTranslation();
-  const { data, isError, refetch } = useGetComplexesQuery({});
+  const { data, currentData, isError, refetch } = useGetComplexesQuery({});
   const { complexIds } = form;
 
-  if (isError)
+  if (isError && !currentData)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!data) return <Loading />;
 

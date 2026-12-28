@@ -9,10 +9,10 @@ import { CompanyItem } from "./components/CompanyItem";
 
 export default function CompanyRequestsPage() {
   const { t } = useTranslation();
-  const { data, isError, refetch } = useGetCompanyRequestsQuery();
+  const { data, currentData, isError, refetch } = useGetCompanyRequestsQuery();
   const [selectedId, setSelectedId] = useState<string>();
 
-  if (isError)
+  if (isError && !currentData)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!data) return <Loading />;
 

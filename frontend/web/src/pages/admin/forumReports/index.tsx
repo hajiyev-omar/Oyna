@@ -14,9 +14,9 @@ export default function ForumReportsPage() {
   const { t } = useTranslation();
   const [tab, setTab] = useState(0);
   const [selectedId, setSelectedId] = useState<string>();
-  const { data, isError, refetch } = useGetForumReportsQuery(tabs[tab]);
+  const { data, currentData, isError, refetch } = useGetForumReportsQuery(tabs[tab]);
 
-  if (isError)
+  if (isError && !currentData)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!data) return <Loading />;
 

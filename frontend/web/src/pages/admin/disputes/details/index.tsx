@@ -17,9 +17,9 @@ import { PlayerPhoto } from "./components/PlayerPhoto";
 export default function DisputePage() {
   const { t } = useTranslation();
   const { id = "" } = useParams();
-  const { data: dispute, isError, refetch } = useGetDisputeQuery(id);
+  const { data: dispute, currentData, isError, refetch } = useGetDisputeQuery(id);
 
-  if (isError)
+  if (isError && !currentData)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!dispute) return <Loading />;
 

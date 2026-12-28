@@ -12,7 +12,11 @@ import { adminNav } from "./nav";
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const { data } = useGetDashboardQuery();
+  // The dashboard page shows the same answer, so this also updates its numbers.
+  const { data } = useGetDashboardQuery(undefined, {
+    pollingInterval: 60_000,
+    refetchOnFocus: true,
+  });
   const [signOut, { isError: signOutFailed }] = useSignOutMutation();
 
   const badges: Record<string, number | undefined> = {

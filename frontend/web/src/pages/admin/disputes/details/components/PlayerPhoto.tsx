@@ -4,9 +4,9 @@ import { useGetPlayerPhotoQuery } from "@/shared/api/disputesApi";
 // The photo from the profile, to compare with the files of the dispute.
 export function PlayerPhoto({ playerId }: { playerId: string }) {
   const { t } = useTranslation();
-  const { data: src, isError } = useGetPlayerPhotoQuery(playerId);
+  const { data: src, currentData, isError } = useGetPlayerPhotoQuery(playerId);
 
-  if (isError)
+  if (isError && !currentData)
     return (
       <p className="text-sm text-text-secondary">
         {t("admin.disputes.noPhoto")}

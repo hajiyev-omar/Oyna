@@ -136,6 +136,8 @@ export const ru: Translation = {
       lastReject: "Причина прошлого отказа",
     },
     users: {
+      phoneNotFound:
+        "Ничего не найдено. Введите номер целиком или только последние цифры: по началу номера поиск не работает.",
       subtitle: "Пользователей: {{total}}",
       search: "Имя или номер",
       all: "Все",
@@ -339,6 +341,7 @@ export const ru: Translation = {
       },
     },
     championships: {
+      autosave: "Черновик сохраняется автоматически",
       table: "Таблица",
       tabs: {
         groups: "Группы",

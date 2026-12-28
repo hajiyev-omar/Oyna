@@ -17,7 +17,7 @@ import { ChampionshipTabs } from "./games/ChampionshipTabs";
 export default function ChampionshipPage() {
   const { t, i18n } = useTranslation();
   const { id = "" } = useParams();
-  const { data, isError, refetch } = useGetChampionshipQuery(id);
+  const { data, isError, isFetching, refetch } = useGetChampionshipQuery(id);
 
   if (!data)
     return isError ? (
@@ -27,7 +27,9 @@ export default function ChampionshipPage() {
     );
 
   const editUrl = `/admin/championships/${id}/edit`;
-  if (data.status === "Draft") return <Navigate to={editUrl} replace />;
+  if (data.status === "Draft")
+    // Right after publishing the old answer still says "Draft".
+    return isFetching ? <Loading /> : <Navigate to={editUrl} replace />;
 
   const { form, status } = data;
   const teams = t("admin.championships.teamsCount", {

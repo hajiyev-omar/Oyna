@@ -136,6 +136,8 @@ export const en: Translation = {
       lastReject: "Reason of the last rejection",
     },
     users: {
+      phoneNotFound:
+        "Nothing found. Type the full number or only its last digits: the beginning of a number is not searched.",
       subtitle: "{{total}} users",
       search: "Name or number",
       all: "All",
@@ -339,6 +341,7 @@ export const en: Translation = {
       },
     },
     championships: {
+      autosave: "The draft is saved automatically",
       table: "Table",
       tabs: {
         groups: "Groups",

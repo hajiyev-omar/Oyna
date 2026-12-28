@@ -32,13 +32,13 @@ export default function FieldRequestPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { id = "" } = useParams();
-  const { data: request, isError, refetch } = useGetFieldRequestQuery(id);
+  const { data: request, currentData, isError, refetch } = useGetFieldRequestQuery(id);
   const [approve, approval] = useApproveFieldRequestMutation();
   const [reject, rejection] = useRejectFieldRequestMutation();
   const [allChecked, setAllChecked] = useState(false);
   const [showReject, setShowReject] = useState(false);
 
-  if (isError)
+  if (isError && !currentData)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!request) return <Loading />;
 

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useGetUsersQuery } from "@/shared/api/usersApi";
 import { ErrorText } from "@/shared/auth/ErrorText";
 import { formatNumber } from "@/shared/lib/format";
+import { cn } from "@/shared/lib/utils";
 import { LoadError } from "@/shared/ui/load-error";
 import { Loading } from "@/shared/ui/loading";
 import { PageHeader } from "@/shared/ui/page-header";
@@ -21,9 +22,10 @@ export default function UsersPage() {
   const [tab, setTab] = useState(0);
   const [page, setPage] = useState(1);
 
-  // The server searches from two characters.
-  const text = search.trim();
-  const { data, error, refetch } = useGetUsersQuery({
+  // The server searches from two characters and does not know "(050) 000-00-00".
+  const hasLetters = /\p{L}/u.test(search);
+  const text = hasLetters ? search.trim() : search.replace(/[\s()-]/g, "");
+  const { data, currentData, error, refetch } = useGetUsersQuery({
     search: text.length > 1 ? text : undefined,
     role: roles[tab],
     page,
@@ -64,16 +66,26 @@ export default function UsersPage() {
 
       {isBadSearch ? (
         <ErrorText error={error} />
-      ) : error ? (
+      ) : error && !currentData ? (
         <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />
       ) : !data ? (
         <Loading />
       ) : data.items.length === 0 ? (
         <p className="p-12 text-center text-text-secondary">
-          {t("admin.fields.empty")}
+          {t(
+            text && !hasLetters
+              ? "admin.users.phoneNotFound"
+              : "admin.fields.empty",
+          )}
         </p>
       ) : (
-        <>
+        // The old list is pale until the answer to the new search comes.
+        <div className={cn("flex flex-col gap-6", !currentData && "opacity-40")}>
+          {text.length === 1 && (
+            <p className="text-sm text-text-secondary">
+              {t("errors.Validation.Search")}
+            </p>
+          )}
           <Table columns={columns.map((c) => t(`admin.users.${c}`))}>
             {data.items.map((user) => (
               <UserRow key={user.id} user={user} />
@@ -84,7 +96,7 @@ export default function UsersPage() {
             pageCount={Math.ceil(data.total / data.pageSize)}
             onChange={setPage}
           />
-        </>
+        </div>
       )}
     </div>
   );

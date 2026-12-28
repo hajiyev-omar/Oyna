@@ -24,9 +24,9 @@ export default function FieldRequestsPage() {
   const archive = useGetFieldRequestsQuery("Archive");
   const [tab, setTab] = useState(0);
 
-  const { data, isError, refetch } = tab === 0 ? newOnes : archive;
+  const { data, currentData, isError, refetch } = tab === 0 ? newOnes : archive;
 
-  if (isError)
+  if (isError && !currentData)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!data) return <Loading />;
 

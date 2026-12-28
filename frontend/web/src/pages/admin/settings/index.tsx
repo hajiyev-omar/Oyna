@@ -43,14 +43,14 @@ const minutesAfterHold = 45;
 
 export default function SettingsPage() {
   const { t } = useTranslation();
-  const { data: settings, isError, refetch } = useGetSettingsQuery();
+  const { data: settings, currentData, isError, refetch } = useGetSettingsQuery();
   const [save, { isLoading, error, reset }] = useSaveSettingsMutation();
 
   // Only what the admin has typed and not saved yet
   const [draft, setDraft] = useState<Partial<SettingsValues>>({});
   const [showHistory, setShowHistory] = useState(false);
 
-  if (isError)
+  if (isError && !currentData)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!settings) return <Loading />;
 

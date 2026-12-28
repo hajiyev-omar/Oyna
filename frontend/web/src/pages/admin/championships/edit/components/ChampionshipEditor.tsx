@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import {
@@ -11,16 +11,17 @@ import type { Championship, ChampionshipForm } from "@/shared/api/types";
 import { Note } from "@/shared/ui/note";
 import { PageHeader } from "@/shared/ui/page-header";
 import { SmallButton } from "@/shared/ui/small-button";
+import { FormError } from "../../components/FormError";
 import { getName } from "../../getName";
 import { emptyForm, isFieldLocked, type FormProps } from "../form";
 import { BusyWarning } from "./BusyWarning";
 import { ComplexPicker } from "./ComplexPicker";
-import { FormError } from "../../components/FormError";
 import { MainFields } from "./MainFields";
 import { MoneyFields } from "./MoneyFields";
 import { RequirementFields } from "./RequirementFields";
 
 const listUrl = "/admin/championships";
+const autosaveDelay = 1000;
 
 // Without a championship it creates a new draft.
 export function ChampionshipEditor({
@@ -32,10 +33,12 @@ export function ChampionshipEditor({
   const navigate = useNavigate();
   const formRef = useRef<HTMLFormElement>(null);
 
+  // The last answer of the server. Its version goes with the next save.
+  const [saved, setSaved] = useState(championship);
+  // What the admin sees. Answers of the server never replace it.
   const [form, setForm] = useState(championship?.form ?? emptyForm);
-  const [isChanged, setIsChanged] = useState(false);
-  // The server refuses to save when another admin has a newer version.
-  const [version, setVersion] = useState(championship?.version ?? 0);
+  const [savedForm, setSavedForm] = useState(form);
+  const [failedForm, setFailedForm] = useState<ChampionshipForm>();
   const [requestId] = useState(() => crypto.randomUUID());
 
   const [create, creating] = useCreateChampionshipMutation();
@@ -43,9 +46,10 @@ export function ChampionshipEditor({
   const [publish, publishing] = usePublishChampionshipMutation();
   const [remove, removing] = useDeleteChampionshipMutation();
 
-  const status = championship?.status ?? "Draft";
+  const status = saved?.status ?? "Draft";
   const isDraft = status === "Draft";
   const isOver = status === "Finished" || status === "Cancelled";
+  const isChanged = form !== savedForm;
   const isLoading =
     creating.isLoading ||
     saving.isLoading ||
@@ -54,35 +58,50 @@ export function ChampionshipEditor({
   const error =
     creating.error ?? saving.error ?? publishing.error ?? removing.error;
 
-  function change(values: Partial<ChampionshipForm>) {
-    setForm({ ...form, ...values });
-    setIsChanged(true);
-  }
-
-  async function saveChanges(id: string) {
+  async function saveChanges() {
     publishing.reset();
-    const { data } = await save({ ...form, id, version });
-    if (!data) return;
-    setVersion(data.version);
-    setIsChanged(false);
-    return data.version;
-  }
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    if (championship) {
-      await saveChanges(championship.id);
+    const { data } = saved
+      ? await save({ ...form, id: saved.id, version: saved.version })
+      : await create({ ...form, requestId });
+    if (!data) {
+      setFailedForm(form);
       return;
     }
-    const { data } = await create({ ...form, requestId });
-    if (data) navigate(`${listUrl}/${data.id}/edit`, { replace: true });
+    // A new draft gets its address without opening the page again: the admin may be typing.
+    if (!saved)
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${listUrl}/${data.id}/edit`,
+      );
+    setSaved(data);
+    setSavedForm(form);
+    return data;
   }
 
-  async function handlePublish(id: string) {
+  // Saves a draft a second after the last change, but never two times at once.
+  // A form that was refused waits for the next change or for the button.
+  const canAutosave =
+    isDraft && isChanged && !isLoading && form !== failedForm;
+  useEffect(() => {
+    if (!canAutosave) return;
+    const timer = setTimeout(() => {
+      if (formRef.current?.checkValidity()) saveChanges();
+    }, autosaveDelay);
+    return () => clearTimeout(timer);
+  });
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    saveChanges();
+  }
+
+  async function handlePublish() {
     if (!formRef.current?.reportValidity()) return;
-    const latest = isChanged ? await saveChanges(id) : version;
+    const latest = isChanged ? await saveChanges() : saved;
     if (!latest) return;
-    const { data } = await publish({ id, version: latest });
+    const { id, version } = latest;
+    const { data } = await publish({ id, version });
     if (data) navigate(`${listUrl}/${id}`);
   }
 
@@ -92,33 +111,35 @@ export function ChampionshipEditor({
     if (!error) navigate(listUrl);
   }
 
+  function getSubtitle() {
+    if (isChanged) return t("admin.championships.notSaved");
+    if (isDraft) return t("admin.championships.autosave");
+    return t(`admin.championships.statuses.${status}`);
+  }
+
   const fields: FormProps = {
     form,
-    change,
+    change: (values) => setForm({ ...form, ...values }),
     isLocked: (field) => isFieldLocked(status, field),
   };
 
   return (
     <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-6">
       <PageHeader
-        backTo={isDraft ? listUrl : `${listUrl}/${championship?.id}`}
+        backTo={isDraft ? listUrl : `${listUrl}/${saved?.id}`}
         title={
-          championship
-            ? (getName(championship.form.name, i18n.language) ??
+          saved
+            ? (getName(saved.form.name, i18n.language) ??
               t("admin.championships.noName"))
             : t("admin.championships.new")
         }
-        subtitle={
-          isChanged
-            ? t("admin.championships.notSaved")
-            : t(`admin.championships.statuses.${status}`)
-        }
+        subtitle={getSubtitle()}
       >
-        {championship && isDraft && (
+        {saved && isDraft && (
           <SmallButton
             variant="dangerOutline"
             disabled={isLoading}
-            onClick={() => handleDelete(championship.id)}
+            onClick={() => handleDelete(saved.id)}
           >
             {t("admin.championships.delete")}
           </SmallButton>
@@ -126,7 +147,7 @@ export function ChampionshipEditor({
         {!isOver && (
           <SmallButton
             type="submit"
-            variant={isDraft && championship ? "outline" : "primary"}
+            variant={isDraft && saved ? "outline" : "primary"}
             disabled={isLoading || !isChanged}
           >
             {t(
@@ -136,11 +157,8 @@ export function ChampionshipEditor({
             )}
           </SmallButton>
         )}
-        {championship && isDraft && (
-          <SmallButton
-            disabled={isLoading}
-            onClick={() => handlePublish(championship.id)}
-          >
+        {saved && isDraft && (
+          <SmallButton disabled={isLoading} onClick={handlePublish}>
             {t("admin.championships.publish")}
           </SmallButton>
         )}
@@ -161,7 +179,7 @@ export function ChampionshipEditor({
         <section className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-surface px-4 py-5 sm:p-6">
           <MainFields {...fields} />
           <ComplexPicker {...fields} />
-          {championship && !isOver && <BusyWarning id={championship.id} />}
+          {saved && !isOver && <BusyWarning id={saved.id} />}
         </section>
         <div className="flex min-w-0 flex-col gap-4">
           <RequirementFields {...fields} />
