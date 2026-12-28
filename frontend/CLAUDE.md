@@ -30,11 +30,13 @@ Auth and the full platform admin. Nothing else.
   mobile keeps it in expo-secure-store. Never use localStorage for tokens.
 - On 401: refresh once, retry, otherwise go to login. Only one refresh
   may run at a time, because the refresh token rotates.
-- Contract: ../docs/api/auth.yaml. In Development the test
+- Contract: ../docs/api/auth.yaml is the source of truth. No auth mocks: run the
+  backend on http://localhost:5010. In Development the test
   numbers +99450000xxxx always get the code 123456.
 
 ## Data
-All requests go through the api/ layer. Users in the admin (A-07, A-08):
+All requests go through the api/ layer; web uses RTK Query
+(shared/api/baseApi.ts, endpoints via injectEndpoints). Users in the admin (A-07, A-08):
 ../docs/api/admin-users.yaml. Field applications and complexes
 (A-03 to A-05, O-02, O-03) and fields for players: ../docs/api/fields.yaml. Company applications (A-06, H-01, H-02):
 ../docs/api/companies.yaml. Player profile, rating list and friends (M-05, M-09, M-10, M-35, M-36):
