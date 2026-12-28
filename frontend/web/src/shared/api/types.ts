@@ -22,7 +22,7 @@ export interface CodeSent {
 
 export interface ApiError {
   status: number | null;
-  data?: { code?: string; attemptsLeft?: number };
+  data?: { code?: string; attemptsLeft?: number; fields?: string[] };
 }
 
 export type ApiResult =
@@ -418,4 +418,83 @@ export interface SettingsHistory {
   }[];
   pageSize: number;
   total: number;
+}
+
+export type ChampionshipStatus =
+  | "Draft"
+  | "Registration"
+  | "Closed"
+  | "Running"
+  | "Finished"
+  | "Cancelled";
+export type ChampionshipFormat = "5x5" | "6x6" | "7x7";
+export type ChampionshipSystem = "GroupsPlayOff" | "PlayOff" | "League";
+
+// null in this form means "not filled in yet". Money is in qepik.
+export interface ChampionshipForm {
+  name: { az: string | null; ru: string | null; en: string | null };
+  format: ChampionshipFormat | null;
+  system: ChampionshipSystem | null;
+  places: number | null;
+  // Dates look like "2026-12-28"
+  startsOn: string | null;
+  endsOn: string | null;
+  registrationUntil: string | null;
+  squadSize: number | null;
+  complexIds: string[];
+  corporateOnly: boolean;
+  minTeamRating: number | null;
+  entryFeeMinor: number | null;
+  prizesMinor: { first: number | null; second: number | null; third: number | null };
+}
+
+export interface ChampionshipItem
+  extends Pick<
+    ChampionshipForm,
+    "name" | "format" | "system" | "corporateOnly" | "startsOn" | "endsOn" | "places" | "entryFeeMinor"
+  > {
+  id: string;
+  status: ChampionshipStatus;
+  // Approved teams
+  teams: number;
+}
+
+export interface ChampionshipList {
+  items: ChampionshipItem[];
+  total: number;
+}
+
+export interface Championship {
+  id: string;
+  status: ChampionshipStatus;
+  version: number;
+  form: ChampionshipForm;
+}
+
+export interface ChampionshipCreate extends ChampionshipForm {
+  // The same id for a repeated request, so there are never two drafts
+  requestId: string;
+}
+
+export interface ChampionshipSave extends ChampionshipForm {
+  id: string;
+  version: number;
+}
+
+export interface ChampionshipPublish {
+  id: string;
+  version: number;
+}
+
+export interface BusyComplex {
+  id: string;
+  name: string;
+  isHidden: boolean;
+  // false: the complex has no field of this format
+  hasField: boolean;
+  periods: { date: string; from: string; to: string }[];
+}
+
+export interface BusyComplexes {
+  complexes: BusyComplex[];
 }

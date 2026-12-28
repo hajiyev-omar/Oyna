@@ -2,7 +2,8 @@ import { Navigate, type RouteObject } from "react-router";
 import AdminLayout from "@/app/layouts/adminLayout";
 import { RequireRole } from "@/app/router/RequireRole";
 import AdminDashboardPage from "@/pages/admin/dashboard";
-import AdminPlaceholderPage from "@/pages/admin/placeholder";
+import ChampionshipsPage from "@/pages/admin/championships";
+import EditChampionshipPage from "@/pages/admin/championships/edit";
 import AdminLoginPage from "@/pages/auth/admin";
 import NotFoundPage from "@/pages/notFound";
 import FieldRequestsPage from "@/pages/admin/fieldRequests";
@@ -52,7 +53,15 @@ const adminPages: RouteObject[] = [
   },
   {
     path: "/admin/championships",
-    element: <AdminPlaceholderPage title="admin.nav.championships" />,
+    element: <ChampionshipsPage />,
+  },
+  {
+    path: "/admin/championships/new",
+    element: <EditChampionshipPage />,
+  },
+  {
+    path: "/admin/championships/:id/edit",
+    element: <EditChampionshipPage />,
   },
   {
     path: "/admin/forum-reports",

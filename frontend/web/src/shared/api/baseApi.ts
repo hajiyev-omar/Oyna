@@ -36,6 +36,6 @@ const baseQuery: BaseQueryFn<AxiosRequestConfig, unknown, ApiError> = async (con
 
 export const baseApi = createApi({
   baseQuery,
-  tagTypes: ["Dashboard", "FieldRequests", "Complexes", "CompanyRequests", "Users", "Disputes", "Forum", "Settings"],
+  tagTypes: ["Dashboard", "FieldRequests", "Complexes", "CompanyRequests", "Users", "Disputes", "Forum", "Settings", "Championships"],
   endpoints: () => ({}),
 });
