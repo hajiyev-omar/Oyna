@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Panel } from "@/shared/ui/panel";
 import type { FormProps } from "../form";
-import { NumberField } from "./NumberField";
+import { NumberField } from "../../components/NumberField";
 
 export function RequirementFields({ form, change, isLocked }: FormProps) {
   const { t } = useTranslation();

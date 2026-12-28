@@ -9,7 +9,7 @@ import {
   systems,
   type FormProps,
 } from "../form";
-import { NumberField } from "./NumberField";
+import { NumberField } from "../../components/NumberField";
 
 const languages = ["az", "ru", "en"] as const;
 const dates = ["startsOn", "endsOn", "registrationUntil"] as const;

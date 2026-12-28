@@ -22,7 +22,7 @@ export interface CodeSent {
 
 export interface ApiError {
   status: number | null;
-  data?: { code?: string; attemptsLeft?: number; fields?: string[]; needed?: number };
+  data?: { code?: string; attemptsLeft?: number; fields?: string[]; needed?: number; games?: number[] };
 }
 
 export type ApiResult =
@@ -558,4 +558,112 @@ export interface ChampionshipReopen {
 export interface ChampionshipCancel {
   id: string;
   reason: string;
+}
+
+export interface FieldsFilter {
+  complexId: string;
+  format: ChampionshipFormat;
+}
+
+export interface FieldList {
+  items: { id: string; name: string }[];
+}
+
+export interface FieldHours {
+  hours: { startsAt: string; time: string; status: "Free" | "Taken" }[];
+}
+
+export type GameStage =
+  | "Group"
+  | "RoundOf32"
+  | "RoundOf16"
+  | "QuarterFinal"
+  | "SemiFinal"
+  | "ThirdPlace"
+  | "Final";
+
+type GameTeam = { id: string; name: string } | null;
+
+export interface GameSlot {
+  fieldName: string;
+  complexName: string;
+  startsAt: string;
+}
+
+export interface GameResult {
+  // "Technical" is 3:0 because one team did not play
+  kind: "Played" | "Technical";
+  scoreA: number;
+  scoreB: number;
+  penaltiesA: number | null;
+  penaltiesB: number | null;
+  winnerTeamId: string | null;
+  goals: { playerId: string; count: number }[];
+}
+
+export interface Game {
+  id: string;
+  number: number;
+  stage: GameStage;
+  group: string | null;
+  round: number | null;
+  // null until the games before it are over
+  teamA: GameTeam;
+  teamB: GameTeam;
+  // Where the team comes from: "A1" is the first of group A, "W13" the winner of game 13
+  fromA: string | null;
+  fromB: string | null;
+  applicationA: string | null;
+  applicationB: string | null;
+  slot: GameSlot | null;
+  // The server is still booking this time
+  pendingSlot: GameSlot | null;
+  // Why the last change of the time did not happen
+  slotProblem: string | null;
+  isLive: boolean;
+  result: GameResult | null;
+  // Changes with every result, so two admins cannot overwrite each other
+  resultNo: number;
+}
+
+export interface StandingsRow {
+  place: number;
+  team: { id: string; name: string };
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  points: number;
+}
+
+export interface StandingsGroup {
+  name: string;
+  rows: StandingsRow[];
+}
+
+export interface GameIds {
+  championshipId: string;
+  gameId: string;
+}
+
+export interface GamePlan extends GameIds {
+  fieldId: string;
+  startsAt: string;
+}
+
+export interface GameResultSave extends GameIds {
+  resultNo: number;
+  kind: GameResult["kind"];
+  scoreA: number | null;
+  scoreB: number | null;
+  penaltiesA: number | null;
+  penaltiesB: number | null;
+  goals: { playerId: string; count: number }[];
+  loserTeamId: string | null;
+}
+
+export interface GameResultRemove extends GameIds {
+  resultNo: number;
 }

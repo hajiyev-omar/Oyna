@@ -12,6 +12,7 @@ import { getName } from "../getName";
 import { ApplicationsTable } from "./components/ApplicationsTable";
 import { GroupsPanel } from "./components/GroupsPanel";
 import { StatusActions } from "./components/StatusActions";
+import { ChampionshipTabs } from "./games/ChampionshipTabs";
 
 export default function ChampionshipPage() {
   const { t, i18n } = useTranslation();
@@ -58,8 +59,14 @@ export default function ChampionshipPage() {
       )}
 
       <StatusActions championship={data} />
-      <ApplicationsTable championship={data} />
-      <GroupsPanel championship={data} />
+      {data.draw ? (
+        <ChampionshipTabs championship={data} />
+      ) : (
+        <>
+          <ApplicationsTable championship={data} />
+          <GroupsPanel championship={data} />
+        </>
+      )}
     </div>
   );
 }
