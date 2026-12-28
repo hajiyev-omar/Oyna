@@ -7,8 +7,10 @@ Match these conventions so generated code looks hand-written. Keep explanations 
 **The core flow (slot → match → entry) is specified in `docs/core-booking.md`:** state machines, sequence
 diagrams, integration events and DDL. Read it before touching Bookings, Matches or Access.
 If code and that document disagree, stop and ask. The API contracts are
-`docs/api/auth.yaml`, `docs/api/admin-users.yaml`, `docs/api/fields.yaml`, `docs/api/companies.yaml` and
-`docs/api/settings.yaml`.
+`docs/api/auth.yaml`, `docs/api/admin-users.yaml`, `docs/api/fields.yaml`, `docs/api/companies.yaml`,
+`docs/api/settings.yaml`, `docs/api/players.yaml`, `docs/api/teams.yaml`, `docs/api/matches.yaml` (with `/bookings/holds`),
+`docs/api/results.yaml` (score, disputes), `docs/api/access.yaml` (staff, tickets, scanner),
+`docs/api/dashboard.yaml` (A-02), `docs/api/championships.yaml` and `docs/api/community.yaml` (the forum, A-14).
 
 **No online payment.** The price is information only and is paid at the field. There is no Payments module,
 no ledger, no refunds and no group payment.
@@ -21,8 +23,9 @@ The one exception is the infrastructure schema `wolverine` (outbox, inbox, sched
 ```
 src/
   Api/                         Composition root: Program.cs, JWT validation, CORS, OpenAPI, rate limiting, health,
-                               OpenTelemetry, --migrate entry point, bootstrap migration for extensions
-  SharedKernel/                Result, Error, ErrorType, Entity, IDomainEvent. No dependencies.
+                               --migrate entry point, bootstrap migration for extensions.
+                               Dashboard/ is the only feature here: it joins the numbers of the modules' facades
+  SharedKernel/                Result, Error, ErrorType. No dependencies.
   Common/                      ICommand/IQuery + handlers, Validation/Logging decorators, IEndpoint,
                                CustomResults, IUserContext, DbUpdateException helpers, idempotent-request store,
                                IFileStorage (S3)
@@ -36,7 +39,7 @@ tests/
   {Module}.UnitTests/          Pure domain logic, validators.
 docs/
   core-booking.md              Core flow specification (source of truth for Bookings, Matches, Access).
-  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml).
+  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml, matches.yaml, results.yaml, access.yaml, dashboard.yaml, championships.yaml, community.yaml).
 frontend/                      Clients. Has its own CLAUDE.md; backend rules do not apply there.
 ```
 
@@ -45,16 +48,17 @@ frontend/                      Clients. Has its own CLAUDE.md; backend rules do 
 | Module | Owns | Schema | Depth |
 |---|---|---|---|
 | Identity | Users by phone, SMS codes, roles, refresh tokens. Issues JWTs | `identity` | core |
-| Fields | Complexes, fields, opening hours, price grid (information only), geo location (PostGIS) | `fields` | core |
+| Fields | Complexes, fields, opening hours, price grid (information only), geo location (PostGIS), search and free hours: busy periods come from `IBookingsQueries`. Hours are a hint, the hold decides | `fields` | core |
 | Bookings | Slots and **the booking process and its timers**: hold, booking end, owner blocks | `bookings` | core |
-| Matches | Matches, seats, captains, join requests, team split, score | `matches` | core |
-| Players | Profile, Elo rating log, reputation | `players` | thin |
-| Access | Signed QR tickets, check-ins (scan → staff confirm), manual entry | `access` | thin |
+| Matches | Matches, seats, captains, requests, invitations, team split, gathering deadline, the limit of active matches, the score and disputes. Every change of a match runs in `MatchStore.ChangeAsync`, under the lock of its row, and every rule about places is in `Lobby`. The result goes through `ResultStore.ChangeAsync` (the same lock), its rules are in `ResultSheet` | `matches` | core |
+| Players | Profile, Elo rating log (`MatchResultConsumer` is the only writer after the start), friends. Others read names, ratings and rating changes through `IPlayersQueries` | `players` | thin |
+| Access | Staff of a complex, tickets with a TOTP code, check-ins (scan → staff confirm), manual and offline entry, no-shows. Others ask `IAccessQueries` | `access` | thin |
 | Companies | Legal entities, HR users, corporate teams and leagues. No money | `companies` | thin |
+| Settings | Platform settings of A-16, typed, append-only versions. Others read `ISettingsQueries` once per command and store what they need | `settings` | thin |
 | Notifications | Push, SMS, SignalR; delivery records are the source of truth, unique `(event_id, channel, recipient)`; clients re-read state after reconnect | `notifications` | thin |
-| Teams | Teams, rosters, team rating, challenges | `teams` | thin |
-| Championships | Championships, applications, groups, brackets | `championships` | light |
-| Community | Forum | `community` | light |
+| Teams | Teams, rosters (at most 16), team rating log, challenges (later). Every change of a team runs in `RosterStore.ChangeAsync`, under the lock of its row | `teams` | thin |
+| Championships | Championships with their timers, applications with squads, groups, games with their hours, results, goals and the bracket. Every change runs in `ChampionshipStore.ChangeAsync`, or `GameStore.ChangeAsync` for games, under the lock of its row; the rules of games are in `Tournament` | `championships` | thin |
+| Community | The forum: topics, replies, likes, complaints, writing bans. What a player writes runs in `ForumStore.WriteAsync` under their lock, what an admin decides in `ForumStore.ModerateAsync` under the lock of the author and the message | `community` | light |
 
 *core* = full depth, concurrency tests first. *thin* = real rules, few features. *light* = simple CRUD with the
 same conventions; required in scope (the supervisor asked for them), but no extra machinery.
@@ -71,7 +75,7 @@ A module is a business area, not a table. Add new modules with `/add-module`.
    transactional outbox** (`IDbContextOutbox<TDbContext>`). Never call another module's handlers or DbContext.
    **Reads between modules** go through a read-only facade (`I{Module}Queries` in `*.Contracts`, `internal`
    implementation). Keep a **local read model** only where a hot path needs filtering or joins
-   (open-match search by rating and distance, ticket validation, the booking copy in Matches for display).
+   (open-match search by distance: the match copies its field at creation; ticket validation).
    Transport: Wolverine **durable local queues** by default; RabbitMQ is a configuration switch, not a requirement.
 4. **Contracts are versioned snapshots:** `SlotHeldV1`. Adding a nullable field is allowed in place;
    a breaking change means a new `V2` record. Every event carries `EventId`, `OccurredAt` and the aggregate `Version`.
@@ -98,7 +102,7 @@ A module is a business area, not a table. Add new modules with `/add-module`.
 11. **`CancellationToken` everywhere**, `AsNoTracking` + `.Select(...)` projection for reads, keyset pagination
     for feeds (forum, open matches), `PagedList<T>` with offset only for small admin tables.
 12. **Secrets never go into the repo** (it is public): `Jwt:SigningKey`, `Identity:CodePepper`,
-    `Identity:AdminPhones` and real phone numbers come from user-secrets or environment variables.
+    `Identity:AdminPhones`, `Access:TicketKeys` and real phone numbers come from user-secrets or environment variables.
     Tests generate their own values and use fake `+99450000xxxx` numbers.
 
 ## Inside a module
@@ -106,8 +110,8 @@ A module is a business area, not a table. Add new modules with `/add-module`.
 ```
 Modules/Bookings/
   BookingsModule.cs            public static: AddBookings(...), MapBookings(...)
-  Domain/                      Booking.cs, BookingErrors.cs, BookingStatus.cs, BookingHeldDomainEvent.cs
-  Features/                    HoldSlot.cs, CancelBooking.cs, GetFieldSchedule.cs — one file per use case
+  Domain/                      Booking.cs, BookingErrors.cs, BookingStatus.cs
+  Features/                    HoldSlot.cs, CancelBooking.cs — one file per use case
   Data/                        BookingsDbContext.cs, Configurations/, Migrations/
   Consumers/                   Handlers for other modules' integration events
   Timers/                      Scheduled-message handlers (HoldExpired, BookingEnded, ...)
@@ -151,8 +155,48 @@ A timed block ends by its date: ask `User.IsBlockedAt(now)`, never the stored st
 Admin actions on users run through `AdminActions.RunAsync` (lock, reason, `identity.admin_actions` log line).
 Endpoints call `.RequireAuthorization()` and, when needed, a policy from `Common.Identity.Policies`.
 Handlers on user-owned data filter by `IUserContext.UserId` (or the owner's field/company id).
-The player profile (Players) is created after the first sign-in. Deleting an account anonymises the
+The player profile (Players) is created after the first sign-in. `experience` never leaves the module, and the rating is
+`null` (`isNew`) for everyone, admins included, until 10 rated matches: use `Player.VisibleRating`. Deleting an account anonymises the
 profile; history stays by id.
+
+## Dashboard
+
+`GET /admin/dashboard` (A-02) has no module and no tables. Each module counts its own numbers behind its facade (`GetStatsAsync` and
+the like), `Api/Dashboard` only joins them. A module that fails or needs more than 3 s gives a null section, the others stay.
+Days are Baku days of the start of play; `Confirmed` and `Completed` bookings of matches count. Changes compare with the earlier period as it
+was booked at the same moment. A new number goes to the module that owns the data, never into a query in Api.
+
+## Championships
+
+`Draft` → `Registration` → `Closed` → `Running` → `Finished`, or `Cancelled`; `Closed` can go back to `Registration` until the groups are
+formed. Days are Baku days, `registration_until` is a whole day. There is one timer message, `DateReached`, and it decides nothing:
+`Championship.Advance` does what is due by the dates of now, so a timer of a date that was moved does nothing.
+After publishing only names, complexes and dates change (`FieldsLocked`); `version` guards the autosave.
+An application holds its players while it waits or is approved: one squad per player per championship. Approved ones have a numbered `place`,
+the same guarantee as the seats of a match. An approved application is the participant: games and goals point to it and its squad.
+Who leaves the team or is blocked is only shown to the admin (`squadProblems`), never removed.
+Groups come from the ratings of the teams and their ids alone (`GroupPlan`), and the ratings used are stored.
+Busy complexes are a warning from `IFieldsQueries.GetLoadAsync`, nothing is booked by that.
+
+A game is not a match: no seats, no tickets, no change of player ratings (F52, F53). All games are created with the groups, the play-off too
+(`GamePlan`), with empty teams until the results fill them. The hour (60 minutes) is asked from Bookings by events in two steps: `Pending`, then
+taken or refused; a refused move keeps the old hour, and every request has a number per game. `team_times` keeps a team out of two games at once,
+in all championships. The admin enters results; tables are counted, never stored; after every result `Tournament` fills the next rounds
+from all results. A correction that would change a team of a game that has begun is 409 `NextGamePlayed`.
+The last result finishes the championship: `Finished` always has its three places (`ck_winner`), there is no call to finish by hand.
+Every slot, result, correction and removal is a line in `championships.admin_actions` with the old and the new value.
+Teams changes the team ratings by `GameResultChangedV1`: a correction adds a line with the difference, a technical defeat changes nothing.
+
+## Forum
+
+Four fixed sections. The first message of a topic has the id of the topic, so likes, complaints and hiding have one path for both.
+Text is plain and stored as typed; the client shows it as text, never as HTML. There is no editing and no deleting by the author.
+A review names a complex and needs an entry by QR in a match that is over, on any of its fields (`IAccessQueries.GetPlayedComplexesAsync`);
+manual entry does not count. Likes, replies and "popular" are counted, never stored: `TopicQueries.Scored` is the one definition.
+A text goes to players only through `ForumViews`: a hidden message is left without text and author, also in quotes and for its author.
+A decision closes all open complaints of a message at once. Hiding deletes nothing and only sets `hidden_at`, so showing again brings everything back.
+A writing ban stops topics and replies, not likes and complaints, and is not a block of the account.
+Only admins pin, at most 3 per section. Every decision and every undo is a line in `community.admin_actions`; the old line stays.
 
 ## Files
 
@@ -164,29 +208,41 @@ in `appsettings.Development.json` are refused outside Development.
 
 ## QR tickets and entry
 
-Ticket payload is signed (HMAC with key rotation) and carries ticket id, match id and validity window.
+The QR is `OYNA1.{ticketId}.{code}`, the code is TOTP (8 digits, 15 s, one step of drift). The secret of a ticket is derived from
+`Access:TicketKeys:{keyId}` and the ticket id and never stored; a new key gets a higher id, the old one goes when its tickets are over.
+A ticket is issued by `SeatTakenV1` and revoked by `SeatReleasedV1`, but scan and confirm also ask Matches for the seat.
+Whatever lets a player in, or takes a place from a player who may be in, holds the lock of the player (`Common.Data.Locks`).
 Scanning creates a `Scanned` check-in; entry counts only when staff **confirms** the person. Manual entry is
 allowed only for a player with a seat in the match and needs a reason.
-A unique index allows one confirmed entry per player per booking. Leaving the match revokes the ticket.
+A unique index allows one confirmed entry per player per booking; entering again is a row with `is_repeat`. Leaving the match
+revokes the ticket. Staff rights come from `access.staff` on every request, not from the token.
 
-## Caching
+## Score, rating and disputes
 
-`HybridCache` (Redis as L2) with a short TTL (30–60 s) as a safety net. Keys come from `{Module}CacheKeys`.
-Every command that changes cached data removes the key **after** a successful commit, and consumers of other
-modules' events invalidate too (a price change in Fields clears the schedule). **Commands never read the cache**;
-the price is copied into the booking at hold time. Hot reads: field schedule, leaderboards, championship bracket.
+Rules F42 to F51 of `docs/core-booking.md`. The captain of a side sends the score, or, if they did not enter, who joined first of those
+who did. A result is `Accepted`, then `Final`: not before 24 h for disputes, 24 h after the match for entries from phones without
+internet, and the decision of every dispute (`Matches:DisputeWindow`, `Matches:OfflineEntryWait`; 1 minute in Development).
+`MatchResultFinalizedV1` goes out once, at `Final`, so a rating line never has to be taken back. Elo on the average of the sides,
+K 48 for the first 10 rated matches, then 24; only entries by QR change, and only when equal numbers entered.
+Penalties of 20 for a late leave without a replacement and for a no-show, also without a result. A rating change made while the
+player was new (`was_new`) stays hidden for ever. Files of a dispute are seen only by their author and admins.
 
-## Observability and audit
+## Retries and audit
 
-OpenTelemetry traces across the outbox (one trace per saga), correlation id and `RequestId` in logs.
-Metrics: outbox backlog, dead letters, bookings stuck in an intermediate status past their deadline.
-Retries with backoff, a dead-letter queue with an alert, and manual replay (safe because of rule 6).
+A failed consumer is retried with backoff; after that Wolverine keeps the message in its dead letters.
+A replay is safe because of rule 6.
 Admin, owner and HR actions write an append-only audit log in the same transaction.
 
 ## Tests that must exist (core modules)
 
 - N parallel holds on one slot → exactly one succeeds.
-- Race for the last seat of a match.
+- Both captains at once, a score or a dispute against its timer, two admins → one outcome; the final event twice → one rating line.
+- Race for the last seat of a match, and for the last place of a championship; one player in two squads at once.
+- Forum: parallel likes, complaints, repeats and daily limits; two admins with one decision, one undo, one lifted ban; no call of a player
+  returns a hidden text; after showing again every answer is as before.
+- One team in two games at once, also in two championships; a move of a game against its cancellation; two admins with one result.
+- Messages about hours and results of games repeated and in the wrong order → one booking, one change of the rating.
+- A deadline or a start that was moved: the old timer changes nothing.
 - Repeat with the same `RequestId` → same result; different payload → 409.
 - Deadline vs. action with `FakeTimeProvider` (an expired hold is not resurrected by creating the match).
 - Auth: code attempts cannot exceed the limit under parallel guesses; parallel refreshes with one token →
@@ -204,7 +260,21 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
   come from a bootstrap migration in Api. Apply with `dotnet run --project src/Api -- --migrate`
   (a separate step, never on app start in production).
 - Test data: `dotnet run --project src/Api -- --seed` (Development only, safe to repeat): 3 complexes, 6 fields,
-  owner `+994500000100`; a company application to review, applicant `+994500000200`. Needs the file storage running.
+  owner `+994500000100`; a company application to review, applicant `+994500000200`; two complete field applications,
+  applicants `…0201` and `…0202`;
+  20 players with ratings and friends, `+994500000300` to `…0319`; 6 teams of these players; 64 more players
+  `+994500000500` to `…0563` in 8 teams of their own; a championship in every status: `…0300` can apply to one (a player of theirs is in another
+  squad there), one is an approval away from full, one is ready for the groups, the draft is corporate, the finished league has a winner.
+  In the running one the semi-final of `…0300` is tomorrow against "?": the other group waits for one score of a game that is over, and entering it
+  live fills the bracket. `--seed` on another day, or after that score, gives this state again. It also repairs championships that
+  have groups and no games; 6 matches of the first player and their friends (requests, full with sides, closed, open, no result, not
+  gathered) and one that is open for entry now (three are in, `…0318` has no photo); 6 played ones: waits for the score, for the second captain, accepted (final some minutes later), final with a
+  late leave and a no-show, a dispute about the score and one about a person; a scanner `+994500000400` and a manager `+994500000401`. When the coming matches, the open one or the registration of a championship are
+  over, another `--seed` adds new ones; played ones that wait for something come again after some days. Needs the file storage running.
+  The forum has topics in every section, a pinned official one and hidden replies, and five open complaints on three messages: when all are decided,
+  another `--seed` adds five new ones. `…0316` has a writing ban, `…0300` can review Nəsimi Park only, `…0319` nothing.
+  Also ordinary bookings without matches for the chart of A-02, from the 1st of the last month to 6 days ahead; on the coming days
+  18:00 to 23:00 stays free on `…0102` and `…0201`, for a booking shown live.
 - Local secrets: `dotnet user-secrets set ... --project src/Api` (see `docs/devlog.md` for the list).
 
 ## Skills

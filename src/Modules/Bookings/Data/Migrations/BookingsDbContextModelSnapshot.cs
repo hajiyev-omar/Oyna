@@ -34,14 +34,6 @@ namespace Bookings.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("cancel_reason");
 
-                    b.Property<DateTimeOffset?>("CollectionDeadline")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("collection_deadline");
-
-                    b.Property<int>("CommissionBps")
-                        .HasColumnType("integer")
-                        .HasColumnName("commission_bps");
-
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -49,10 +41,6 @@ namespace Bookings.Data.Migrations
                     b.Property<Guid>("FieldId")
                         .HasColumnType("uuid")
                         .HasColumnName("field_id");
-
-                    b.Property<DateTimeOffset?>("FreeCancelUntil")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("free_cancel_until");
 
                     b.Property<Guid?>("HeldBy")
                         .HasColumnType("uuid")
@@ -103,10 +91,6 @@ namespace Bookings.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_bookings");
 
-                    b.HasIndex(new[] { "HeldBy" }, "ix_bookings_held_by_active")
-                        .HasDatabaseName("ix_bookings_held_by_active")
-                        .HasFilter("status IN ('Held', 'Collecting')");
-
                     b.HasIndex(new[] { "HoldExpiresAt" }, "ix_bookings_hold_expiry")
                         .HasDatabaseName("ix_bookings_hold_expiry")
                         .HasFilter("status = 'Held'");
@@ -120,27 +104,50 @@ namespace Bookings.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_cancel_reason", "(status = 'Cancelled') = (cancel_reason IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_cancel_reason_value", "cancel_reason IN ('CollectionFailed', 'ByCaptain', 'ByOwner', 'ByAdmin')");
+                            t.HasCheckConstraint("ck_cancel_reason_value", "cancel_reason IN ('ByCaptain', 'NotGathered', 'ByOwner', 'ByAdmin')");
 
-                            t.HasCheckConstraint("ck_commission", "commission_bps BETWEEN 0 AND 10000");
+                            t.HasCheckConstraint("ck_kind", "kind IN ('Match', 'OwnerBlock', 'Championship')");
 
-                            t.HasCheckConstraint("ck_deadline_before_start", "collection_deadline < lower(period)");
-
-                            t.HasCheckConstraint("ck_kind", "kind IN ('Match', 'OwnerBlock')");
-
-                            t.HasCheckConstraint("ck_match_fields", "kind <> 'Match' OR num_nonnulls(held_by, hold_expires_at, collection_deadline, free_cancel_until) = 4");
+                            t.HasCheckConstraint("ck_match_fields", "kind <> 'Match' OR num_nonnulls(held_by, hold_expires_at) = 2");
 
                             t.HasCheckConstraint("ck_period_shape", "NOT isempty(period) AND lower_inc(period) AND NOT upper_inc(period)");
 
                             t.HasCheckConstraint("ck_price", "price_minor >= 0");
 
-                            t.HasCheckConstraint("ck_status", "status IN ('Held', 'Collecting', 'Confirmed', 'Completed', 'Expired', 'Cancelled')");
+                            t.HasCheckConstraint("ck_status", "status IN ('Held', 'Confirmed', 'Completed', 'Expired', 'Cancelled')");
 
                             t.HasCheckConstraint("ck_version", "version >= 1");
                         });
                 });
 
-            modelBuilder.Entity("Bookings.Domain.IdempotentRequest", b =>
+            modelBuilder.Entity("Bookings.Domain.GameSlot", b =>
+                {
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("game_id");
+
+                    b.Property<Guid?>("BookingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("booking_id");
+
+                    b.Property<long>("RequestNo")
+                        .HasColumnType("bigint")
+                        .HasColumnName("request_no");
+
+                    b.HasKey("GameId")
+                        .HasName("pk_game_slots");
+
+                    b.HasIndex("BookingId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_game_slots_booking_id");
+
+                    b.ToTable("game_slots", "bookings", t =>
+                        {
+                            t.HasCheckConstraint("ck_request_no", "request_no >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Common.Data.IdempotentRequest", b =>
                 {
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")
@@ -171,6 +178,15 @@ namespace Bookings.Data.Migrations
                         .HasName("pk_requests");
 
                     b.ToTable("requests", "bookings");
+                });
+
+            modelBuilder.Entity("Bookings.Domain.GameSlot", b =>
+                {
+                    b.HasOne("Bookings.Domain.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_game_slots_bookings_booking_id");
                 });
 #pragma warning restore 612, 618
         }

@@ -73,6 +73,36 @@ internal static class ApiSecurity
                 context.User.FindFirst("sub")?.Value ?? IpOf(context),
                 _ => PerMinute(uploadsPerMinute)));
 
+            var friendRequestsPerMinute = configuration.GetValue("RateLimiting:FriendRequestsPerMinute", 20);
+            options.AddPolicy(RateLimitPolicies.FriendRequests, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirst("sub")?.Value ?? IpOf(context),
+                _ => PerMinute(friendRequestsPerMinute)));
+
+            var teamRequestsPerMinute = configuration.GetValue("RateLimiting:TeamRequestsPerMinute", 20);
+            options.AddPolicy(RateLimitPolicies.TeamRequests, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirst("sub")?.Value ?? IpOf(context),
+                _ => PerMinute(teamRequestsPerMinute)));
+
+            var matchRequestsPerMinute = configuration.GetValue("RateLimiting:MatchRequestsPerMinute", 20);
+            options.AddPolicy(RateLimitPolicies.MatchRequests, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirst("sub")?.Value ?? IpOf(context),
+                _ => PerMinute(matchRequestsPerMinute)));
+
+            var forumPostsPerMinute = configuration.GetValue("RateLimiting:ForumPostsPerMinute", 10);
+            options.AddPolicy(RateLimitPolicies.ForumPosts, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirst("sub")?.Value ?? IpOf(context),
+                _ => PerMinute(forumPostsPerMinute)));
+
+            // A full match passes the gate in a few minutes, with repeats and refusals.
+            var scansPerMinute = configuration.GetValue("RateLimiting:ScansPerMinute", 120);
+            options.AddPolicy(RateLimitPolicies.Scans, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirst("sub")?.Value ?? IpOf(context),
+                _ => PerMinute(scansPerMinute)));
+
+            var inviteCodesPerMinute = configuration.GetValue("RateLimiting:InviteCodesPerIpPerMinute", 60);
+            options.AddPolicy(RateLimitPolicies.InviteCodes, context =>
+                RateLimitPartition.GetFixedWindowLimiter(IpOf(context), _ => PerMinute(inviteCodesPerMinute)));
+
             // Before sign-in there is no user: per IP. Generous, because of shared networks; the exact limits
             // are per number, in Identity.
             var codesPerMinute = configuration.GetValue("RateLimiting:AuthCodesPerIpPerMinute", 20);

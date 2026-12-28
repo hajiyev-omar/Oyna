@@ -6,7 +6,7 @@ namespace Bookings.Timers;
 
 /// <summary>
 /// Timer <c>HoldExpired</c> (T3), scheduled by HoldSlot for <c>hold_expires_at + 60 s</c>. State is the truth (rule 8):
-/// the booking changes only if it is still <c>Held</c> and overdue now; paid, cancelled, lazily expired or early runs
+/// the booking changes only if it is still <c>Held</c> and overdue now; confirmed, cancelled, lazily expired or early runs
 /// find 0 rows and do nothing, so a duplicate or replayed message is harmless.
 /// </summary>
 internal sealed class HoldExpiredTimer(

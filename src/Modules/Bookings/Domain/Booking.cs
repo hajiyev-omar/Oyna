@@ -1,4 +1,5 @@
 using NpgsqlTypes;
+using Settings.Contracts;
 using SharedKernel;
 
 namespace Bookings.Domain;
@@ -32,13 +33,7 @@ internal sealed class Booking
 
     public long PriceMinor { get; private set; }
 
-    public int CommissionBps { get; private set; }
-
     public DateTimeOffset? HoldExpiresAt { get; private set; }
-
-    public DateTimeOffset? CollectionDeadline { get; private set; }
-
-    public DateTimeOffset? FreeCancelUntil { get; private set; }
 
     /// <summary>Aggregate version, grows on every transition; goes into integration events.</summary>
     public long Version { get; private set; } = 1;
@@ -53,10 +48,10 @@ internal sealed class Booking
 
     /// <summary>
     /// The lead-time guard on its own, so that HoldSlot can apply it before any lock or insert.
-    /// A slot must start at least <see cref="BookingsOptions.MinLeadMinutes"/> from now (inclusive).
+    /// A slot must start at least <see cref="PlatformSettings.MinLeadMinutes"/> from now (inclusive).
     /// </summary>
-    public static Error? CheckLeadTime(DateTimeOffset startsAt, DateTimeOffset now, BookingsOptions options) =>
-        startsAt < now.AddMinutes(options.MinLeadMinutes) ? BookingErrors.TooCloseToStart : null;
+    public static Error? CheckLeadTime(DateTimeOffset startsAt, DateTimeOffset now, PlatformSettings settings) =>
+        startsAt < now.AddMinutes(settings.MinLeadMinutes) ? BookingErrors.TooCloseToStart : null;
 
     /// <summary>T1: a new booking in <see cref="BookingStatus.Held"/>. Timing values are copied from the settings.</summary>
     public static Result<Booking> Hold(
@@ -68,10 +63,9 @@ internal sealed class Booking
         DateTimeOffset endsAt,
         long priceMinor,
         DateTimeOffset now,
-        BookingsOptions options)
+        PlatformSettings settings)
     {
-        // Everything stored is UTC: Npgsql refuses a timestamptz with a non-zero offset, and values derived
-        // from the start (deadline, free cancellation) would inherit the client's offset.
+        // Everything stored is UTC: Npgsql refuses a timestamptz with a non-zero offset.
         startsAt = startsAt.ToUniversalTime();
         endsAt = endsAt.ToUniversalTime();
         now = now.ToUniversalTime();
@@ -81,14 +75,10 @@ internal sealed class Booking
             return BookingErrors.InvalidPeriod;
         }
 
-        if (CheckLeadTime(startsAt, now, options) is { } tooLate)
+        if (CheckLeadTime(startsAt, now, settings) is { } tooLate)
         {
             return tooLate;
         }
-
-        // F1: collection_deadline = max(start - lead, created + late window). Always before start because
-        // the minimum lead is validated to be longer than the late window.
-        var deadline = Max(startsAt.AddHours(-options.CollectionLeadHours), now.AddMinutes(options.LateCollectionMinutes));
 
         return new Booking
         {
@@ -100,46 +90,26 @@ internal sealed class Booking
             Period = new NpgsqlRange<DateTime>(startsAt.UtcDateTime, true, endsAt.UtcDateTime, false),
             Status = BookingStatus.Held,
             PriceMinor = priceMinor,
-            CommissionBps = options.CommissionBps,
-            HoldExpiresAt = now.AddMinutes(options.HoldMinutes),
-            CollectionDeadline = deadline,
-            FreeCancelUntil = startsAt.AddHours(-options.FreeCancellationHours),
+            HoldExpiresAt = now.AddMinutes(settings.HoldMinutes),
             Version = 1,
             CreatedAt = now,
             UpdatedAt = now,
         };
     }
 
-    private static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a >= b ? a : b;
-}
-
-/// <summary>bookings.requests: one row per (user, RequestId), written in the same transaction as the change.</summary>
-internal sealed class IdempotentRequest
-{
-    private IdempotentRequest()
+    /// <summary>T12: the hour of a game. Nobody fills in a form, so it is confirmed at once.</summary>
+    public static Booking ForGame(
+        Guid id, Guid fieldId, Guid ownerId, DateTimeOffset startsAt, DateTimeOffset endsAt, long priceMinor, DateTimeOffset now) => new()
     {
-    }
-
-    public Guid UserId { get; private set; }
-
-    public Guid RequestId { get; private set; }
-
-    public byte[] PayloadHash { get; private set; } = [];
-
-    public int StatusCode { get; private set; }
-
-    public string? Response { get; private set; }
-
-    public DateTimeOffset CreatedAt { get; private set; }
-
-    public static IdempotentRequest Create(
-        Guid userId, Guid requestId, byte[] payloadHash, int statusCode, string response, DateTimeOffset now) => new()
-    {
-        UserId = userId,
-        RequestId = requestId,
-        PayloadHash = payloadHash,
-        StatusCode = statusCode,
-        Response = response,
-        CreatedAt = now,
+        Id = id,
+        FieldId = fieldId,
+        OwnerId = ownerId,
+        Kind = BookingKind.Championship,
+        Period = new NpgsqlRange<DateTime>(startsAt.UtcDateTime, true, endsAt.UtcDateTime, false),
+        Status = BookingStatus.Confirmed,
+        PriceMinor = priceMinor,
+        Version = 1,
+        CreatedAt = now.ToUniversalTime(),
+        UpdatedAt = now.ToUniversalTime(),
     };
 }

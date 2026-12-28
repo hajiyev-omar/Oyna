@@ -34,7 +34,7 @@ namespace Identity.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("action");
 
-                    b.Property<Guid>("AdminId")
+                    b.Property<Guid?>("AdminId")
                         .HasColumnType("uuid")
                         .HasColumnName("admin_id");
 
@@ -71,6 +71,8 @@ namespace Identity.Data.Migrations
                     b.ToTable("admin_actions", "identity", t =>
                         {
                             t.HasCheckConstraint("ck_action", "action IN ('Blocked', 'Unblocked', 'Warned', 'WarningCleared', 'PhoneChanged', 'LoginLockCleared', 'RoleGranted', 'RoleRevoked')");
+
+                            t.HasCheckConstraint("ck_admin", "admin_id IS NOT NULL OR action = 'Blocked'");
 
                             t.HasCheckConstraint("ck_role", "(action IN ('RoleGranted', 'RoleRevoked')) = (role IS NOT NULL)");
                         });
@@ -268,6 +270,10 @@ namespace Identity.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int?>("BlockNoShows")
+                        .HasColumnType("integer")
+                        .HasColumnName("block_no_shows");
+
                     b.Property<string>("BlockReason")
                         .HasColumnType("text")
                         .HasColumnName("block_reason");
@@ -373,7 +379,6 @@ namespace Identity.Data.Migrations
                         .WithMany()
                         .HasForeignKey("AdminId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("fk_admin_actions_users_admin_id");
 
                     b.HasOne("Identity.Domain.User", null)

@@ -224,12 +224,13 @@ components:
           example: { status: 429, title: Identity.TooManyRequests, code: Identity.TooManyRequests, detail: Too many requests. Try again later. }
     UserBlocked:
       description: |
-        `Identity.UserBlocked` — the account is blocked by an admin (screen M-08b).
-        `blockedUntil` is null for a permanent block; `blockReason` is the admin's text for the user.
+        `Identity.UserBlocked` — the account is blocked (screen M-08b). `blockedUntil` is null for a permanent block.
+        By an admin: `blockReason` is the text for the user, `noShows` is null. By the platform, for no-shows: `noShows` is their
+        number. Then show "3 dəfə matça gəlməmək" and "Sistem" instead of "Moderator", and do not show `blockReason`.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
-          example: { status: 403, title: Identity.UserBlocked, code: Identity.UserBlocked, detail: The account is blocked., blockedUntil: '2026-12-31T10:00:00Z', blockReason: Missed 3 matches. }
+          example: { status: 403, title: Identity.UserBlocked, code: Identity.UserBlocked, detail: The account is blocked., blockedUntil: '2026-12-31T10:00:00Z', blockReason: Rude to other players., noShows: null }
   schemas:
     Phone:
       type: string
@@ -295,7 +296,9 @@ components:
         user: { $ref: '#/components/schemas/User' }
         isNewUser:
           type: boolean
-          description: True only on the first sign-in of this number → profile screen (M-05).
+          description: |
+            True only on the first sign-in of this number → profile screen (M-05). False also for an account that an owner made by
+            adding a staff member: open M-05 whenever `GET /players/me` is 404.
       example:
         accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
         accessTokenExpiresAt: '2026-12-24T10:15:00Z'
@@ -319,4 +322,5 @@ components:
         detail: { type: string, description: 'English text for logs. Do not show it; localise by code.' }
         attemptsLeft: { type: integer, description: Only with Identity.InvalidCode. }
         blockedUntil: { type: [string, 'null'], format: date-time, description: Only with Identity.UserBlocked. Null — permanent. }
-        blockReason: { type: [string, 'null'], description: Only with Identity.UserBlocked. Shown to the user as is. }
+        blockReason: { type: [string, 'null'], description: 'Only with Identity.UserBlocked. By an admin: shown to the user as is.' }
+        noShows: { type: [integer, 'null'], description: 'Only with Identity.UserBlocked. Not null: blocked automatically for this many no-shows.' }

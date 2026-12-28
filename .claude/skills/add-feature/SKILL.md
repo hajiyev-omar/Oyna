@@ -14,15 +14,20 @@ argument-hint: <module and use case, e.g. "Bookings: hold a slot for 10 minutes"
 2. **Classify.** State change → command. Read → query. Name: verb + noun (`HoldSlot`, `GetFieldSchedule`).
 
 3. **Classify the risk.** Answer these before writing code — they decide the template:
-   - **Creates a booking, a match, a match membership or a check-in?** → idempotent with `RequestId` (rule 6).
+   - **Creates a booking, a match, a seat or a check-in?** → idempotent with `RequestId` (rule 6). Other commands that may be
+     repeated are safe by their business key (one score per side, one dispute about a player).
    - **Can two users race for the same thing?** (a slot, the last place in a match, one QR ticket) →
      a database constraint guards it (exclusion / unique / CHECK) and a concurrency integration test proves it.
+   - **Does it change a match or a team?** → through the store of the module, under the lock of its row: `MatchStore.ChangeAsync`,
+     `ResultStore.ChangeAsync` (score and disputes), `RosterStore.ChangeAsync`. The rules are in `Lobby`, `ResultSheet`, ...
    - **Does another module care?** → publish a `*V1` integration event through `IDbContextOutbox<TDbContext>`.
-   - **Does it change cached data?** → remove the `{Module}CacheKeys` entry after commit.
-   - **Who may do it?** → `RequireAuthorization()`, permission, ownership filter by `IUserContext`.
+   - **Is there a deadline?** → a scheduled message whose handler checks the state again (rule 8).
+   - **Who may do it?** → `RequireAuthorization()`, a policy from `Common.Identity.Policies`, ownership filter by `IUserContext`.
+   - **Does an admin or an owner do it?** → a line in the append-only log of the module, in the same transaction.
 
-4. **Domain first.** Put invariants in the entity (`Booking.Hold(...)` returns `Result<Booking>`), errors in
-   `{Module}Errors`, domain events as `sealed record ... : IDomainEvent`.
+4. **Contract first.** Add the endpoint to `docs/api/*.yaml` before the code: the frontend works from it.
+   Then the domain: invariants in the entity (`Booking.Hold(...)` returns `Result<Booking>`), errors in `{Module}Errors`.
+   There are no domain events.
 
 5. **Write the feature file** `src/Modules/{Module}/Features/{UseCase}.cs`.
    Templates: [references/command.md](references/command.md), [references/query.md](references/query.md).
@@ -30,8 +35,8 @@ argument-hint: <module and use case, e.g. "Bookings: hold a slot for 10 minutes"
 6. **Migration** if the schema changed (constraints included). See `CLAUDE.md`.
 
 7. **Tests.** Templates: [references/tests.md](references/tests.md).
-   - Domain unit tests for every `Result.Failure` path and the happy path.
-   - Validator tests per rule.
+   - Domain unit tests for every failure path and the happy path.
+   - Validator rules, in unit tests or over HTTP.
    - Integration tests over HTTP against real PostgreSQL. For risky features (step 3) also:
      idempotent retry, payload mismatch → 409, and a parallel-requests test.
 
@@ -46,7 +51,7 @@ argument-hint: <module and use case, e.g. "Bookings: hold a slot for 10 minutes"
 - Never `throw` for expected outcomes. Translate known database violations (exclusion `23P01`, unique `23505`)
   into domain errors with the `DbUpdateException` helpers from `Common`.
 - Reads: `AsNoTracking()`, project with `.Select(...)` to a response record, never return entities.
-  Lists return `PagedList<T>`.
+  Feeds use keyset pagination (`Common.Data.Cursor`); `PagedList<T>` with offset only for small admin tables.
 - Endpoints contain no business logic: map request → command, call handler, `result.Match(...)`.
 - Always pass `CancellationToken`; use `TimeProvider`, never `DateTime.UtcNow`.
 
@@ -56,6 +61,6 @@ argument-hint: <module and use case, e.g. "Bookings: hold a slot for 10 minutes"
 |---|---|---|
 | Feature file | `{Verb}{Noun}.cs` | `HoldSlot.cs` |
 | Error code | `{Module}.{Reason}` | `Bookings.SlotTaken` |
-| Domain event | `{Entity}{PastVerb}DomainEvent` | `BookingHeldDomainEvent` |
-| Integration event | `{Noun}{PastVerb}V{n}` in `*.Contracts` | `SlotBookedV1` |
-| Test method | `{Action}_should_{outcome}_when_{condition}` | `Hold_should_return_conflict_when_slot_is_taken` |
+| Integration event | `{Noun}{PastVerb}V{n}` in `*.Contracts` | `SlotHeldV1` |
+| Timer | public record in `{Module}Module`, handler in `src/Api/Messaging` | `BookingsModule.HoldExpired` |
+| Test method | a sentence with `should` | `Two_admins_at_once_should_give_one_decision` |

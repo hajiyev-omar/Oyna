@@ -41,12 +41,23 @@ public sealed class ApiDocsTests(PostgresFixture postgres)
     [InlineData("/api/v1/auth/otp/verify", "requestBody", "phone,code,client")]
     [InlineData("/api/v1/auth/refresh", "requestBody", "refreshToken")]
     [InlineData("/api/v1/bookings/holds", "requestBody", "requestId,fieldId,startsAt,endsAt")]
-    [InlineData("/api/v1/admin/users/{id}/block", "requestBody", "reason,days")]
+    [InlineData("/api/v1/admin/users/{id}/block", "requestBody", "reason,days,matches")]
     [InlineData("/api/v1/admin/users/{id}/phone", "requestBody", "phone,reason")]
     [InlineData("/api/v1/admin/company-applications/{id}/reject", "requestBody", "reason,message")]
     [InlineData("/api/v1/company-applications/mine/submit", "200", "form,documents,decision,companyId")]
     [InlineData("/api/v1/field-applications/mine/submit", "200", "form,documents,photos,decision,complexId")]
     [InlineData("/api/v1/admin/users/{id}/roles/{role}/grant", "requestBody", "reason")]
+    [InlineData("/api/v1/players/me", "requestBody", "name,position,district,experience")]
+    [InlineData("/api/v1/friends/{id}/request", "200", "friendship")]
+    [InlineData("/api/v1/teams", "requestBody", "requestId,name,district,format,joinPolicy")]
+    [InlineData("/api/v1/teams", "201", "id,name,rating,place,record,memberCount,maxMembers,members,me")]
+    [InlineData("/api/v1/teams/{id}/join", "200", "membership")]
+    [InlineData("/api/v1/matches/{id}/join", "requestBody", "requestId")]
+    [InlineData("/api/v1/matches/{id}/join", "200", "membership")]
+    [InlineData("/api/v1/matches/{id}/invitations", "requestBody", "playerIds,teamId")]
+    [InlineData("/api/v1/match-invites/{code}/join", "200", "matchId")]
+    [InlineData("/api/v1/matches/{id}/leave", "200", "isLate")]
+    [InlineData("/api/v1/matches/{id}/split/suggestion", "200", "sideA,sideB,difference")]
     [InlineData("/api/v1/auth/otp", "202", "expiresInSeconds,resendInSeconds")]
     [InlineData("/api/v1/auth/otp/verify", "200", "accessToken,accessTokenExpiresAt,refreshToken,refreshTokenExpiresAt,serverTime,user,isNewUser")]
     [InlineData("/api/v1/auth/refresh", "200", "accessToken,accessTokenExpiresAt,refreshToken,refreshTokenExpiresAt,serverTime,user,isNewUser")]
@@ -77,8 +88,9 @@ public sealed class ApiDocsTests(PostgresFixture postgres)
 
     /// <summary>Two features return PagedList of their own Item: the generic schemas must not collapse into one.</summary>
     [Theory]
-    [InlineData("/api/v1/admin/users", "id,number,phone,roles,status,blockedUntil,createdAt")]
+    [InlineData("/api/v1/admin/users", "id,number,phone,roles,status,blockedUntil,createdAt,player")]
     [InlineData("/api/v1/admin/users/{id}/actions", "id,action,reason,admin,at,role,blockedUntil")]
+    [InlineData("/api/v1/fields", "distanceMeters,hours,id,name,complex,format,surface,indoor,lengthMeters,widthMeters,priceFromMinor,priceToMinor,photoIds")]
     public async Task Each_page_should_have_the_items_of_its_own_feature(string path, string fields)
     {
         await using var factory = new DevelopmentFactory(postgres);

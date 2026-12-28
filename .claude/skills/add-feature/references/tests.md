@@ -1,120 +1,66 @@
 # Test templates
 
-Stack: xUnit, Shouldly, Testcontainers (PostgreSQL 17; RabbitMQ only if the broker switch is on). No in-memory database: transactions,
-locks and constraints only behave correctly in real PostgreSQL.
+Stack: xUnit, Shouldly, Testcontainers (PostgreSQL with PostGIS, SeaweedFS for files). No in-memory database: transactions, locks
+and constraints only behave correctly in real PostgreSQL.
+
+Feature types are `internal`: a module opens them with `<InternalsVisibleTo Include="{Module}.UnitTests" />` and
+`<InternalsVisibleTo Include="IntegrationTests" />` in its csproj.
 
 ## Domain unit tests (`tests/{Module}.UnitTests/`)
 
-One test per failure path plus the happy path.
-
-```csharp
-public sealed class BookingTests
-{
-    private static readonly DateTimeOffset Now = new(2026, 11, 7, 18, 0, 0, TimeSpan.Zero);
-
-    [Fact]
-    public void Hold_should_fail_when_slot_is_in_the_past()
-    {
-        Result<Booking> result = Booking.Hold(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            Now.AddHours(-1), TimeSpan.FromHours(1), Now);
-
-        result.Error.ShouldBe(BookingErrors.SlotInPast);
-    }
-
-    [Fact]
-    public void Hold_should_keep_slot_for_ten_minutes_and_raise_event()
-    {
-        Booking booking = Booking.Hold(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            Now.AddDays(1), TimeSpan.FromHours(1), Now).Value;
-
-        booking.HeldUntil.ShouldBe(Now.AddMinutes(10));
-        booking.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<BookingHeldDomainEvent>();
-    }
-}
-```
-
-## Validator tests
+Pure rules without a database: `BookingHoldTests`, `LobbyTests`, `ResultSheetTests`. One test per rule, the failure paths and the happy path.
 
 ```csharp
 [Fact]
-public void Validator_should_reject_empty_request_id() =>
-    new HoldSlot.Validator()
-        .TestValidate(new HoldSlot.Command(Guid.Empty, Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow.AddDays(1), TimeSpan.FromHours(1)))
-        .ShouldHaveValidationErrorFor(c => c.RequestId);
-```
+public void A_side_should_have_one_score()
+{
+    var sheet = Entered(2);
+    sheet.SendScore(_a[0], new Score(5, 3), End);
 
-Feature types are `internal`: the module exposes them to tests with
-`<InternalsVisibleTo Include="{Module}.UnitTests" />` and `<InternalsVisibleTo Include="IntegrationTests" />` in its csproj.
+    sheet.SendScore(_a[0], new Score(6, 3), End.AddHours(1)).Error.ShouldBe(MatchesErrors.ScoreAlreadySent);
+}
+```
 
 ## Integration tests (`tests/IntegrationTests/{Module}/`)
 
-Over real HTTP with an authenticated test client.
+Over real HTTP. What exists:
+
+- `[Collection(PostgresCollection.Name)]` + `PostgresFixture`: one database for all tests, so a test makes its own users and rows and
+  never counts the rows of others.
+- `ApiFactory(postgres, settings, realAuth, clock, realFields)`: the real Api. `ClientFor(userId, Roles.Player)` signs in without an SMS;
+  `realAuth: true` for tests of sessions. `Fields` is a fake unless `realFields`.
+- `FakeTimeProvider` for deadlines. A timer is run by hand: `SendAsync(new MatchesModule.ResultFinal(matchId))`.
+- Harnesses with ready steps: `MatchHarness`, `AccessHarness`, `ResultHarness` (`PlayedAsync`, `AgreeAsync`, `FinalizeAsync`),
+  `HoldSlotHarness` (Bookings without the rest).
+- `FilesFixture` (`IClassFixture`) and `files.Settings` for anything that stores a file.
+- `TestSecrets` for keys and fake `+99450000xxxx` numbers.
+- A published event is seen by a test subscriber (`ResultEventsHandler`, `SeatEventsHandler`), which waits instead of sleeping.
 
 ```csharp
-[Collection(nameof(IntegrationTestCollection))]
-public sealed class HoldSlotTests(IntegrationTestWebAppFactory factory) : BaseIntegrationTest(factory)
+[Collection(PostgresCollection.Name)]
+public sealed class DisputeTests(PostgresFixture postgres, FilesFixture files) : IClassFixture<FilesFixture>, IAsyncLifetime
 {
-    [Fact]
-    public async Task Hold_should_return_created_when_slot_is_free()
-    {
-        Guid fieldId = await SeedFieldAsync();
+    private readonly ResultHarness _harness = new(postgres, files.Settings);
 
-        HttpResponseMessage response = await HoldAsync(fieldId, Guid.NewGuid(), Tomorrow18);
+    public Task InitializeAsync() => _harness.InitializeAsync();
 
-        response.StatusCode.ShouldBe(HttpStatusCode.Created);
-    }
+    public async Task DisposeAsync() => await _harness.DisposeAsync();
 
     [Fact]
-    public async Task Retry_with_same_request_id_should_create_one_booking()
+    public async Task Two_admins_at_once_should_give_one_decision()
     {
-        Guid fieldId = await SeedFieldAsync();
-        var requestId = Guid.NewGuid();
+        var (match, id) = await DisputedAsync();
 
-        (await HoldAsync(fieldId, requestId, Tomorrow18)).StatusCode.ShouldBe(HttpStatusCode.Created);
-        (await HoldAsync(fieldId, requestId, Tomorrow18)).IsSuccessStatusCode.ShouldBeTrue();
+        var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(() => DecideAsync(NewAdmin(), id, "ScoreA"))));
 
-        (await CountBookingsAsync(fieldId)).ShouldBe(1);
-    }
-
-    [Fact]
-    public async Task Same_request_id_with_different_payload_should_return_conflict()
-    {
-        Guid fieldId = await SeedFieldAsync();
-        var requestId = Guid.NewGuid();
-        await HoldAsync(fieldId, requestId, Tomorrow18);
-
-        HttpResponseMessage response = await HoldAsync(fieldId, requestId, Tomorrow18.AddHours(2));
-
-        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
-    }
-
-    [Fact]
-    public async Task Parallel_holds_on_same_slot_should_allow_exactly_one()
-    {
-        Guid fieldId = await SeedFieldAsync();
-
-        HttpResponseMessage[] responses = await Task.WhenAll(
-            Enumerable.Range(0, 20).Select(_ => HoldAsync(fieldId, Guid.NewGuid(), Tomorrow18)));
-
-        responses.Count(r => r.StatusCode == HttpStatusCode.Created).ShouldBe(1);
-        responses.Count(r => r.StatusCode == HttpStatusCode.Conflict).ShouldBe(19);
-    }
-
-    [Fact]
-    public async Task Hold_should_publish_slot_held_event()
-    {
-        Guid fieldId = await SeedFieldAsync();
-
-        (Guid bookingId, ITrackedSession session) = await TrackAsync(() => HoldAsync(fieldId, Guid.NewGuid(), Tomorrow18));
-
-        session.Sent.SingleMessage<SlotHeldV1>().FieldId.ShouldBe(fieldId);
+        responses.Count(r => r.StatusCode == HttpStatusCode.NoContent).ShouldBe(1);
+        responses.Count(r => r.StatusCode == HttpStatusCode.Conflict).ShouldBe(7);
     }
 }
 ```
 
-Use Wolverine's tracked sessions (`ITrackedSession`) to assert published messages instead of sleeping.
-`HoldAsync`, `SeedFieldAsync`, `CountBookingsAsync` and `TrackAsync` are small helpers in the test class or
-`BaseIntegrationTest`; `TrackAsync` wraps the call in Wolverine's `TrackActivity()` and returns the session.
+In a race the host must be running before the parallel part: `ApiFactory` starts it on the first client, and 20 threads would
+start 20 hosts. With a fake clock, move it between steps whose order matters: equal times have no order.
 
 ## Which tests are required
 
@@ -122,5 +68,6 @@ Use Wolverine's tracked sessions (`ITrackedSession`) to assert published message
 |---|---|---|---|---|---|
 | Plain command | ✔ | ✔ | ✔ | — | — |
 | Booking / check-in / joining | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Something that happens once (decision, answer, timer) | ✔ | ✔ | ✔ | same again changes nothing | ✔ |
 | Query | — | — | ✔ | — | — |
 | Consumer of an integration event | — | — | ✔ (incl. duplicate delivery) | — | — |

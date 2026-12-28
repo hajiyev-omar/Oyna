@@ -1,24 +1,29 @@
+using Access.Contracts;
 using Common.Endpoints;
 using Common.Messaging;
 using Identity.Data;
 using Identity.Domain;
+using Matches.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Players.Contracts;
 using SharedKernel;
 
 namespace Identity.Features.Admin;
 
-/// <summary>GET /admin/users/{id}: the card of screens A-07 and A-08, only what Identity knows.</summary>
+/// <summary>GET /admin/users/{id}: the card of screens A-07 and A-08: what Identity knows, and the profile from Players.</summary>
 internal static class GetUser
 {
-    internal sealed record Block(string? Reason, DateTimeOffset? Since, DateTimeOffset? Until);
+    internal sealed record Block(string? Reason, DateTimeOffset? Since, DateTimeOffset? Until, int? NoShows);
 
     internal sealed record Warning(string Reason, DateTimeOffset Since);
 
     internal sealed record PhoneRecord(string Phone, DateTimeOffset Since, DateTimeOffset? Until);
+
+    internal sealed record UpcomingMatch(Guid Id, DateTimeOffset StartsAt, string ComplexName, string FieldName, bool IsCaptain);
 
     internal sealed record Card(
         Guid Id,
@@ -31,11 +36,20 @@ internal static class GetUser
         Warning? Warning,
         DateTimeOffset? LoginLockedUntil,
         IReadOnlyList<PhoneRecord> PhoneHistory,
-        DateTimeOffset ServerTime);
+        DateTimeOffset ServerTime,
+        AdminPlayer? Player,
+        IReadOnlyList<UpcomingMatch> UpcomingMatches,
+        UserHistory History);
 
     internal sealed record Query(Guid UserId) : IQuery<Card>;
 
-    internal sealed class Handler(IdentityDbContext db, TimeProvider clock, IOptions<IdentityOptions> options)
+    internal sealed class Handler(
+        IdentityDbContext db,
+        IPlayersQueries players,
+        IMatchesQueries matches,
+        IAccessQueries access,
+        TimeProvider clock,
+        IOptions<IdentityOptions> options)
         : IQueryHandler<Query, Card>
     {
         public async Task<Result<Card>> Handle(Query query, CancellationToken cancellationToken)
@@ -67,6 +81,7 @@ internal static class GetUser
             history.Add(new PhoneRecord(Phone.MaskForAdmin(user.Phone), since, Until: null));
             history.Reverse();
 
+            var profiles = await players.GetSummariesAsync([user.Id], cancellationToken);
             return new Card(
                 user.Id,
                 user.Number,
@@ -74,11 +89,17 @@ internal static class GetUser
                 await UserRoles.OfAsync(db, user.Id, cancellationToken),
                 AdminStatus.Of(user, now),
                 user.CreatedAt,
-                user.IsBlockedAt(now) ? new Block(user.BlockReason, user.BlockedAt, user.BlockedUntil) : null,
+                user.IsBlockedAt(now) ? new Block(user.BlockReason, user.BlockedAt, user.BlockedUntil, user.BlockNoShows) : null,
                 user.WarnedAt is { } warnedAt ? new Warning(user.WarningReason!, warnedAt) : null,
                 lockedUntil,
                 history,
-                now);
+                now,
+                AdminPlayer.Of(profiles.GetValueOrDefault(user.Id)),
+                [
+                    .. (await matches.GetActiveMatchesAsync(user.Id, cancellationToken))
+                        .Select(m => new UpcomingMatch(m.MatchId, m.StartsAt, m.ComplexName, m.FieldName, m.IsCaptain)),
+                ],
+                await UserHistory.LoadAsync(user.Id, now, matches, access, players, cancellationToken));
         }
     }
 

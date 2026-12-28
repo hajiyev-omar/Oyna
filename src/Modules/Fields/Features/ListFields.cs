@@ -2,43 +2,55 @@ using Common.Data;
 using Common.Endpoints;
 using Common.Messaging;
 using Fields.Data;
-using Fields.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
 namespace Fields.Features;
 
-/// <summary>GET /fields: fields of visible complexes. A short list for the MVP; search and distance come later.</summary>
+/// <summary>A field of the list: with a location its distance, with a date its hours.</summary>
+internal sealed record FoundField : FieldItem
+{
+    public FoundField(FieldItem field, FieldMatch match)
+        : base(field)
+    {
+        DistanceMeters = match.DistanceMeters is { } distance ? (int)Math.Round(distance) : null;
+        Hours = match.Hours;
+    }
+
+    public int? DistanceMeters { get; }
+
+    public IReadOnlyList<HourSlot>? Hours { get; }
+}
+
+/// <summary>GET /fields: finding a field (M-11, M-13). Offset pages, because M-13 shows the total.</summary>
 internal static class ListFields
 {
-    internal sealed record Query(int Page, int PageSize) : IQuery<PagedList<FieldItem>>;
+    internal sealed record Query(FieldFilterRequest Filter, int Page, int PageSize) : IQuery<PagedList<FoundField>>;
 
-    internal sealed class Handler(FieldsDbContext db, TimeProvider clock) : IQueryHandler<Query, PagedList<FieldItem>>
+    internal sealed class Handler(FieldsDbContext db, FieldSearch search, TimeProvider clock)
+        : IQueryHandler<Query, PagedList<FoundField>>
     {
-        public async Task<Result<PagedList<FieldItem>>> Handle(Query query, CancellationToken cancellationToken)
+        public async Task<Result<PagedList<FoundField>>> Handle(Query query, CancellationToken cancellationToken)
         {
             if (Paging.Check(query.Page, query.PageSize) is { } invalid)
             {
                 return invalid;
             }
 
-            var visible =
-                from complex in db.Complexes.AsNoTracking().Where(Complex.VisibleAt(clock.GetUtcNow()))
-                from field in complex.Fields
-                select new { complex.Name, complex.Id, field.Position, FieldId = field.Id };
-            var total = await visible.CountAsync(cancellationToken);
-            var ids = await visible
-                .OrderBy(r => r.Name).ThenBy(r => r.Id).ThenBy(r => r.Position)
-                .Skip((query.Page - 1) * query.PageSize)
-                .Take(query.PageSize)
-                .Select(r => r.FieldId)
-                .ToListAsync(cancellationToken);
+            var now = clock.GetUtcNow();
+            var filter = FieldFilter.Parse(query.Filter, now);
+            if (filter.IsFailure)
+            {
+                return filter.Error;
+            }
 
-            var items = await VisibleFields.LoadAsync(db, ids, cancellationToken);
-            return new PagedList<FieldItem>(items, query.Page, query.PageSize, total);
+            var found = await search.FindAsync(filter.Value, now, cancellationToken);
+            var page = found.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToList();
+            var items = await VisibleFields.LoadAsync(db, [.. page.Select(m => m.FieldId)], cancellationToken);
+            return new PagedList<FoundField>(
+                [.. items.Zip(page, (item, match) => new FoundField(item, match))], query.Page, query.PageSize, found.Count);
         }
     }
 
@@ -46,17 +58,18 @@ internal static class ListFields
     {
         public void MapEndpoint(IEndpointRouteBuilder app) =>
             app.MapGet("fields", async (
-                    IQueryHandler<Query, PagedList<FieldItem>> handler,
+                    [AsParameters] FieldFilterRequest filter,
+                    IQueryHandler<Query, PagedList<FoundField>> handler,
                     CancellationToken cancellationToken,
                     int page = 1,
                     int pageSize = Paging.DefaultPageSize) =>
                 {
-                    var result = await handler.Handle(new Query(page, pageSize), cancellationToken);
+                    var result = await handler.Handle(new Query(filter, page, pageSize), cancellationToken);
                     return result.Match(Results.Ok, CustomResults.Problem);
                 })
                 .WithTags("Fields")
                 .AllowAnonymous()
-                .Produces<PagedList<FieldItem>>()
+                .Produces<PagedList<FoundField>>()
                 .ProducesProblem(StatusCodes.Status400BadRequest);
     }
 }

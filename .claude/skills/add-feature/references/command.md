@@ -1,79 +1,27 @@
 # Command template
 
-> **Note (14 Nov):** this example shows the feature-file shape. Its idempotency shortcut (RequestId = booking Id) and
-> its booking fields predate `docs/core-booking.md`. In real code follow CLAUDE.md rule 6 (request store
-> `(user_id, request_id)` + payload hash) and the booking states, guards and events from that document.
+The real example is `src/Modules/Bookings/Features/HoldSlot.cs`: idempotent, race-safe, with an event and a timer.
+Read it before writing such a command. Below is its shape without the details of bookings.
+The states, guards and events of the core flow are in `docs/core-booking.md`.
 
-Example: hold a slot on a field for 10 minutes while the group pays. It is idempotent, race-safe, and notifies other modules.
-
-## Domain (`Domain/`)
-
-```csharp
-internal sealed class Booking : Entity
-{
-    private Booking() { }
-
-    public Guid Id { get; private set; }            // = client RequestId (idempotency key)
-    public Guid FieldId { get; private set; }       // Id only — Fields is another module
-    public Guid UserId { get; private set; }
-    public DateTimeOffset StartsAt { get; private set; }
-    public DateTimeOffset EndsAt { get; private set; }
-    public DateTimeOffset HeldUntil { get; private set; }
-    public BookingStatus Status { get; private set; }
-
-    public static Result<Booking> Hold(Guid requestId, Guid fieldId, Guid userId,
-        DateTimeOffset startsAt, TimeSpan duration, DateTimeOffset now)
-    {
-        if (startsAt <= now) return BookingErrors.SlotInPast;
-        if (duration < TimeSpan.FromHours(1) || duration > TimeSpan.FromHours(3)) return BookingErrors.InvalidDuration;
-
-        var booking = new Booking
-        {
-            Id = requestId, FieldId = fieldId, UserId = userId,
-            StartsAt = startsAt, EndsAt = startsAt + duration,
-            HeldUntil = now.AddMinutes(10), Status = BookingStatus.Held
-        };
-        booking.Raise(new BookingHeldDomainEvent(booking.Id));
-        return booking;
-    }
-
-    public bool IsSameRequest(Guid fieldId, Guid userId, DateTimeOffset startsAt) =>
-        FieldId == fieldId && UserId == userId && StartsAt == startsAt;
-}
-
-internal static class BookingErrors
-{
-    public static readonly Error SlotTaken = Error.Conflict("Bookings.SlotTaken", "This slot is already taken.");
-    public static readonly Error SlotInPast = Error.Problem("Bookings.SlotInPast", "The slot must start in the future.");
-    public static readonly Error InvalidDuration = Error.Problem("Bookings.InvalidDuration", "A booking lasts 1 to 3 hours.");
-    public static readonly Error RequestReused = Error.Conflict("Bookings.RequestReused", "This request ID was used with a different payload.");
-}
-```
-
-## Constraints (`Data/Configurations/BookingConfiguration.cs` + migration)
-
-The database is the final guard against two players taking the same slot:
-
-```sql
-CREATE EXTENSION IF NOT EXISTS btree_gist;
-ALTER TABLE bookings.bookings ADD CONSTRAINT ex_bookings_no_overlap
-  EXCLUDE USING gist (field_id WITH =, tstzrange(starts_at, ends_at) WITH &&)
-  WHERE (status IN ('held', 'confirmed'));
-```
-
-Add it with `migrationBuilder.Sql(...)` in the migration. A background job releases expired holds (`Held` → `Expired`).
-
-## Feature file (`Features/HoldSlot.cs`)
+## Feature file
 
 ```csharp
 namespace Bookings.Features;
 
+/// <summary>T1 of the core document: a player holds a slot while filling in the match.</summary>
 internal static class HoldSlot
 {
-    internal sealed record Request(Guid RequestId, Guid FieldId, DateTimeOffset StartsAt, int DurationMinutes);
-    internal sealed record Response(Guid BookingId, DateTimeOffset HeldUntil);
+    internal sealed record Request(Guid RequestId, Guid FieldId, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
 
-    internal sealed record Command(Guid RequestId, Guid UserId, Guid FieldId, DateTimeOffset StartsAt, TimeSpan Duration)
+    internal sealed record Response(Guid BookingId, string Status, DateTimeOffset HoldExpiresAt, DateTimeOffset ServerTime)
+    {
+        /// <summary>True when the response is a stored one (HTTP 200 instead of 201). Not part of the stored body.</summary>
+        [JsonIgnore]
+        public bool Replayed { get; init; }
+    }
+
+    internal sealed record Command(Guid UserId, Guid RequestId, Guid FieldId, DateTimeOffset StartsAt, DateTimeOffset EndsAt)
         : ICommand<Response>;
 
     internal sealed class Validator : AbstractValidator<Command>
@@ -81,97 +29,107 @@ internal static class HoldSlot
         public Validator()
         {
             RuleFor(c => c.RequestId).NotEmpty();
-            RuleFor(c => c.FieldId).NotEmpty();
-            RuleFor(c => c.Duration).Must(d => d.TotalMinutes % 30 == 0).WithMessage("Duration must be a multiple of 30 minutes.");
+            RuleFor(c => c.EndsAt).GreaterThan(c => c.StartsAt).WithMessage("The period must end after it starts.");
         }
     }
 
-    internal sealed class Handler(IDbContextOutbox<BookingsDbContext> outbox, TimeProvider clock, HybridCache cache)
+    internal sealed class Handler(
+        BookingsDbContext db, IDbContextOutbox<BookingsDbContext> outbox, ISettingsQueries settings, TimeProvider clock)
         : ICommandHandler<Command, Response>
     {
-        public async Task<Result<Response>> Handle(Command command, CancellationToken ct)
+        public async Task<Result<Response>> Handle(Command command, CancellationToken cancellationToken)
         {
-            BookingsDbContext db = outbox.DbContext;
+            // 1. A retry gets its stored answer, even when the guards below would now say no.
+            // 2. Settings and other modules: read once, before the transaction. Store what the row needs.
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-            // 1. Idempotent replay: RequestId is the booking Id.
-            Booking? existing = await db.Bookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == command.RequestId, ct);
-            if (existing is not null)
-            {
-                return existing.IsSameRequest(command.FieldId, command.UserId, command.StartsAt)
-                    ? new Response(existing.Id, existing.HeldUntil)
-                    : BookingErrors.RequestReused;
-            }
+            // 3. Locks, always in this order: player, field, row of the match.
+            await db.Database.LockPlayerAsync(command.UserId, cancellationToken);
+            await db.Database.LockFieldAsync(command.FieldId, cancellationToken);
 
-            // 2. Domain rules.
-            Result<Booking> result = Booking.Hold(command.RequestId, command.FieldId, command.UserId,
-                command.StartsAt, command.Duration, clock.GetUtcNow());
-            if (result.IsFailure) return result.Error;
-            Booking booking = result.Value;
-
+            // 4. The stored answer again: a parallel retry may have finished while we waited.
+            // 5. The time is read after the locks. Domain rules, then the row and the request in one SaveChanges.
             db.Bookings.Add(booking);
-
-            // 3. Integration event in the same transaction (Wolverine outbox).
-            await outbox.PublishAsync(new SlotHeldV1(booking.Id, booking.FieldId, booking.StartsAt, booking.EndsAt, booking.HeldUntil));
-
-            // 4. Commit. The database decides races.
+            db.Requests.Store(command.UserId, command.RequestId, hash, 201, response, now);
             try
             {
-                await outbox.SaveChangesAndFlushMessagesAsync(MultiFlushMode.OnlyOnce, ct);
+                await db.SaveChangesAsync(cancellationToken);
             }
-            catch (DbUpdateException ex) when (ex.IsExclusionViolation())
+            catch (DbUpdateException ex) when (ex.IsExclusionViolation("ex_bookings_no_overlap"))
             {
-                return BookingErrors.SlotTaken;
-            }
-            catch (DbUpdateException ex) when (ex.IsUniqueViolation())
-            {
-                // A parallel retry with the same RequestId won. Return its result.
-                Booking winner = await db.Bookings.AsNoTracking().SingleAsync(b => b.Id == command.RequestId, ct);
-                return winner.IsSameRequest(command.FieldId, command.UserId, command.StartsAt)
-                    ? new Response(winner.Id, winner.HeldUntil)
-                    : BookingErrors.RequestReused;
+                return BookingErrors.SlotTaken;   // the database decides races
             }
 
-            // 5. Cache invalidation after a successful commit.
-            await cache.RemoveAsync(BookingsCacheKeys.Schedule(booking.FieldId, DateOnly.FromDateTime(booking.StartsAt.UtcDateTime)), ct);
-
-            return new Response(booking.Id, booking.HeldUntil);
+            // 6. Event and timer in the same transaction, sent only after the commit.
+            await outbox.PublishAsync(new SlotHeldV1(Guid.NewGuid(), now, booking.Version, booking.Id, /* ... */));
+            await outbox.ScheduleAsync(new BookingsModule.HoldExpired(booking.Id), booking.HoldExpiresAt!.Value + Booking.TimerDelay);
+            await transaction.CommitAsync(cancellationToken);
+            await outbox.FlushOutgoingMessagesAsync();
+            return response;
         }
     }
 
     internal sealed class Endpoint : IEndpoint
     {
         public void MapEndpoint(IEndpointRouteBuilder app) =>
-            app.MapPost("bookings/holds", async (Request request, IUserContext user,
-                    ICommandHandler<Command, Response> handler, CancellationToken ct) =>
+            app.MapPost("bookings/holds", async (
+                    Request request,
+                    IUserContext user,
+                    ICommandHandler<Command, Response> handler,
+                    CancellationToken cancellationToken) =>
                 {
-                    var command = new Command(request.RequestId, user.UserId, request.FieldId,
-                        request.StartsAt, TimeSpan.FromMinutes(request.DurationMinutes));
-                    Result<Response> result = await handler.Handle(command, ct);
-                    return result.Match(r => Results.Created($"/bookings/{r.BookingId}", r), CustomResults.Problem);
+                    var command = new Command(user.UserId, request.RequestId, request.FieldId, request.StartsAt, request.EndsAt);
+                    var result = await handler.Handle(command, cancellationToken);
+                    return result.Match(
+                        response => response.Replayed
+                            ? Results.Ok(response)
+                            : Results.Created($"/api/v1/{GetCurrentHold.Route}", response),
+                        CustomResults.Problem);
                 })
-                .WithTags(Tags.Bookings)
-                .RequireAuthorization();
+                .WithTags("Bookings")
+                .RequireAuthorization(Policies.Player)
+                .RequireRateLimiting(RateLimitPolicies.SlotHolds)
+                .Produces<Response>(StatusCodes.Status201Created)
+                .Produces<Response>()
+                .ProducesProblem(StatusCodes.Status409Conflict);
     }
 }
 ```
 
-Note: an idempotent replay also returns 201 here for simplicity. If the client must distinguish "created" from
-"replayed", return a flag in `Response` and map it to 200.
+## Idempotency (rule 6)
 
-## Contract (`Bookings.Contracts/SlotHeldV1.cs`)
+`{schema}.requests` holds one row per `(user_id, request_id)` with a hash of the payload and the first answer. Map
+`IdempotentRequestConfiguration`, read with `db.Requests.FindStoredAsync(...)`, write with `db.Requests.Store(...)`.
+Same payload → the stored answer, 200. Other payload → 409. The `RequestId` is never the id of the row it creates.
+
+## Constraints
+
+EF cannot write `EXCLUDE` constraints and triggers: `migrationBuilder.Sql(...)`. Statuses are strings as in the enum:
+
+```sql
+ALTER TABLE bookings.bookings ADD CONSTRAINT ex_bookings_no_overlap
+    EXCLUDE USING gist (field_id WITH =, period WITH &&) WHERE (status IN ('Held', 'Confirmed', 'Completed'));
+```
+
+Take the current filter from the newest migration, not from here.
+
+## Event (`{Module}.Contracts`)
+
+Every event starts with `EventId`, `OccurredAt` and `Version`; references System.* only.
 
 ```csharp
-namespace Bookings.Contracts;
-
-public sealed record SlotHeldV1(Guid BookingId, Guid FieldId, DateTimeOffset StartsAt, DateTimeOffset EndsAt, DateTimeOffset HeldUntil);
+public sealed record BookingExpiredV1(Guid EventId, DateTimeOffset OccurredAt, long Version, Guid BookingId);
 ```
+
+A consumer is an `internal` class in `Consumers/` of its module, with an entry point `Handle{Event}Async` in `{Module}Module` and a
+public Wolverine handler in `src/Api/Messaging`: Wolverine needs public types, and a module has only one (rule 1).
+After a change run ArchitectureTests: the contract snapshot is compared, then replace `contracts.txt` with `contracts.received.txt`.
 
 ## Void command
 
-`ICommand` → handler returns `Result` → endpoint `result.Match(Results.NoContent, CustomResults.Problem)`.
+`ICommand` → the handler returns `Result` → `result.Match(() => Results.NoContent(), CustomResults.Problem)`.
 
 ## Ownership
 
-Handlers acting on user-owned data load with the owner in the filter:
-`db.Bookings.SingleOrDefaultAsync(b => b.Id == id && b.UserId == userContext.UserId, ct)` → `NotFound` if null.
-Field staff and owners are checked against the field id from their claims, not against `UserId`.
+Handlers on user-owned data load with the owner in the filter and answer `NotFound` when there is nothing:
+`db.Applications.Where(a => a.ApplicantId == command.UserId)`. Rights of staff come from `access.staff` on every request.

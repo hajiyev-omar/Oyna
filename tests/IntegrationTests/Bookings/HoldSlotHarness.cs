@@ -1,13 +1,18 @@
+using System.Collections.Concurrent;
+using Access;
 using Api.Messaging;
 using Bookings;
 using Bookings.Features;
 using Common.Messaging;
 using Fields.Contracts;
+using Matches;
+using Matches.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
+using Settings.Contracts;
 using SharedKernel;
 using Wolverine;
 
@@ -23,6 +28,12 @@ internal sealed class FakeFieldsQueries : IFieldsQueries
     public long PriceMinor { get; set; } = 6000;
 
     public SlotQuoteStatus Status { get; set; } = SlotQuoteStatus.Available;
+
+    public string Format { get; set; } = "5x5";
+
+    public double Latitude { get; set; } = 40.38;
+
+    public double Longitude { get; set; } = 49.84;
 
     public int Calls => _calls;
 
@@ -65,13 +76,95 @@ internal sealed class FakeFieldsQueries : IFieldsQueries
 
         return new FieldSlotQuote(Status, OwnerId, PriceMinor);
     }
+
+    public Task<FieldCard?> GetFieldCardAsync(Guid fieldId, CancellationToken cancellationToken) =>
+        Task.FromResult<FieldCard?>(new FieldCard(
+            ComplexOf(fieldId).Id, "Meydança №1", "Test Arena", "Test küç. 1", "Yasamal", Latitude, Longitude, Format, Indoor: true));
+
+    /// <summary>Every field belongs to it, unless a test says otherwise.</summary>
+    public ComplexCard Complex { get; } = new(Guid.NewGuid(), "Test Arena", "Test küç. 1", []);
+
+    /// <summary>More complexes with their fields, by owner. The one above belongs to nobody.</summary>
+    public ConcurrentDictionary<Guid, List<ComplexCard>> Owned { get; } = new();
+
+    private ComplexCard ComplexOf(Guid fieldId) =>
+        Owned.Values.SelectMany(c => c).FirstOrDefault(c => c.Fields.Any(f => f.Id == fieldId)) ?? Complex;
+
+    public Task<IReadOnlyList<ComplexCard>> GetComplexesOfOwnerAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ComplexCard>>([.. Owned.GetValueOrDefault(ownerId, [])]);
+
+    public Task<IReadOnlyList<ComplexCard>> GetComplexesAsync(
+        IReadOnlyCollection<Guid> complexIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ComplexCard>>(
+            [.. Owned.Values.SelectMany(c => c).Append(Complex).Where(c => complexIds.Contains(c.Id))]);
+
+    /// <summary>Complexes an admin has hidden.</summary>
+    public ConcurrentDictionary<Guid, bool> Hidden { get; } = new();
+
+    public Task<IReadOnlyList<ComplexCard>> GetVisibleComplexesAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ComplexCard>>(
+            [.. Owned.Values.SelectMany(c => c).Append(Complex).Where(c => !Hidden.ContainsKey(c.Id)).OrderBy(c => c.Name)]);
+
+    /// <summary>The answer about full hours. The real one is tested with Fields.</summary>
+    public Func<IReadOnlyCollection<Guid>, string, DateOnly, DateOnly, ComplexLoad>? Load { get; set; }
+
+    public Task<ComplexLoad> GetLoadAsync(
+        IReadOnlyCollection<Guid> complexIds, string format, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        Task.FromResult((Load ?? throw new NotSupportedException())(complexIds, format, from, to));
+
+    public Task<FieldStats> GetStatsAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
+}
+
+/// <summary>Stands in for the Settings module: the defaults until a test changes them.</summary>
+internal sealed class FakeSettingsQueries : ISettingsQueries
+{
+    public PlatformSettings Current { get; set; } = new(24, 2, 10, 60, 30, 24, 72, 3);
+
+    public Task<PlatformSettings> GetCurrentAsync(CancellationToken cancellationToken) => Task.FromResult(Current);
+}
+
+/// <summary>Stands in for the Matches module: nobody plays and no booking has a match until a test says so.</summary>
+internal sealed class FakeMatchesQueries : IMatchesQueries
+{
+    private readonly ConcurrentQueue<(Guid PlayerId, ActiveMatch Match)> _active = new();
+
+    /// <summary>Bookings with a match.</summary>
+    public ConcurrentDictionary<Guid, bool> Bookings { get; } = new();
+
+    public void Add(Guid playerId, Guid bookingId, DateTimeOffset startsAt)
+    {
+        Bookings[bookingId] = true;
+        _active.Enqueue((playerId, new ActiveMatch(
+            Guid.NewGuid(), bookingId, startsAt, startsAt.AddHours(1), "Arena", "1", IsCaptain: true)));
+    }
+
+    public Task<IReadOnlyList<ActiveMatch>> GetActiveMatchesAsync(Guid playerId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ActiveMatch>>([.. _active.Where(a => a.PlayerId == playerId).Select(a => a.Match)]);
+
+    public Task<IReadOnlySet<Guid>> FindBookingsWithMatchAsync(
+        IReadOnlyCollection<Guid> bookingIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlySet<Guid>>(bookingIds.Where(Bookings.ContainsKey).ToHashSet());
+
+    public Task<MatchRoster?> GetRosterAsync(Guid matchId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<MatchRoster?> GetRosterOfBookingAsync(Guid bookingId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyList<MatchRoster>> FindRostersAsync(
+        IReadOnlyCollection<Guid> fieldIds, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<PlayerHistory> GetHistoryAsync(Guid playerId, DateTimeOffset since, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<int> CountOpenDisputesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 }
 
 /// <summary>
 /// The real handler pipeline (validation and logging decorators included) over real PostgreSQL, with a fake clock and a
-/// fake Fields, inside a started Wolverine host configured exactly like Api. The test assembly's
-/// <see cref="BookingEventsHandler"/> subscribes to the events, so they are stored and delivered as they will be once
-/// Matches and Payments exist.
+/// fake Fields, Settings and Matches, inside a started Wolverine host configured exactly like Api. The test assembly's
+/// <see cref="BookingEventsHandler"/> subscribes to the events, so they are stored and delivered as they are to a
+/// real consumer.
 /// </summary>
 internal sealed class HoldSlotHarness : IAsyncDisposable
 {
@@ -83,14 +176,18 @@ internal sealed class HoldSlotHarness : IAsyncDisposable
 
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(
-            new Dictionary<string, string?> { ["ConnectionStrings:Database"] = postgres.ConnectionString });
+            new Dictionary<string, string?>(TestSecrets.Settings) { ["ConnectionStrings:Database"] = postgres.ConnectionString });
         builder.Configuration.AddInMemoryCollection(settings ?? []);
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
         builder.Services
             .AddSingleton<TimeProvider>(Clock)
             .AddSingleton<IFieldsQueries>(Fields)
+            .AddSingleton<ISettingsQueries>(Settings)
             .AddBookings(builder.Configuration)
+            .AddAccess(builder.Configuration)   // Matches asks it who has entered
+            .AddMatches(builder.Configuration)   // Api's handlers of booking events belong to it
+            .AddSingleton<IMatchesQueries>(Matches)
             .AddHandlerDecorators();
         builder.UseWolverine(options =>
         {
@@ -106,6 +203,10 @@ internal sealed class HoldSlotHarness : IAsyncDisposable
     public FakeTimeProvider Clock { get; }
 
     public FakeFieldsQueries Fields { get; } = new();
+
+    public FakeSettingsQueries Settings { get; } = new();
+
+    public FakeMatchesQueries Matches { get; } = new();
 
     public IServiceProvider Services => _host.Services;
 

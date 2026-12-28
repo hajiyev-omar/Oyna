@@ -1,20 +1,32 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <!-- Development reads secrets from here (Jwt:SigningKey, Identity:CodePepper, Identity:AdminPhones). -->
+    <!-- Development reads secrets from here (Jwt:SigningKey, Identity:CodePepper, Identity:AdminPhones, Access:TicketKeys). -->
     <UserSecretsId>oyna-api-6c1f4e2a</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\SharedKernel\SharedKernel.csproj" />
     <ProjectReference Include="..\Common\Common.csproj" />
+    <ProjectReference Include="..\Modules\Access\Access.csproj" />
+    <ProjectReference Include="..\Modules\Access.Contracts\Access.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Bookings\Bookings.csproj" />
+    <ProjectReference Include="..\Modules\Bookings.Contracts\Bookings.Contracts.csproj" />
+    <ProjectReference Include="..\Modules\Championships\Championships.csproj" />
+    <ProjectReference Include="..\Modules\Community\Community.csproj" />
+    <ProjectReference Include="..\Modules\Community.Contracts\Community.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Companies\Companies.csproj" />
     <ProjectReference Include="..\Modules\Companies.Contracts\Companies.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Fields\Fields.csproj" />
     <ProjectReference Include="..\Modules\Fields.Contracts\Fields.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Identity\Identity.csproj" />
     <ProjectReference Include="..\Modules\Identity.Contracts\Identity.Contracts.csproj" />
+    <ProjectReference Include="..\Modules\Matches\Matches.csproj" />
+    <ProjectReference Include="..\Modules\Matches.Contracts\Matches.Contracts.csproj" />
+    <ProjectReference Include="..\Modules\Players\Players.csproj" />
+    <ProjectReference Include="..\Modules\Players.Contracts\Players.Contracts.csproj" />
+    <ProjectReference Include="..\Modules\Teams\Teams.csproj" />
+    <ProjectReference Include="..\Modules\Settings\Settings.csproj" />
   </ItemGroup>
 
   <ItemGroup>

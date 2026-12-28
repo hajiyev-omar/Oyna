@@ -40,8 +40,6 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
         response.StartsAt.ShouldBe(start);
         response.EndsAt.ShouldBe(start.AddHours(1));
         response.HoldExpiresAt.ShouldBe(_harness.Now.AddMinutes(10));
-        response.CollectionDeadline.ShouldBe(start.AddHours(-3));
-        response.FreeCancelUntil.ShouldBe(start.AddHours(-24));
         response.ServerTime.ShouldBe(_harness.Now);
         response.Replayed.ShouldBeFalse();
 
@@ -50,7 +48,6 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
         row.HeldBy.ShouldBe(user);
         row.OwnerId.ShouldBe(_harness.Fields.OwnerId);
         row.Version.ShouldBe(1);
-        row.CommissionBps.ShouldBe(1000);
         row.PriceMinor.ShouldBe(6000);
         row.StartsAtUtc.ShouldBe(start.UtcDateTime);
         (await ScalarAsync("SELECT count(*) FROM bookings.requests WHERE user_id = @a AND status_code = 201", user)).ShouldBe(1);
@@ -192,7 +189,6 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
         var result = await _harness.HoldAsync(NewId(), NewId(), NewId(), _harness.Now.AddMinutes(60));
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.CollectionDeadline.ShouldBe(_harness.Now.AddMinutes(30));
     }
 
     [Fact]
@@ -218,6 +214,7 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
     [InlineData(SlotQuoteStatus.FieldNotFound, "Bookings.FieldNotFound")]
     [InlineData(SlotQuoteStatus.OutsideOpeningHours, "Bookings.OutsideOpeningHours")]
     [InlineData(SlotQuoteStatus.InvalidPeriod, "Bookings.InvalidPeriod")]
+    [InlineData(SlotQuoteStatus.TooFarAhead, "Bookings.TooFarAhead")]
     public async Task Fields_answers_should_become_domain_errors(SlotQuoteStatus status, string code)
     {
         _harness.Fields.Status = status;
@@ -277,7 +274,7 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
     // ---- limits ----
 
     [Fact]
-    public async Task A_player_with_an_unpaid_hold_cannot_hold_another_slot()
+    public async Task A_player_with_a_hold_cannot_hold_another_slot()
     {
         var user = NewId();
         await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start);
@@ -288,11 +285,11 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_player_can_hold_again_once_the_first_booking_is_collecting()
+    public async Task A_player_can_hold_again_once_the_first_booking_is_confirmed()
     {
         var user = NewId();
         var first = (await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start)).Value;
-        await BookingSql.SetStatusAsync(Db, first.BookingId, "Collecting");
+        await BookingSql.SetStatusAsync(Db, first.BookingId, "Confirmed");
 
         var second = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(5));
 
@@ -300,18 +297,58 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_player_with_two_collecting_bookings_cannot_hold_a_third()
+    public async Task Matches_should_count_towards_the_limit_and_the_time_wherever_the_player_joined_them()
     {
         var user = NewId();
-        for (var i = 0; i < 2; i++)
-        {
-            var booking = (await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(i * 5))).Value;
-            await BookingSql.SetStatusAsync(Db, booking.BookingId, "Collecting");
-        }
+        _harness.Matches.Add(user, NewId(), _harness.Start);
 
+        var overlap = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddMinutes(30));
+        var next = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(1));   // starts when the match ends
+        await BookingSql.SetStatusAsync(Db, next.Value.BookingId, "Confirmed");
+        _harness.Matches.Add(user, next.Value.BookingId, _harness.Start.AddHours(1));
         var third = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(10));
 
+        overlap.Error.ShouldBe(BookingErrors.TimeOverlap);
         third.Error.ShouldBe(BookingErrors.TooManyActiveBookings);
+    }
+
+    [Fact]
+    public async Task A_hold_whose_match_is_not_confirmed_yet_should_ask_to_retry()
+    {
+        var user = NewId();
+        var first = (await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start)).Value;
+        _harness.Matches.Add(user, first.BookingId, _harness.Start);
+
+        var next = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(5));
+
+        next.Error.ShouldBe(BookingErrors.NotReady);
+    }
+
+    [Fact]
+    public async Task The_active_limit_should_come_from_the_settings()
+    {
+        var user = NewId();
+        _harness.Settings.Current = _harness.Settings.Current with { ActiveMatchLimit = 1 };
+        _harness.Matches.Add(user, NewId(), _harness.Start);
+
+        var blocked = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(5));
+        _harness.Settings.Current = _harness.Settings.Current with { ActiveMatchLimit = 3 };
+        var allowed = await _harness.HoldAsync(user, NewId(), NewId(), _harness.Start.AddHours(5));
+
+        blocked.Error.ShouldBe(BookingErrors.TooManyActiveBookings);
+        allowed.IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Lead_time_should_come_from_the_settings()
+    {
+        _harness.Settings.Current = _harness.Settings.Current with { MinLeadMinutes = 120 };
+
+        var tooClose = await _harness.HoldAsync(NewId(), NewId(), NewId(), _harness.Now.AddMinutes(119));
+        var held = await _harness.HoldAsync(NewId(), NewId(), NewId(), _harness.Start);
+
+        tooClose.Error.ShouldBe(BookingErrors.TooCloseToStart);
+        held.IsSuccess.ShouldBeTrue();
     }
 
     // ---- lazy expiry ----
@@ -379,6 +416,21 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
         row.Version.ShouldBe(1);
     }
 
+    [Fact]
+    public async Task An_overdue_hold_with_a_match_should_keep_the_slot()
+    {
+        var field = NewId();
+        var user = NewId();
+        var held = (await _harness.HoldAsync(user, NewId(), field, _harness.Start)).Value;
+        _harness.Matches.Add(user, held.BookingId, _harness.Start);   // created in time, MatchCreatedV1 is late
+        _harness.Clock.Advance(TimeSpan.FromMinutes(11));
+
+        var rival = await _harness.HoldAsync(NewId(), NewId(), field, _harness.Start);
+
+        rival.Error.ShouldBe(BookingErrors.SlotTaken);
+        (await ReadBookingAsync(held.BookingId)).Status.ShouldBe("Held");
+    }
+
     // ---- optimistic concurrency ----
 
     [Fact]
@@ -412,19 +464,19 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
         return Convert.ToInt64(await command.ExecuteScalarAsync());
     }
 
-    private sealed record BookingState(string Status, Guid HeldBy, Guid OwnerId, long Version, int CommissionBps, long PriceMinor, DateTime StartsAtUtc);
+    private sealed record BookingState(string Status, Guid HeldBy, Guid OwnerId, long Version, long PriceMinor, DateTime StartsAtUtc);
 
     private async Task<BookingState> ReadBookingAsync(Guid id)
     {
         await using var command = Db.CreateCommand("""
-            SELECT status, held_by, owner_id, version, commission_bps, price_minor, lower(period)
+            SELECT status, held_by, owner_id, version, price_minor, lower(period)
             FROM bookings.bookings WHERE id = @a
             """);
         command.Parameters.AddWithValue("a", id);
         await using var reader = await command.ExecuteReaderAsync();
         (await reader.ReadAsync()).ShouldBeTrue();
         return new BookingState(
-            reader.GetString(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetInt64(3), reader.GetInt32(4), reader.GetInt64(5),
-            DateTime.SpecifyKind(reader.GetDateTime(6), DateTimeKind.Utc));
+            reader.GetString(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetInt64(3), reader.GetInt64(4),
+            DateTime.SpecifyKind(reader.GetDateTime(5), DateTimeKind.Utc));
     }
 }

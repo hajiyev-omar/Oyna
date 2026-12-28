@@ -15,6 +15,7 @@ internal static class TestSecrets
     {
         ["Jwt:SigningKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)),
         ["Identity:CodePepper"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)),
+        ["Access:TicketKeys:1"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
         ["Identity:AdminPhones:0"] = AdminPhone,
         ["Cors:WebOrigins:0"] = WebOrigin,
         // Nothing listens there: tests that store files take the settings of FilesFixture.
@@ -24,7 +25,8 @@ internal static class TestSecrets
         ["Files:SecretKey"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)),
     };
 
-    private static int _next;
+    /// <summary>Above the numbers of --seed, which one test adds to the shared database.</summary>
+    private static int _next = 1000;
 
     /// <summary>A number no other test of this run uses: +99450000 and a 4-digit counter.</summary>
     public static string NewPhone() => $"+99450000{Interlocked.Increment(ref _next):D4}";

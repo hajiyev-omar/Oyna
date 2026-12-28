@@ -19,9 +19,15 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Api\Api.csproj" />
     <ProjectReference Include="..\..\src\Modules\Bookings\Bookings.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Championships\Championships.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Community\Community.csproj" />
     <ProjectReference Include="..\..\src\Modules\Companies\Companies.csproj" />
     <ProjectReference Include="..\..\src\Modules\Fields\Fields.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\Identity.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Matches\Matches.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Players\Players.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Teams\Teams.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Settings\Settings.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,9 +1,16 @@
+using Access;
 using Api.Messaging;
 using Bookings;
+using Championships;
+using Community;
 using Companies;
 using Fields;
 using Identity;
+using Matches;
 using Microsoft.EntityFrameworkCore;
+using Players;
+using Settings;
+using Teams;
 
 namespace Api.Database;
 
@@ -36,15 +43,32 @@ internal static class DatabaseBootstrap
         await services.MigrateIdentityAsync(cancellationToken);
         await services.MigrateFieldsAsync(cancellationToken);
         await services.MigrateCompaniesAsync(cancellationToken);
+        await services.MigratePlayersAsync(cancellationToken);
+        await services.MigrateTeamsAsync(cancellationToken);
+        await services.MigrateSettingsAsync(cancellationToken);
         await services.MigrateBookingsAsync(cancellationToken);
+        await services.MigrateMatchesAsync(cancellationToken);
+        await services.MigrateAccessAsync(cancellationToken);
+        await services.MigrateChampionshipsAsync(cancellationToken);
+        await services.MigrateCommunityAsync(cancellationToken);
         await services.MigrateMessagingAsync();
     }
 
-    /// <summary>The --seed step: a test owner with approved complexes and a company application to review.</summary>
+    /// <summary>The --seed step: a test owner with approved complexes, applications to review, players, teams, matches, staff, championships and the forum.</summary>
     public static async Task SeedAllAsync(this IServiceProvider services, CancellationToken cancellationToken)
     {
-        var (ownerId, companyApplicantId) = await services.SeedIdentityAsync(cancellationToken);
-        await services.SeedFieldsAsync(ownerId, cancellationToken);
+        var (ownerId, companyApplicantId, fieldApplicantIds, playerIds, squadPlayerIds) = await services.SeedIdentityAsync(cancellationToken);
+        IReadOnlyList<Guid> everybody = [.. playerIds, .. squadPlayerIds];
+        await services.SeedFieldsAsync(ownerId, fieldApplicantIds, cancellationToken);
         await services.SeedCompaniesAsync(companyApplicantId, cancellationToken);
+        await services.SeedPlayersAsync(everybody, cancellationToken);
+        var teamIds = await services.SeedTeamsAsync(everybody, cancellationToken);
+        var bookings = await services.SeedBookingsAsync(ownerId, playerIds, cancellationToken);
+        var scanned = await services.SeedMatchesAsync(bookings, playerIds, cancellationToken);
+        await services.SeedAccessAsync(ownerId, playerIds, scanned, cancellationToken);
+        await services.SeedResultsAsync(bookings, playerIds, cancellationToken);
+        var hours = await services.SeedChampionshipsAsync(teamIds, playerIds, cancellationToken);
+        await services.SeedGameHoursAsync(hours, cancellationToken);
+        await services.SeedCommunityAsync(everybody, cancellationToken);
     }
 }

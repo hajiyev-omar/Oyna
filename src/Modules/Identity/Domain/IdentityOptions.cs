@@ -33,6 +33,9 @@ internal sealed class IdentityOptions
     public int FailedVerifiesPerPhonePerHour { get; set; } = 10;
 
     public TimeSpan RefreshTokenLifetime { get; set; } = TimeSpan.FromDays(30);
+
+    /// <summary>How long the platform blocks a player who did not come to matches.</summary>
+    public int NoShowBlockDays { get; set; } = 7;
 }
 
 internal sealed class IdentityOptionsValidator : IValidateOptions<IdentityOptions>
@@ -61,7 +64,8 @@ internal sealed class IdentityOptionsValidator : IValidateOptions<IdentityOption
             failures.Add("Identity: lifetimes must be positive.");
         }
 
-        if (options.MaxAttemptsPerCode < 1 || options.CodesPerPhonePerHour < 1 || options.FailedVerifiesPerPhonePerHour < 1)
+        if (options.MaxAttemptsPerCode < 1 || options.CodesPerPhonePerHour < 1 || options.FailedVerifiesPerPhonePerHour < 1
+            || options.NoShowBlockDays < 1)
         {
             failures.Add("Identity: limits must be at least 1.");
         }

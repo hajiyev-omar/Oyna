@@ -1,3 +1,4 @@
+using Access.Contracts;
 using Common.Endpoints;
 using Common.Identity;
 using Common.Messaging;
@@ -9,6 +10,7 @@ using Identity.Contracts;
 using Identity.Data;
 using Identity.Domain;
 using Identity.Facade;
+using Identity.Features;
 using Identity.Features.Admin;
 using Identity.Security;
 using Microsoft.AspNetCore.Routing;
@@ -52,6 +54,9 @@ public static class IdentityModule
         services.AddScoped<SessionIssuer>();
         services.AddScoped<AdminActions>();
         services.AddScoped<RoleGrant>();
+        services.AddScoped<StaffRole>();
+        services.AddScoped<UserBlocks>();
+        services.AddScoped<NoShowBlock>();
         services.AddScoped<IIdentityQueries, IdentityQueries>();
         services.TryAddSingleton<ISmsSender, LoggingSmsSender>();
 
@@ -80,8 +85,25 @@ public static class IdentityModule
         await scope.ServiceProvider.GetRequiredService<RoleGrant>().HandleAsync(message, cancellationToken);
     }
 
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleStaffChangedAsync(
+        IServiceScopeFactory scopes, StaffChangedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<StaffRole>().HandleAsync(message, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleNoShowLimitReachedAsync(
+        IServiceScopeFactory scopes, NoShowLimitReachedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<NoShowBlock>().HandleAsync(message, cancellationToken);
+    }
+
     /// <summary>Part of the --seed step, Development only (checked in Api). Returns the ids of the test users.</summary>
-    public static async Task<(Guid OwnerId, Guid CompanyApplicantId)> SeedIdentityAsync(
+    public static async Task<(Guid OwnerId, Guid CompanyApplicantId, IReadOnlyList<Guid> FieldApplicantIds,
+        IReadOnlyList<Guid> PlayerIds, IReadOnlyList<Guid> SquadPlayerIds)> SeedIdentityAsync(
         this IServiceProvider services, CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();

@@ -37,7 +37,14 @@ Auth and the full platform admin. Nothing else.
 All requests go through the api/ layer. Users in the admin (A-07, A-08):
 ../docs/api/admin-users.yaml. Field applications and complexes
 (A-03 to A-05, O-02, O-03) and fields for players: ../docs/api/fields.yaml. Company applications (A-06, H-01, H-02):
-../docs/api/companies.yaml. Other endpoints have no contract yet: use mocks and do not invent final shapes.
+../docs/api/companies.yaml. Player profile, rating list and friends (M-05, M-09, M-10, M-35, M-36):
+../docs/api/players.yaml. Teams, rosters and the team rating (M-29 to M-32, team tab of M-35):
+../docs/api/teams.yaml. Holding a slot and matches (M-15 to M-24, M-28 to M-28d):
+../docs/api/matches.yaml. The score, the rating after a match and disputes (M-26 to M-26d, A-09, A-10): ../docs/api/results.yaml. Staff, tickets and the scanner (O-11, M-25, M-25b, S-00 to S-04b): ../docs/api/access.yaml.
+The dashboard and the menu badges (A-02): ../docs/api/dashboard.yaml.
+Championships and their games (A-11 to A-13, M-42 to M-45): ../docs/api/championships.yaml.
+Forum and its complaints (A-14, M-38 to M-41): ../docs/api/community.yaml.
+Other endpoints have no contract yet: use mocks and do not invent final shapes.
 
 ## Design
 - design/SCREENS.md: list of screens. design/png/: how each looks.

@@ -13,6 +13,7 @@ internal sealed class AdminActionConfiguration : IEntityTypeConfiguration<AdminA
             table.HasCheckConstraint("ck_action",
                 $"action IN ({string.Join(", ", Enum.GetNames<AdminActionType>().Select(n => $"'{n}'"))})");
             table.HasCheckConstraint("ck_role", "(action IN ('RoleGranted', 'RoleRevoked')) = (role IS NOT NULL)");
+            table.HasCheckConstraint("ck_admin", "admin_id IS NOT NULL OR action = 'Blocked'");
         });
 
         builder.HasKey(a => a.Id);

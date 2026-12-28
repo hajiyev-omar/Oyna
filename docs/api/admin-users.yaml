@@ -12,14 +12,16 @@ info:
     append-only log in the same transaction. An action that changes nothing (a role the user already has, a warning
     that is not there, the same phone) also answers 204 and is not logged.
 
-    **Phones** are always masked, `+994 55 ••• •• 07`. Search works on the full number or its last digits.
+    **Phones** are always masked, `+994 55 ••• •• 07`. Search works on the full number or its last digits,
+    and on the name.
+
+    **Player data** (`player`) comes from the profile. It is null while the user has no profile: show "—". `rating` is
+    null and `isNew` true until 10 rated matches: show "Yeni". The photo: `GET /admin/players/{id}/photo` in `players.yaml`.
 
     **Not available yet.** These parts of the screens have no data, and the API does not send placeholders. Hide them
     or show "—":
-    - name and search by name, rating (module Players);
-    - matches, no-shows, complaints and the event history of A-08 (modules Matches and Access);
+    - the columns "Matç" and "Gəlməmə" of A-07;
     - "captain" and "manager" next to the role (modules Matches and Fields);
-    - "remove from the match / keep in the match" when blocking (module Matches);
     - a push or SMS about a warning or a block (module Notifications).
 
     **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
@@ -40,7 +42,9 @@ paths:
       parameters:
         - name: search
           in: query
-          description: 'Full phone (`+994501234567`, `0501234567`) or its last 2 to 9 digits. Spaces are ignored.'
+          description: |
+            Digits: full phone (`+994501234567`, `0501234567`) or its last 2 to 9 digits. Spaces are ignored.
+            Letters: part of the name, at least 2 characters; `ə` and `e`, `ı` and `i`, `ş` and `s` are the same letter.
           schema: { type: string }
         - name: role
           in: query
@@ -60,7 +64,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UserPage' }
-        '400': { $ref: '#/components/responses/ValidationError' }
+        '400':
+          description: '`Validation.{Property}`, or `Identity.SearchTooBroad` — over 1000 names match; ask for more letters.'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/admin/users/{id}:
@@ -113,12 +121,17 @@ paths:
       description: |
         Ends every session of the user at once. The user sees the reason and the date (M-08b). A timed block ends by
         itself. Blocking a blocked user replaces the date and the reason.
+
+        `matches` is the choice of A-08 about `upcomingMatches` of the card that start before the block ends; later ones stay.
+        `Remove` ("Matçdan çıxar"): the player loses the places a moment later, a match of a captain goes to the player who joined
+        first or is cancelled. `Keep` ("Matçda saxla"): the places stay and staff can let the player in; a ticket that the phone has
+        not loaded yet cannot be loaded, so staff may need to do it by hand. A match the player has already entered is not touched.
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/BlockRequest' }
-            example: { reason: Missed 2 matches in 30 days., days: 7 }
+            example: { reason: Missed 2 matches in 30 days., days: 7, matches: Remove }
       responses:
         '204': { $ref: '#/components/responses/Done' }
         '400': { $ref: '#/components/responses/ValidationError' }
@@ -327,6 +340,7 @@ components:
           minimum: 1
           maximum: 3650
           description: Null or absent — permanent.
+        matches: { type: string, enum: [Remove, Keep], default: Remove }
     ChangePhoneRequest:
       type: object
       required: [phone, reason]
@@ -335,7 +349,7 @@ components:
         reason: { $ref: '#/components/schemas/Reason' }
     UserListItem:
       type: object
-      required: [id, number, phone, roles, status, blockedUntil, createdAt]
+      required: [id, number, phone, roles, status, blockedUntil, createdAt, player]
       properties:
         id: { type: string, format: uuid }
         number: { type: integer, description: 'Short id for people, "ID 104882" on the screens. Use `id` in URLs.' }
@@ -346,6 +360,20 @@ components:
         status: { $ref: '#/components/schemas/UserStatus' }
         blockedUntil: { type: [string, 'null'], format: date-time, description: 'With `Blocked`: null means permanent.' }
         createdAt: { type: string, format: date-time }
+        player: { $ref: '#/components/schemas/Player' }
+    Player:
+      description: Null while the user has no profile.
+      oneOf:
+        - type: object
+          required: [name, position, district, rating, isNew, hasPhoto]
+          properties:
+            name: { type: string }
+            position: { type: string, enum: [Goalkeeper, Defender, Midfielder, Forward] }
+            district: { type: string }
+            rating: { type: [integer, 'null'], description: Null for a new player. }
+            isNew: { type: boolean }
+            hasPhoto: { type: boolean }
+        - type: 'null'
     UserPage:
       type: object
       required: [items, page, pageSize, total]
@@ -358,7 +386,7 @@ components:
         total: { type: integer, description: Users that match the filters. }
     UserCard:
       type: object
-      required: [id, number, phone, roles, status, createdAt, block, warning, loginLockedUntil, phoneHistory, serverTime]
+      required: [id, number, phone, roles, status, createdAt, block, warning, loginLockedUntil, phoneHistory, serverTime, player, upcomingMatches, history]
       properties:
         id: { type: string, format: uuid }
         number: { type: integer }
@@ -386,13 +414,50 @@ components:
           description: Newest first; the first item is the current number.
           items: { $ref: '#/components/schemas/PhoneRecord' }
         serverTime: { type: string, format: date-time, description: Count down from it. }
+        player: { $ref: '#/components/schemas/Player' }
+        upcomingMatches:
+          type: array
+          description: '"Qarşıdakı 1 matç": where the user has a place, soonest first. Also a match that is being played.'
+          items:
+            type: object
+            required: [id, startsAt, complexName, fieldName, isCaptain]
+            properties:
+              id: { type: string, format: uuid }
+              startsAt: { type: string, format: date-time }
+              complexName: { type: string }
+              fieldName: { type: string }
+              isCaptain: { type: boolean }
+        history:
+          type: object
+          description: The numbers and the table of A-08. All zero and empty for a user who never played.
+          required: [matches, noShows, complaints, events]
+          properties:
+            matches: { type: integer, description: 'Finished matches where the user had a place, no-shows included. "11%" is `noShows / matches`.' }
+            noShows: { type: integer }
+            complaints: { type: integer, description: '"Şikayət": how often others said "bu o deyildi".' }
+            events:
+              type: array
+              description: The last 30 days, newest first.
+              items:
+                type: object
+                required: [kind, at, matchId, startsAt, complexName, ratingChange, disputeId, decision]
+                properties:
+                  kind: { type: string, enum: [Played, NoShow, LateLeave, Complaint] }
+                  at: { type: string, format: date-time, description: 'Start of the match; for `Complaint` when it was opened.' }
+                  matchId: { type: string, format: uuid }
+                  startsAt: { type: string, format: date-time }
+                  complexName: { type: string }
+                  ratingChange: { type: [integer, 'null'], description: 'Null: not written yet, not changed, or a new player.' }
+                  disputeId: { type: [string, 'null'], format: uuid, description: Only for `Complaint`. }
+                  decision: { type: [string, 'null'], enum: [Rejected, NoResult, null], description: 'Only for `Complaint`; null there: "Araşdırılır".' }
     Block:
       type: object
-      required: [reason, since, until]
+      required: [reason, since, until, noShows]
       properties:
         reason: { type: [string, 'null'] }
         since: { type: [string, 'null'], format: date-time }
         until: { type: [string, 'null'], format: date-time, description: Null — permanent. }
+        noShows: { type: [integer, 'null'], description: 'Not null: blocked automatically for this many no-shows in 30 days.' }
     Warning:
       type: object
       required: [reason, since]
@@ -416,12 +481,15 @@ components:
           enum: [Blocked, Unblocked, Warned, WarningCleared, PhoneChanged, LoginLockCleared, RoleGranted, RoleRevoked]
         reason: { type: string }
         admin:
-          type: object
-          required: [id, number, phone]
-          properties:
-            id: { type: string, format: uuid }
-            number: { type: integer }
-            phone: { $ref: '#/components/schemas/MaskedPhone' }
+          description: 'Who did it: an admin, or the owner who added or removed a staff member. Null: the platform itself ("Sistem").'
+          oneOf:
+            - type: object
+              required: [id, number, phone]
+              properties:
+                id: { type: string, format: uuid }
+                number: { type: integer }
+                phone: { $ref: '#/components/schemas/MaskedPhone' }
+            - type: 'null'
         at: { type: string, format: date-time }
         role:
           description: Only for `RoleGranted` and `RoleRevoked`, otherwise null.
@@ -449,5 +517,5 @@ components:
           type: string
           description: |
             Identity.AccountNotFound, Identity.CannotBlockSelf, Identity.LastAdmin, Identity.PlayerRoleRequired,
-            Identity.PhoneTaken, Identity.NotAdmin, Validation.{Property}.
+            Identity.PhoneTaken, Identity.NotAdmin, Identity.SearchTooBroad, Validation.{Property}.
         detail: { type: string, description: 'English text for logs. Do not show it; localise by code.' }

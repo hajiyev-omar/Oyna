@@ -1,13 +1,20 @@
+using Access;
 using Api.Database;
 using Api.Messaging;
 using Bookings;
+using Championships;
+using Community;
 using Companies;
 using Fields;
 using Identity;
+using Matches;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
+using Players;
+using Settings;
+using Teams;
 using Testcontainers.PostgreSql;
 using Wolverine;
 using Wolverine.Persistence.Durability;
@@ -45,6 +52,27 @@ public sealed class PostgresFixture : IAsyncLifetime
         ConnectionString = connectionString;
         DataSource = NpgsqlDataSource.Create(connectionString);
 
+        _host = BuildModules(connectionString);
+        await Services.MigrateAllAsync(CancellationToken.None);
+    }
+
+    /// <summary>A database next to the shared one, for a test that needs another day or an empty start. Migrated.</summary>
+    internal async Task<string> CreateDatabaseAsync()
+    {
+        var name = $"test_{Guid.NewGuid():N}";
+        await using (var create = DataSource.CreateCommand($"CREATE DATABASE {name}"))
+        {
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var connectionString = new NpgsqlConnectionStringBuilder(ConnectionString) { Database = name }.ConnectionString;
+        using var host = BuildModules(connectionString);
+        await host.Services.MigrateAllAsync(CancellationToken.None);
+        return connectionString;
+    }
+
+    private static IHost BuildModules(string connectionString)
+    {
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(
             new Dictionary<string, string?>(TestSecrets.Settings) { ["ConnectionStrings:Database"] = connectionString });
@@ -53,17 +81,21 @@ public sealed class PostgresFixture : IAsyncLifetime
             .AddIdentity(builder.Configuration)
             .AddFields(builder.Configuration)
             .AddCompanies(builder.Configuration)
-            .AddBookings(builder.Configuration);
+            .AddPlayers(builder.Configuration)
+            .AddTeams(builder.Configuration)
+            .AddSettings(builder.Configuration)
+            .AddBookings(builder.Configuration)
+            .AddMatches(builder.Configuration)
+            .AddAccess(builder.Configuration)
+            .AddChampionships(builder.Configuration)
+            .AddCommunity(builder.Configuration);
         builder.UseWolverine(options => Messaging.Configure(options, connectionString));
-        _host = builder.Build();
-
-        await Services.MigrateAllAsync(CancellationToken.None);
+        return builder.Build();
     }
 
     /// <summary>
-    /// Empties Wolverine's envelope tables before a test host starts. A Solo-mode host takes over every stored envelope
-    /// on start while its recovery agent does the same, and with hundreds of leftover HoldExpired timers the two bulk
-    /// updates deadlock (40P01 in StartSoloModeAsync). Each test checks only the envelopes it wrote itself.
+    /// Empties Wolverine's envelope tables before a test host starts, so it does not run the timers and events that
+    /// earlier tests left behind. Each test checks only the envelopes it wrote itself.
     /// </summary>
     internal void ResetMessaging() =>
         Services.GetRequiredService<IMessageStore>().Admin.ClearAllAsync().GetAwaiter().GetResult();
