@@ -3,6 +3,7 @@ import AdminLayout from "@/app/layouts/adminLayout";
 import { RequireRole } from "@/app/router/RequireRole";
 import AdminDashboardPage from "@/pages/admin/dashboard";
 import ChampionshipsPage from "@/pages/admin/championships";
+import ChampionshipPage from "@/pages/admin/championships/details";
 import EditChampionshipPage from "@/pages/admin/championships/edit";
 import AdminLoginPage from "@/pages/auth/admin";
 import NotFoundPage from "@/pages/notFound";
@@ -58,6 +59,10 @@ const adminPages: RouteObject[] = [
   {
     path: "/admin/championships/new",
     element: <EditChampionshipPage />,
+  },
+  {
+    path: "/admin/championships/:id",
+    element: <ChampionshipPage />,
   },
   {
     path: "/admin/championships/:id/edit",

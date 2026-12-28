@@ -8,16 +8,18 @@ export function ErrorText({ error }: { error?: ApiError | SerializedError }) {
 
   let key = "errors.Client.Unknown";
   let attemptsLeft: number | undefined;
+  let needed: number | undefined;
 
   if ("status" in error) {
     if (error.status === null) key = "errors.Client.Network";
     if (error.data?.code) key = `errors.${error.data.code}`;
     attemptsLeft = error.data?.attemptsLeft;
+    needed = error.data?.needed;
   }
 
   return (
     <p role="alert" className="text-sm text-danger">
-      {t([key, "errors.Client.Unknown"], { count: attemptsLeft })}
+      {t([key, "errors.Client.Unknown"], { count: attemptsLeft, needed })}
     </p>
   );
 }

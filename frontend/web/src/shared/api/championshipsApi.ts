@@ -1,10 +1,16 @@
 import { baseApi } from "./baseApi";
 import type {
+  ApplicationDetails,
+  ApplicationIds,
+  ApplicationList,
+  ApplicationReject,
   BusyComplexes,
   Championship,
+  ChampionshipCancel,
   ChampionshipCreate,
   ChampionshipList,
   ChampionshipPublish,
+  ChampionshipReopen,
   ChampionshipSave,
 } from "./types";
 
@@ -51,6 +57,66 @@ export const championshipsApi = baseApi.injectEndpoints({
       query: (id) => ({ url: `${url}/${id}`, method: "DELETE" }),
       invalidatesTags: ["Championships"],
     }),
+
+    closeRegistration: build.mutation<Championship, string>({
+      query: (id) => ({ url: `${url}/${id}/close`, method: "POST" }),
+      invalidatesTags: ["Championships"],
+    }),
+
+    reopenRegistration: build.mutation<Championship, ChampionshipReopen>({
+      query: ({ id, registrationUntil }) => ({
+        url: `${url}/${id}/reopen`,
+        method: "POST",
+        data: { registrationUntil },
+      }),
+      invalidatesTags: ["Championships"],
+    }),
+
+    cancelChampionship: build.mutation<Championship, ChampionshipCancel>({
+      query: ({ id, reason }) => ({
+        url: `${url}/${id}/cancel`,
+        method: "POST",
+        data: { reason },
+      }),
+      invalidatesTags: ["Championships"],
+    }),
+
+    formGroups: build.mutation<Championship, string>({
+      query: (id) => ({ url: `${url}/${id}/groups`, method: "POST" }),
+      invalidatesTags: ["Championships"],
+    }),
+
+    getApplications: build.query<ApplicationList, { id: string; page: number }>({
+      query: ({ id, page }) => ({
+        url: `${url}/${id}/applications`,
+        params: { page, pageSize: 20 },
+      }),
+      providesTags: ["Championships"],
+    }),
+
+    getApplication: build.query<ApplicationDetails, ApplicationIds>({
+      query: ({ championshipId, applicationId }) => ({
+        url: `${url}/${championshipId}/applications/${applicationId}`,
+      }),
+      providesTags: ["Championships"],
+    }),
+
+    approveApplication: build.mutation<void, ApplicationIds>({
+      query: ({ championshipId, applicationId }) => ({
+        url: `${url}/${championshipId}/applications/${applicationId}/approve`,
+        method: "POST",
+      }),
+      invalidatesTags: ["Championships"],
+    }),
+
+    rejectApplication: build.mutation<void, ApplicationReject>({
+      query: ({ championshipId, applicationId, reason }) => ({
+        url: `${url}/${championshipId}/applications/${applicationId}/reject`,
+        method: "POST",
+        data: { reason },
+      }),
+      invalidatesTags: ["Championships"],
+    }),
   }),
 });
 
@@ -62,4 +128,12 @@ export const {
   useSaveChampionshipMutation,
   usePublishChampionshipMutation,
   useDeleteChampionshipMutation,
+  useCloseRegistrationMutation,
+  useReopenRegistrationMutation,
+  useCancelChampionshipMutation,
+  useFormGroupsMutation,
+  useGetApplicationsQuery,
+  useGetApplicationQuery,
+  useApproveApplicationMutation,
+  useRejectApplicationMutation,
 } = championshipsApi;

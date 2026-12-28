@@ -54,3 +54,8 @@ export function formatRating(player: { rating: number | null } | null, newText: 
 export function formatScore(score: { scoreA: number; scoreB: number }) {
   return `${score.scoreA} : ${score.scoreB}`;
 }
+
+// "2026-12-28", like the dates of the API
+export function todayInBaku() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Baku" });
+}

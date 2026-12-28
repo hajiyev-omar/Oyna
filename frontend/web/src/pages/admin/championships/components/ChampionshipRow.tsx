@@ -1,23 +1,15 @@
 import { useTranslation } from "react-i18next";
-import type { ChampionshipItem, ChampionshipStatus } from "@/shared/api/types";
+import type { ChampionshipItem } from "@/shared/api/types";
 import { formatDate, formatMoney } from "@/shared/lib/format";
-import { Badge } from "@/shared/ui/badge";
 import { SmallButton } from "@/shared/ui/small-button";
 import { getName } from "../getName";
-
-const tones = {
-  Draft: "neutral",
-  Registration: "warning",
-  Closed: "warning",
-  Running: "success",
-  Finished: "neutral",
-  Cancelled: "danger",
-} as const satisfies Record<ChampionshipStatus, string>;
+import { ChampionshipStatus } from "./ChampionshipStatus";
 
 export function ChampionshipRow({ item }: { item: ChampionshipItem }) {
   const { t, i18n } = useTranslation();
   const { name, format, system, startsOn, endsOn } = item;
 
+  const isDraft = item.status === "Draft";
   const rules = [
     format,
     system && t(`admin.championships.systems.${system}`),
@@ -42,20 +34,18 @@ export function ChampionshipRow({ item }: { item: ChampionshipItem }) {
         {item.entryFeeMinor === null ? "—" : formatMoney(item.entryFeeMinor)}
       </td>
       <td>
-        <Badge tone={tones[item.status]}>
-          {t(`admin.championships.statuses.${item.status}`)}
-        </Badge>
+        <ChampionshipStatus status={item.status} />
       </td>
       <td className="text-right">
         <SmallButton
           variant="outline"
-          to={`/admin/championships/${item.id}/edit`}
+          to={
+            isDraft
+              ? `/admin/championships/${item.id}/edit`
+              : `/admin/championships/${item.id}`
+          }
         >
-          {t(
-            item.status === "Draft"
-              ? "admin.championships.edit"
-              : "admin.championships.open",
-          )}
+          {t(isDraft ? "admin.championships.edit" : "admin.championships.open")}
         </SmallButton>
       </td>
     </tr>

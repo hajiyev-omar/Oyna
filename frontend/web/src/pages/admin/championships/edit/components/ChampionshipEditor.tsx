@@ -15,7 +15,7 @@ import { getName } from "../../getName";
 import { emptyForm, isFieldLocked, type FormProps } from "../form";
 import { BusyWarning } from "./BusyWarning";
 import { ComplexPicker } from "./ComplexPicker";
-import { FormError } from "./FormError";
+import { FormError } from "../../components/FormError";
 import { MainFields } from "./MainFields";
 import { MoneyFields } from "./MoneyFields";
 import { RequirementFields } from "./RequirementFields";
@@ -83,7 +83,7 @@ export function ChampionshipEditor({
     const latest = isChanged ? await saveChanges(id) : version;
     if (!latest) return;
     const { data } = await publish({ id, version: latest });
-    if (data) navigate(listUrl);
+    if (data) navigate(`${listUrl}/${id}`);
   }
 
   async function handleDelete(id: string) {
@@ -101,7 +101,7 @@ export function ChampionshipEditor({
   return (
     <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-6">
       <PageHeader
-        backTo={listUrl}
+        backTo={isDraft ? listUrl : `${listUrl}/${championship?.id}`}
         title={
           championship
             ? (getName(championship.form.name, i18n.language) ??

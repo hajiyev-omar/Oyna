@@ -22,7 +22,7 @@ export interface CodeSent {
 
 export interface ApiError {
   status: number | null;
-  data?: { code?: string; attemptsLeft?: number; fields?: string[] };
+  data?: { code?: string; attemptsLeft?: number; fields?: string[]; needed?: number };
 }
 
 export type ApiResult =
@@ -469,6 +469,18 @@ export interface Championship {
   status: ChampionshipStatus;
   version: number;
   form: ChampionshipForm;
+  // Approved teams
+  teams: number;
+  // Applications without a decision
+  waiting: number;
+  cancelReason: string | null;
+  // null until the groups are formed
+  draw: {
+    groups: {
+      name: string | null;
+      teams: { id: string; name: string; rating: number | null }[];
+    }[];
+  } | null;
 }
 
 export interface ChampionshipCreate extends ChampionshipForm {
@@ -497,4 +509,53 @@ export interface BusyComplex {
 
 export interface BusyComplexes {
   complexes: BusyComplex[];
+}
+
+export type ApplicationStatus = "Waiting" | "Approved" | "Rejected" | "Withdrawn";
+
+export interface Application {
+  id: string;
+  team: { id: string; name: string };
+  // null for a new team
+  rating: number | null;
+  captain: { id: string; name: string };
+  status: ApplicationStatus;
+  appliedAt: string;
+  rejectReason: string | null;
+  // Players who cannot play for the team any more
+  squadProblems: { playerId: string; name: string; problem: "LeftTeam" | "Blocked" }[];
+}
+
+export interface ApplicationDetails extends Application {
+  squad: {
+    id: string;
+    name: string;
+    position: "Goalkeeper" | "Defender" | "Midfielder" | "Forward";
+    rating: number | null;
+  }[];
+}
+
+export interface ApplicationList {
+  items: Application[];
+  pageSize: number;
+  total: number;
+}
+
+export interface ApplicationIds {
+  championshipId: string;
+  applicationId: string;
+}
+
+export interface ApplicationReject extends ApplicationIds {
+  reason: string;
+}
+
+export interface ChampionshipReopen {
+  id: string;
+  registrationUntil: string;
+}
+
+export interface ChampionshipCancel {
+  id: string;
+  reason: string;
 }

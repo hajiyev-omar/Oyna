@@ -7,12 +7,19 @@ Football field booking and player matching in Baku. Diploma MVP.
 - Never edit files outside frontend/.
 
 ## Current task
-Auth and the full platform admin. Nothing else.
-1. web/ setup, tokens, base components, admin layout
-2. web auth: A-01 (admin), O-01 (owner)
-3. platform admin: A-02 to A-14 and A-16, with navigation, tabs,
-   filters and actions working on mock data
-4. mobile/ setup and player auth: M-01 to M-06, M-04d, M-08b
+Finish the web app: branch `frontend-web`, only `web/`. One commit per group.
+1. A-13 `/admin/championships/:id`: applications, registration, groups
+   (championships.yaml)
+2. Games of a championship on the same page: groups with tables, play-off,
+   schedule, time, results
+3. Small fixes in the admin: autosave of A-12, the dashboard and the menu
+   badges read again every 60 s and on focus, a failed background refresh
+   keeps the page
+4. Owner: O-01 sign-in, O-02 and O-03 application of a field (fields.yaml),
+   O-11 staff (access.yaml)
+5. Company: H-01 and H-02, application of a company (companies.yaml)
+
+Not now, there is no API: O-04 to O-10, O-14, O-15, H-03 to H-07.
 
 ## Stack
 - mobile/: React Native (Expo), TypeScript, NativeWind
