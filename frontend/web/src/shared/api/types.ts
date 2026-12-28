@@ -152,19 +152,21 @@ export interface CompanyRequestList {
   items: CompanyRequestItem[];
 }
 
+export interface CompanyForm {
+  companyName: string | null;
+  voen: string | null;
+  emailDomain: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  contactEmail: string | null;
+}
+
 export interface CompanyRequest {
   id: string;
   number: number;
   status: RequestStatus;
   // Empty values are possible while a rejected request is being corrected.
-  form: {
-    companyName: string | null;
-    voen: string | null;
-    emailDomain: string | null;
-    contactName: string | null;
-    contactPhone: string | null;
-    contactEmail: string | null;
-  };
+  form: CompanyForm;
   documents: { id: string; name: string }[];
   // The last decision. It stays when a rejected request is sent again.
   decision: { message: string | null } | null;
@@ -697,6 +699,11 @@ export interface PartnerForm {
   fields: PartnerField[] | null;
 }
 
+export interface Decision {
+  reason: string | null;
+  message: string | null;
+}
+
 export interface PartnerApplication {
   id: string;
   number: number;
@@ -707,11 +714,7 @@ export interface PartnerApplication {
   savedAt: string;
   submittedAt: string | null;
   // The last one. It stays while a rejected application is corrected.
-  decision: {
-    approved: boolean;
-    reason: string | null;
-    message: string | null;
-  } | null;
+  decision: Decision | null;
 }
 
 export interface OwnerComplex {
@@ -734,4 +737,15 @@ export interface StaffMember extends NewStaffMember {
   scansThisMonth: number;
   // null until the first use of the scanner
   lastActiveAt: string | null;
+}
+
+export interface CompanyApplication {
+  id: string;
+  number: number;
+  status: "Draft" | RequestStatus;
+  form: CompanyForm;
+  documents: { id: string; name: string; sizeBytes: number }[];
+  submittedAt: string | null;
+  // The last one. It stays while a rejected application is corrected.
+  decision: Decision | null;
 }

@@ -12,6 +12,7 @@ import {
   useSubmitMyApplicationMutation,
 } from "@/shared/api/partnerApi";
 import type { PartnerApplication, PartnerForm } from "@/shared/api/types";
+import { MissingError } from "@/shared/auth/MissingError";
 import { formatTime } from "@/shared/lib/format";
 import { Badge } from "@/shared/ui/badge";
 import { Note } from "@/shared/ui/note";
@@ -23,7 +24,6 @@ import { CompanyStep } from "./CompanyStep";
 import { ComplexStep } from "./ComplexStep";
 import { ContractStep } from "./ContractStep";
 import { DocumentsStep } from "./DocumentsStep";
-import { MissingError } from "./MissingError";
 import { Stepper } from "./Stepper";
 
 const autosaveDelay = 1000;
@@ -151,7 +151,10 @@ export function ApplicationEditor({ application, onSubmitted }: Props) {
             </div>
           </Panel>
 
-          <MissingError error={saving.error ?? submitting.error} />
+          <MissingError
+            error={saving.error ?? submitting.error}
+            labels="owner.application.fields"
+          />
 
           <div className="flex justify-between gap-4">
             {step > 0 && (

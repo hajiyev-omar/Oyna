@@ -662,6 +662,43 @@ export const az = {
       },
     },
   },
+  company: {
+    title: "İşçiləriniz üçün futbol",
+    text: "Korporativ komandalar yaradın, işçiləri qoşun və liqalarda oynayın.",
+    benefits: {
+      teams: "Korporativ komandalar və matçların siyahısı",
+      email: "İşçilər korporativ e-poçtla qoşulur",
+      leagues: "Korporativ liqalar və turnirlər",
+    },
+    signIn: "Əvvəlcə daxil olun",
+    signInText: "Sorğu göndərmək və ya statusuna baxmaq üçün daxil olun.",
+    details: "Şirkət məlumatları",
+    domainHint: "Bu domendəki e-poçtla işçilər avtomatik tanınır",
+    domainFormat: "Məsələn: aztech.az",
+    fileHint: "PDF, 10 MB-a qədər",
+    send: "Sorğu göndər",
+    voenTaken:
+      "Bu VÖEN artıq qeydiyyatdadır. Şirkətinizin HR-ı ilə əlaqə saxlayın və ya dəstəyə yazın.",
+    domainTaken:
+      "Bu domen artıq qeydiyyatdadır. Şirkətinizin HR-ı ilə əlaqə saxlayın və ya dəstəyə yazın.",
+    domain: "Domen",
+    fields: {
+      companyName: "Şirkətin adı",
+      voen: "VÖEN",
+      emailDomain: "Korporativ e-poçt domeni",
+      Registration: "Dövlət qeydiyyatı şəhadətnaməsi",
+      contactName: "HR əlaqə şəxsi",
+      contactPhone: "Telefon",
+      contactEmail: "HR e-poçtu",
+    },
+    status: {
+      Submitted:
+        "Oyna VÖEN-i və e-poçt domenini yoxlayır. Nəticə bu səhifədə görünəcək.",
+      Approved:
+        "Şirkətiniz Oyna-da qeydiyyatdadır. Şirkət paneli hazırlanır və tezliklə açılacaq.",
+      Rejected: "Səbəbi oxuyun, düzəldin və yenidən göndərin.",
+    },
+  },
   errors: {
     Access: {
       ComplexNotFound: "Kompleks tapılmadı. Səhifəni yeniləyin.",
@@ -693,6 +730,10 @@ export const az = {
       ApplicationNotSubmitted: "Bu sorğu artıq yoxlanılıb. Səhifəni yeniləyin.",
     },
     Companies: {
+      ApplicationLocked: "Sorğu artıq göndərilib. Səhifəni yeniləyin.",
+      ApplicationIncomplete: "Bunları doldurun:",
+      FileTooLarge: "Fayl 10 MB-dan böyükdür — kiçildib yenidən yükləyin",
+      FileTypeNotAllowed: "Yalnız PDF yükləmək olar",
       ApplicationNotFound: "Sorğu tapılmadı. Səhifəni yeniləyin.",
       ApplicationNotSubmitted: "Bu sorğu artıq yoxlanılıb.",
       VoenTaken: "Bu VÖEN başqa şirkətdədir. Sorğunu rədd edin.",
@@ -762,6 +803,10 @@ export const az = {
         "Bəzi oyunlar bu tarixlərdən kənarda qalır. Əvvəlcə onları köçürün.",
     },
     Validation: {
+      EmailDomain:
+        "Şirkətin öz domenini yazın, məsələn aztech.az. gmail.com kimi ümumi domenlər uyğun deyil.",
+      ContactPhone: "Nömrəni yoxlayın: +994 və 9 rəqəm.",
+      ContactEmail: "E-poçtu yoxlayın.",
       Voen: "VÖEN 10 rəqəmdir.",
       ClosesAt: "Bağlanma saatını yoxlayın.",
       ScoreA: "Hesab 0–99 olmalıdır.",

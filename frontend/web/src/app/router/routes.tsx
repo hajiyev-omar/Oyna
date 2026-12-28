@@ -8,6 +8,7 @@ import ChampionshipPage from "@/pages/admin/championships/details";
 import EditChampionshipPage from "@/pages/admin/championships/edit";
 import AdminLoginPage from "@/pages/auth/admin";
 import OwnerLoginPage from "@/pages/auth/owner";
+import CompanyPage from "@/pages/company";
 import NotFoundPage from "@/pages/notFound";
 import OwnerApplicationPage from "@/pages/owner/application";
 import StaffPage from "@/pages/owner/staff";
@@ -108,5 +109,7 @@ export const routes: RouteObject[] = [
       { path: "/owner/application", element: <OwnerApplicationPage /> },
     ],
   },
+  // The page itself asks to sign in.
+  { path: "/company", element: <CompanyPage /> },
   { path: "*", element: <NotFoundPage /> },
 ];

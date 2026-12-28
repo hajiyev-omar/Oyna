@@ -663,6 +663,43 @@ export const en: Translation = {
       },
     },
   },
+  company: {
+    title: "Football for your employees",
+    text: "Create corporate teams, bring in your employees and play in leagues.",
+    benefits: {
+      teams: "Corporate teams and a list of matches",
+      email: "Employees join with their work email",
+      leagues: "Corporate leagues and tournaments",
+    },
+    signIn: "Sign in first",
+    signInText: "Sign in to send an application or to see its status.",
+    details: "Company details",
+    domainHint: "Employees are recognised by an email in this domain",
+    domainFormat: "For example: aztech.az",
+    fileHint: "PDF, up to 10 MB",
+    send: "Send application",
+    voenTaken:
+      "This VÖEN is already registered. Contact the HR of your company or write to support.",
+    domainTaken:
+      "This domain is already registered. Contact the HR of your company or write to support.",
+    domain: "Domain",
+    fields: {
+      companyName: "Company name",
+      voen: "VÖEN",
+      emailDomain: "Work email domain",
+      Registration: "State registration certificate",
+      contactName: "HR contact",
+      contactPhone: "Phone",
+      contactEmail: "HR email",
+    },
+    status: {
+      Submitted:
+        "Oyna is checking the VÖEN and the email domain. The result will appear on this page.",
+      Approved:
+        "Your company is registered on Oyna. The company panel is being built and will open soon.",
+      Rejected: "Read the reason, correct it and send again.",
+    },
+  },
   errors: {
     Access: {
       ComplexNotFound: "The complex was not found. Reload the page.",
@@ -695,6 +732,10 @@ export const en: Translation = {
         "This request is already decided. Reload the page.",
     },
     Companies: {
+      ApplicationLocked: "The application was already sent. Reload the page.",
+      ApplicationIncomplete: "Fill in:",
+      FileTooLarge: "The file is over 10 MB — make it smaller and upload again",
+      FileTypeNotAllowed: "Only a PDF can be uploaded",
       ApplicationNotFound: "Request not found. Refresh the page.",
       ApplicationNotSubmitted: "This request is already reviewed.",
       VoenTaken: "Another company has this VÖEN. Reject the request.",
@@ -764,6 +805,10 @@ export const en: Translation = {
       GamesOutside: "Some games are outside of these dates. Move them first.",
     },
     Validation: {
+      EmailDomain:
+        "Type the company's own domain, for example aztech.az. Public ones like gmail.com are not accepted.",
+      ContactPhone: "Check the number: +994 and 9 digits.",
+      ContactEmail: "Check the email.",
       Voen: "The VÖEN is 10 digits.",
       ClosesAt: "Check the closing time.",
       ScoreA: "The score must be 0–99.",

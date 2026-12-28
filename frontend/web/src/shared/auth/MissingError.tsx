@@ -1,13 +1,16 @@
 import type { SerializedError } from "@reduxjs/toolkit";
 import { useTranslation } from "react-i18next";
 import type { ApiError } from "@/shared/api/types";
-import { ErrorText } from "@/shared/auth/ErrorText";
+import { ErrorText } from "./ErrorText";
 
 // The error and the parts of the application that are still empty.
 export function MissingError({
   error,
+  labels,
 }: {
   error?: ApiError | SerializedError;
+  // Where the names of the parts are in the translations
+  labels: "owner.application.fields" | "company.fields";
 }) {
   const { t } = useTranslation();
   if (!error) return null;
@@ -21,9 +24,7 @@ export function MissingError({
       <ErrorText error={error} />
       {names && (
         <p className="text-sm font-semibold text-danger-strong">
-          {names
-            .map((name) => t(`owner.application.fields.${name}`))
-            .join(", ")}
+          {names.map((name) => t(`${labels}.${name}`)).join(", ")}
         </p>
       )}
     </div>
