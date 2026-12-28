@@ -1,31 +1,41 @@
 import { baseApi } from "./baseApi";
-import { fieldRequestsMock } from "./mocks/fieldRequestsMock";
-import type { FieldRequest, FieldRequestDecision } from "./types";
+import type { FieldRequest, FieldRequestList, FieldRequestReject } from "./types";
 
-// temporary: all three work on the mock until the backend is ready
+const url = "/admin/field-applications";
+
 export const fieldRequestsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    getFieldRequests: build.query<FieldRequest[], void>({
-      queryFn: () => ({ data: fieldRequestsMock.items }),
+    getFieldRequests: build.query<FieldRequestList, "New" | "Archive">({
+      query: (tab) => ({ url, params: { tab, pageSize: 100 } }),
       providesTags: ["FieldRequests"],
     }),
 
     getFieldRequest: build.query<FieldRequest, string>({
-      queryFn: (id) => {
-        const request = fieldRequestsMock.items.find((r) => r.id === id);
-        return request ? { data: request } : { error: { status: 404 } };
-      },
+      query: (id) => ({ url: `${url}/${id}` }),
       providesTags: ["FieldRequests"],
     }),
 
-    decideFieldRequest: build.mutation<null, FieldRequestDecision>({
-      queryFn: ({ id, status }) => {
-        fieldRequestsMock.items = fieldRequestsMock.items.map((r) =>
-          r.id === id ? { ...r, status } : r,
-        );
-        return { data: null };
-      },
-      invalidatesTags: ["FieldRequests"],
+    approveFieldRequest: build.mutation<void, string>({
+      query: (id) => ({ url: `${url}/${id}/approve`, method: "POST" }),
+      invalidatesTags: ["FieldRequests", "Dashboard"],
+    }),
+
+    rejectFieldRequest: build.mutation<void, FieldRequestReject>({
+      query: ({ id, reason, message }) => ({
+        url: `${url}/${id}/reject`,
+        method: "POST",
+        data: { reason, message },
+      }),
+      invalidatesTags: ["FieldRequests", "Dashboard"],
+    }),
+
+    // A file needs the access token, so we load it and get a local address for it.
+    getFieldRequestFile: build.query<string, { id: string; fileId: string }>({
+      query: ({ id, fileId }) => ({
+        url: `/field-applications/${id}/files/${fileId}`,
+        responseType: "blob",
+      }),
+      transformResponse: (file: Blob) => URL.createObjectURL(file),
     }),
   }),
 });
@@ -33,5 +43,7 @@ export const fieldRequestsApi = baseApi.injectEndpoints({
 export const {
   useGetFieldRequestsQuery,
   useGetFieldRequestQuery,
-  useDecideFieldRequestMutation,
+  useApproveFieldRequestMutation,
+  useRejectFieldRequestMutation,
+  useGetFieldRequestFileQuery,
 } = fieldRequestsApi;

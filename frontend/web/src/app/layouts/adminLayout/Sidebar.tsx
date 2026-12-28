@@ -2,6 +2,7 @@ import { LogOut } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { NavLink } from "react-router";
 import { useSignOutMutation } from "@/shared/api/authApi";
+import { useGetDashboardQuery } from "@/shared/api/dashboardApi";
 import { useAuth } from "@/shared/auth/authSlice";
 import { maskPhone } from "@/shared/lib/phone";
 import { cn } from "@/shared/lib/utils";
@@ -11,7 +12,15 @@ import { adminNav } from "./nav";
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const { data } = useGetDashboardQuery();
   const [signOut, { isError: signOutFailed }] = useSignOutMutation();
+
+  const badges: Record<string, number | undefined> = {
+    "/admin/field-requests": data?.fields?.waitingApplications,
+    "/admin/company-requests": data?.companies?.waitingApplications,
+    "/admin/disputes": data?.disputes?.open,
+    "/admin/forum-reports": data?.forum?.openComplaints,
+  };
 
   return (
     <div className="flex h-full flex-col gap-6 overflow-y-auto bg-ink px-4 py-7 text-on-ink">
@@ -39,9 +48,9 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           >
             <item.icon className="size-5" />
             <span className="whitespace-nowrap">{t(item.label)}</span>
-            {"badge" in item && (
+            {!!badges[item.path] && (
               <span className="ml-auto flex h-5.5 min-w-5.5 items-center justify-center rounded-full bg-warning px-1.5 text-xs font-bold text-warning-foreground">
-                {item.badge}
+                {badges[item.path]}
               </span>
             )}
           </NavLink>

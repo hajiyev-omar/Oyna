@@ -3,10 +3,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import {
-  useDecideFieldRequestMutation,
+  useApproveFieldRequestMutation,
   useGetFieldRequestQuery,
+  useRejectFieldRequestMutation,
 } from "@/shared/api/fieldRequestsApi";
-import type { FieldRequestDecision } from "@/shared/api/types";
 import { ErrorText } from "@/shared/auth/ErrorText";
 import { formatDateTime } from "@/shared/lib/format";
 import { LoadError } from "@/shared/ui/load-error";
@@ -25,7 +25,8 @@ export default function FieldRequestPage() {
   const navigate = useNavigate();
   const { id = "" } = useParams();
   const { data: request, isError, refetch } = useGetFieldRequestQuery(id);
-  const [decide, { isLoading, error }] = useDecideFieldRequestMutation();
+  const [approve, approval] = useApproveFieldRequestMutation();
+  const [reject, rejection] = useRejectFieldRequestMutation();
   const [allChecked, setAllChecked] = useState(false);
   const [showReject, setShowReject] = useState(false);
 
@@ -33,19 +34,25 @@ export default function FieldRequestPage() {
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!request) return <Loading />;
 
-  const isPending = request.status === "Pending";
+  const isPending = request.status === "Submitted";
+  const isLoading = approval.isLoading || rejection.isLoading;
 
-  async function send(decision: FieldRequestDecision) {
-    const result = await decide(decision);
-    if (!result.error) navigate(listPath);
+  async function handleApprove() {
+    const { error } = await approve(id);
+    if (!error) navigate(listPath);
+  }
+
+  async function handleReject(reason: string, message: string) {
+    const { error } = await reject({ id, reason, message });
+    if (!error) navigate(listPath);
   }
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         backTo={listPath}
-        title={request.company}
-        subtitle={`${t("admin.fieldRequests.request")} ${request.id} · ${formatDateTime(request.sentAt)}`}
+        title={request.form.companyName}
+        subtitle={`${t("admin.fieldRequests.request")} P-${request.number} · ${formatDateTime(request.submittedAt)}`}
       >
         {isPending ? (
           <>
@@ -58,7 +65,7 @@ export default function FieldRequestPage() {
             <SmallButton
               variant="success"
               disabled={!allChecked || isLoading}
-              onClick={() => send({ id, status: "Approved" })}
+              onClick={handleApprove}
             >
               <Check className="size-4.5" />
               {t("admin.fieldRequests.approve")}
@@ -69,7 +76,7 @@ export default function FieldRequestPage() {
         )}
       </PageHeader>
 
-      <ErrorText error={error} />
+      <ErrorText error={approval.error ?? rejection.error} />
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]">
         <RequestInfo request={request} />
@@ -78,12 +85,7 @@ export default function FieldRequestPage() {
           <div className="flex min-w-0 flex-col gap-4">
             <Checklist onChange={setAllChecked} />
             {showReject && (
-              <RejectForm
-                disabled={isLoading}
-                onReject={(reason, message) =>
-                  send({ id, status: "Rejected", reason, message })
-                }
-              />
+              <RejectForm disabled={isLoading} onReject={handleReject} />
             )}
           </div>
         )}

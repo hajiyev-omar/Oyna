@@ -20,18 +20,15 @@ const columns = [
 
 export default function FieldRequestsPage() {
   const { t } = useTranslation();
-  const { data, isError, refetch } = useGetFieldRequestsQuery();
+  const newOnes = useGetFieldRequestsQuery("New");
+  const archive = useGetFieldRequestsQuery("Archive");
   const [tab, setTab] = useState(0);
+
+  const { data, isError, refetch } = tab === 0 ? newOnes : archive;
 
   if (isError)
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!data) return <Loading />;
-
-  const pending = data.filter((r) => r.status === "Pending");
-  const newOnes = pending.filter((r) => r.kind === "New");
-  const changes = pending.filter((r) => r.kind === "Change");
-  const archive = data.filter((r) => r.status !== "Pending");
-  const requests = [newOnes, changes, archive][tab];
 
   return (
     <div className="flex flex-col gap-6">
@@ -42,8 +39,7 @@ export default function FieldRequestsPage() {
 
       <Tabs
         labels={[
-          `${t("admin.fieldRequests.new")} · ${newOnes.length}`,
-          `${t("admin.fieldRequests.changes")} · ${changes.length}`,
+          `${t("admin.fieldRequests.new")} · ${newOnes.data?.total ?? "—"}`,
           t("admin.fieldRequests.archive"),
         ]}
         active={tab}
@@ -53,7 +49,7 @@ export default function FieldRequestsPage() {
       <Table
         columns={[...columns.map((c) => t(`admin.fieldRequests.${c}`)), ""]}
       >
-        {requests.map((request, index) => (
+        {data.items.map((request, index) => (
           <RequestRow
             key={request.id}
             request={request}
@@ -62,7 +58,13 @@ export default function FieldRequestsPage() {
         ))}
       </Table>
 
-      <Note>{t("admin.fieldRequests.reviewTime")}</Note>
+      {data.averageReviewHours !== null && (
+        <Note>
+          {t("admin.fieldRequests.reviewTime", {
+            hours: Math.round(data.averageReviewHours),
+          })}
+        </Note>
+      )}
     </div>
   );
 }

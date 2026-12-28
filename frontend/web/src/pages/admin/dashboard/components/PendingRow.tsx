@@ -6,7 +6,7 @@ interface Props {
   to: string;
   icon: LucideIcon;
   label: string;
-  count: number;
+  count?: number;
   danger?: boolean;
 }
 
@@ -17,7 +17,7 @@ export function PendingRow({ to, icon: Icon, label, count, danger }: Props) {
         <Icon className="size-4.5" />
       </span>
       <span className="min-w-0 flex-1 text-[15px] font-medium">{label}</span>
-      <Badge tone={danger ? "danger" : "warning"}>{count}</Badge>
+      <Badge tone={danger ? "danger" : "warning"}>{count ?? "—"}</Badge>
       <ChevronRight className="size-4.5 shrink-0 text-text-secondary" />
     </Link>
   );

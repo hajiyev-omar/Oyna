@@ -25,21 +25,18 @@ export default function AdminDashboardPage() {
     return <LoadError text={t("errors.Client.Unknown")} onRetry={refetch} />;
   if (!data) return <Loading />;
 
-  const days = data.bookingsPerDay.map((count, index) => ({
+  const { bookings, fields, companies, disputes, forum, sms } = data;
+
+  const bookingsPerDay = bookings?.days ?? [];
+  const days = bookingsPerDay.map((day, index) => ({
     day: index + 1,
-    count,
-    isToday: index === data.bookingsPerDay.length - 1,
+    count: day.count,
+    isToday: index === bookingsPerDay.length - 1,
   }));
 
-  const bookingsChange = percent(
-    data.bookingsToday - data.bookingsBefore,
-    data.bookingsBefore,
-  );
-  const turnoverChange = percent(
-    data.turnover - data.turnoverBefore,
-    data.turnoverBefore,
-  );
-  const fieldsChange = data.activeFields - data.activeFieldsBefore;
+  const bookingsChange = bookings?.todayChangePercent ?? null;
+  const turnoverChange = bookings?.turnoverChangePercent ?? null;
+  const fieldsChange = fields?.activeChange ?? null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -51,21 +48,21 @@ export default function AdminDashboardPage() {
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard
           label={t("admin.dashboard.bookingsToday")}
-          value={formatNumber(data.bookingsToday)}
-          note={`${formatChange(bookingsChange)}%`}
-          danger={bookingsChange < 0}
+          value={bookings ? formatNumber(bookings.today) : "—"}
+          note={bookingsChange === null ? "" : `${formatChange(bookingsChange)}%`}
+          danger={Number(bookingsChange) < 0}
         />
         <StatCard
           label={t("admin.dashboard.turnover")}
-          value={formatMoney(data.turnover)}
-          note={`${formatChange(turnoverChange)}%`}
-          danger={turnoverChange < 0}
+          value={bookings ? formatMoney(bookings.monthTurnoverMinor) : "—"}
+          note={turnoverChange === null ? "" : `${formatChange(turnoverChange)}%`}
+          danger={Number(turnoverChange) < 0}
         />
         <StatCard
           label={t("admin.dashboard.activeFields")}
-          value={formatNumber(data.activeFields)}
-          note={formatChange(fieldsChange)}
-          danger={fieldsChange < 0}
+          value={fields ? formatNumber(fields.active) : "—"}
+          note={fieldsChange === null ? "" : formatChange(fieldsChange)}
+          danger={Number(fieldsChange) < 0}
         />
       </div>
 
@@ -74,7 +71,7 @@ export default function AdminDashboardPage() {
           title={t("admin.dashboard.dailyBookings")}
           badge={
             <Badge tone="success">
-              {t("admin.dashboard.today")} {formatNumber(data.bookingsToday)}
+              {t("admin.dashboard.today")} {bookings ? formatNumber(bookings.today) : "—"}
             </Badge>
           }
         >
@@ -87,41 +84,41 @@ export default function AdminDashboardPage() {
               to="/admin/field-requests"
               icon={Building2}
               label={t("admin.nav.fieldRequests")}
-              count={data.fieldRequests}
+              count={fields?.waitingApplications}
             />
             <PendingRow
               to="/admin/company-requests"
               icon={FileText}
               label={t("admin.nav.companyRequests")}
-              count={data.companyRequests}
+              count={companies?.waitingApplications}
             />
             <PendingRow
               to="/admin/disputes"
               icon={Flag}
               label={t("admin.nav.disputes")}
-              count={data.disputes}
+              count={disputes?.open}
               danger
             />
             <PendingRow
               to="/admin/forum-reports"
               icon={MessageSquare}
               label={t("admin.nav.forumReports")}
-              count={data.forumReports}
+              count={forum?.openComplaints}
             />
           </Panel>
 
           <Panel title={t("admin.dashboard.smsToday")}>
             <InfoRow
               label={t("admin.dashboard.smsSent")}
-              value={formatNumber(data.smsSent)}
+              value={sms ? formatNumber(sms.sent) : "—"}
             />
             <InfoRow
               label={t("admin.dashboard.smsConfirmed")}
-              value={`${formatNumber(data.smsConfirmed)} · ${percent(data.smsConfirmed, data.smsSent)}%`}
-            />
-            <InfoRow
-              label={t("admin.dashboard.smsCost")}
-              value={`${formatMoney(data.smsCost)} / ${formatMoney(data.smsBudget)}`}
+              value={
+                sms
+                  ? `${formatNumber(sms.confirmed)} · ${percent(sms.confirmed, sms.sent)}%`
+                  : "—"
+              }
             />
           </Panel>
         </div>

@@ -34,49 +34,70 @@ export interface AuthState {
   token: string | null;
 }
 
+// A section is null when the server could not count it.
 export interface Dashboard {
-  bookingsToday: number;
-  bookingsBefore: number;
-  turnover: number;
-  turnoverBefore: number;
-  activeFields: number;
-  activeFieldsBefore: number;
-  bookingsPerDay: number[];
-  fieldRequests: number;
-  companyRequests: number;
-  disputes: number;
-  forumReports: number;
-  smsSent: number;
-  smsConfirmed: number;
-  smsCost: number;
-  smsBudget: number;
+  bookings: {
+    today: number;
+    todayChangePercent: number | null;
+    monthTurnoverMinor: number;
+    turnoverChangePercent: number | null;
+    days: { date: string; count: number }[];
+  } | null;
+  fields: {
+    active: number;
+    activeChange: number;
+    waitingApplications: number;
+  } | null;
+  companies: { waitingApplications: number } | null;
+  disputes: { open: number } | null;
+  forum: { openComplaints: number } | null;
+  sms: { sent: number; confirmed: number } | null;
+}
+
+export type FieldRequestStatus = "Submitted" | "Approved" | "Rejected";
+
+export interface FieldRequestItem {
+  id: string;
+  number: number;
+  status: FieldRequestStatus;
+  companyName: string;
+  complexName: string;
+  district: string;
+  fieldCount: number;
+  documentCount: number;
+  submittedAt: string;
+}
+
+export interface FieldRequestList {
+  items: FieldRequestItem[];
+  total: number;
+  averageReviewHours: number | null;
 }
 
 export interface FieldRequest {
   id: string;
-  kind: "New" | "Change";
-  status: "Pending" | "Approved" | "Rejected";
-  company: string;
-  complex: string;
-  fieldsCount: number;
-  district: string;
-  sentAt: string;
-  address: string;
-  director: string;
-  taxId: string;
-  taxIdFound: boolean;
-  photosCount: number;
-  documents: FieldDocument[];
+  number: number;
+  status: FieldRequestStatus;
+  submittedAt: string;
+  form: {
+    companyName: string;
+    voen: string;
+    directorName: string;
+    address: string;
+    district: string;
+  };
+  documents: FieldRequestFile[];
+  photos: FieldRequestFile[];
 }
 
-export interface FieldDocument {
-  type: "registration" | "directorId" | "lease";
-  fileName: string | null;
-}
-
-export interface FieldRequestDecision {
+export interface FieldRequestFile {
   id: string;
-  status: "Approved" | "Rejected";
-  reason?: string;
-  message?: string;
+  kind: "Registration" | "DirectorId" | "Lease" | "Photo";
+  name: string;
+}
+
+export interface FieldRequestReject {
+  id: string;
+  reason: string;
+  message: string;
 }

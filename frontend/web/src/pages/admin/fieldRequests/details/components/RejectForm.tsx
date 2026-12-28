@@ -4,7 +4,13 @@ import { Select } from "@/shared/ui/select";
 import { SmallButton } from "@/shared/ui/small-button";
 import { Textarea } from "@/shared/ui/textarea";
 
-const reasons = ["photos", "documents", "address", "other"] as const;
+const reasons = [
+  "Photos",
+  "Documents",
+  "Address",
+  "Company",
+  "Other",
+] as const;
 
 interface Props {
   disabled: boolean;
@@ -13,7 +19,7 @@ interface Props {
 
 export function RejectForm({ disabled, onReject }: Props) {
   const { t } = useTranslation();
-  const [reason, setReason] = useState<string>("photos");
+  const [reason, setReason] = useState<string>("Photos");
   const [message, setMessage] = useState("");
 
   function handleSubmit(event: FormEvent) {
@@ -52,7 +58,7 @@ export function RejectForm({ disabled, onReject }: Props) {
         <SmallButton
           type="submit"
           variant="danger"
-          disabled={disabled || !message.trim()}
+          disabled={disabled || message.trim().length < 3}
         >
           {t("admin.fieldRequests.rejectAndSend")}
         </SmallButton>

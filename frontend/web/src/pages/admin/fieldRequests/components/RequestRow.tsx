@@ -1,37 +1,41 @@
 import { useTranslation } from "react-i18next";
-import type { FieldRequest } from "@/shared/api/types";
+import type { FieldRequestItem } from "@/shared/api/types";
 import { formatDateTime } from "@/shared/lib/format";
 import { Badge } from "@/shared/ui/badge";
 import { SmallButton } from "@/shared/ui/small-button";
 import { StatusBadge } from "./StatusBadge";
 
+const documentsNeeded = 3;
+
 interface Props {
-  request: FieldRequest;
+  request: FieldRequestItem;
   isFirst: boolean;
 }
 
 export function RequestRow({ request, isFirst }: Props) {
   const { t } = useTranslation();
-  const total = request.documents.length;
-  const uploaded = request.documents.filter((d) => d.fileName).length;
 
   return (
     <tr>
-      <td>{request.id}</td>
-      <td>{request.company}</td>
+      <td>P-{request.number}</td>
+      <td>{request.companyName}</td>
       <td>
-        {request.complex} ·{" "}
-        {t("admin.fieldRequests.fieldsCount", { count: request.fieldsCount })}
+        {request.complexName} ·{" "}
+        {t("admin.fieldRequests.fieldsCount", { count: request.fieldCount })}
       </td>
       <td>{request.district}</td>
-      <td>{formatDateTime(request.sentAt)}</td>
+      <td>{formatDateTime(request.submittedAt)}</td>
       <td>
-        <Badge tone={uploaded === total ? "success" : "warning"}>
-          {uploaded} / {total}
+        <Badge
+          tone={
+            request.documentCount === documentsNeeded ? "success" : "warning"
+          }
+        >
+          {request.documentCount} / {documentsNeeded}
         </Badge>
       </td>
       <td className="space-x-3 text-right">
-        {request.status !== "Pending" && (
+        {request.status !== "Submitted" && (
           <StatusBadge status={request.status} />
         )}
         <SmallButton
