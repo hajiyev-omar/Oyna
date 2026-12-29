@@ -10,13 +10,15 @@ import { ErrorBox, ScannerScreen } from "./ScannerScreen";
 
 interface Props {
   refusal: Refusal;
+  // Given when the code was checked without internet.
+  onLetInOffline?: () => Promise<void>;
   onReadmitted: (name: string) => void;
   onRefused: (refusal: Refusal) => void;
   onBack: () => void;
 }
 
 // S-03: the player is not let in, with the reason.
-export function RefusedView({ refusal, onReadmitted, onRefused, onBack }: Props) {
+export function RefusedView({ refusal, onLetInOffline, onReadmitted, onRefused, onBack }: Props) {
   const { t } = useTranslation();
   const dayLabel = useDayLabel();
   const [refusedAt] = useState(() => new Date().toISOString());
@@ -35,8 +37,13 @@ export function RefusedView({ refusal, onReadmitted, onRefused, onBack }: Props)
           ? t("scanner.matchAt", { time: dayLabel(refusal.startsAt) })
           : undefined;
 
-  async function letInAgain(id: string) {
-    const result = await readmit(id);
+  async function letInAgain() {
+    if (onLetInOffline) {
+      await onLetInOffline();
+      return onReadmitted(player?.name ?? "");
+    }
+    if (!checkInId) return;
+    const result = await readmit(checkInId);
     if (!result.error) return onReadmitted(player?.name ?? "");
     const next = getRefusal(result.error);
     if (next) onRefused(next);
@@ -74,12 +81,12 @@ export function RefusedView({ refusal, onReadmitted, onRefused, onBack }: Props)
           details && <Text className="font-body text-sm text-on-night">{details}</Text>
         )}
         <ErrorBox error={error} />
-        {code === "Access.TicketUsed" && checkInId && (
+        {code === "Access.TicketUsed" && (checkInId || onLetInOffline) && (
           <Button
             variant="dark"
             title={t("scanner.letInAgain")}
             disabled={isLoading}
-            onPress={() => letInAgain(checkInId)}
+            onPress={letInAgain}
           />
         )}
       </View>

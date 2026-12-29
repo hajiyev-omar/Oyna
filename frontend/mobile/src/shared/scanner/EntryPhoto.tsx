@@ -24,14 +24,15 @@ interface Props {
   matchId: string;
   player: { id: string; name: string; hasPhoto: boolean };
   tone: keyof typeof tones;
+  isOffline: boolean;
 }
 
 // The staff compare the face with this photo.
-export function EntryPhoto({ matchId, player, tone }: Props) {
+export function EntryPhoto({ matchId, player, tone, isOffline }: Props) {
   const { t } = useTranslation();
   const { box, letterBox, letter, label, color } = tones[tone];
   const { data, error, isFetching, refetch } = useGetEntryPhotoQuery(
-    { matchId, playerId: player.id },
+    { matchId, playerId: player.id, isOffline },
     { skip: !player.hasPhoto },
   );
 

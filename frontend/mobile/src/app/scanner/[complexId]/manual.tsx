@@ -3,23 +3,26 @@ import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
+import { useDispatch } from "react-redux";
 import {
   getRefusal,
   manualReasons,
   useEnterByHandMutation,
-  useGetDayQuery,
   type ManualReason,
 } from "@/shared/api/scannerApi";
-import { useAuth } from "@/shared/auth/authSlice";
 import { ErrorText } from "@/shared/auth/ErrorText";
 import { bakuTime } from "@/shared/lib/format";
 import { EntryPhoto } from "@/shared/scanner/EntryPhoto";
+import { addOfflineEntry } from "@/shared/scanner/offlineWork";
+import { serverTimeNow } from "@/shared/scanner/savedWork";
+import { useScannerDay } from "@/shared/scanner/useScannerDay";
 import { Button } from "@/shared/ui/Button";
 import { LoadState } from "@/shared/ui/LoadState";
 import { Note } from "@/shared/ui/Note";
 import { Screen } from "@/shared/ui/Screen";
 import { goBack, ScreenHeader } from "@/shared/ui/ScreenHeader";
 import { Select } from "@/shared/ui/Select";
+import type { AppDispatch } from "@/store/store";
 
 const MIN_COMMENT = 5;
 
@@ -28,20 +31,20 @@ export default function ManualEntryScreen() {
   const { t } = useTranslation();
   const params = useLocalSearchParams<{ complexId: string; matchId: string; playerId: string }>();
   const { complexId, matchId, playerId } = params;
-  const { user } = useAuth();
-  const day = useGetDayQuery({ complexId, userId: user?.id ?? "" }, { skip: !user });
+  const dispatch = useDispatch<AppDispatch>();
+  const { day, saved, isOffline, error: dayError, refetch } = useScannerDay(complexId);
   const [enter, { isLoading, error }] = useEnterByHandMutation();
   const [reason, setReason] = useState<ManualReason>();
   const [comment, setComment] = useState("");
   // The same until the form is changed: after a lost connection it is a repeat, not a second entry.
   const [requestId, setRequestId] = useState(() => uuid.v4());
 
-  const match = day.data?.matches.find(({ id }) => id === matchId);
+  const match = day?.matches.find(({ id }) => id === matchId);
   const player = match?.players.find(({ id }) => id === playerId);
   if (!match || !player) {
     // The player has left the match, or the match is cancelled.
-    const gone = day.data && { status: 404, data: { code: "Access.PlayerNotInMatch" } };
-    return <LoadState error={day.error ?? gone} onRetry={day.refetch} />;
+    const gone = day && { status: 404, data: { code: "Access.PlayerNotInMatch" } };
+    return <LoadState error={dayError ?? gone} onRetry={refetch} />;
   }
 
   const labels = manualReasons.map((value) => t(`scanner.manualReasons.${value}`));
@@ -51,6 +54,16 @@ export default function ManualEntryScreen() {
 
   async function letIn() {
     if (!reason) return;
+    if (isOffline && saved && player) {
+      const enteredAt = serverTimeNow(saved);
+      await dispatch(
+        addOfflineEntry(
+          { matchId, playerId, enteredAt, code: null, reason, comment: text || null },
+          player.name,
+        ),
+      );
+      return goBack();
+    }
     const result = await enter({ requestId, matchId, playerId, reason, comment: text || null });
     if (!result.error) return goBack();
     if (getRefusal(result.error)) setRequestId(uuid.v4());
@@ -74,7 +87,7 @@ export default function ManualEntryScreen() {
         subtitle={`${bakuTime(match.startsAt)} · ${match.fieldName}`}
       />
       <View className="gap-3">
-        <EntryPhoto matchId={matchId} player={player} tone="light" />
+        <EntryPhoto matchId={matchId} player={player} tone="light" isOffline={isOffline} />
         <View className="gap-0.5">
           <Text className="font-body-bold text-xl text-ink">{player.name}</Text>
           <Text className="font-body text-sm text-text-secondary">

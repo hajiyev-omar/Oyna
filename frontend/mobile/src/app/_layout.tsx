@@ -17,6 +17,9 @@ import { useAuth } from "@/shared/auth/authSlice";
 import { BlockedScreen } from "@/shared/auth/BlockedScreen";
 import { LanguageScreen } from "@/shared/auth/LanguageScreen";
 import { getSavedLanguage } from "@/shared/lib/language";
+import { OfflineScannerButton } from "@/shared/scanner/OfflineScannerButton";
+import { useOffline } from "@/shared/scanner/offlineSlice";
+import { useOfflineWork } from "@/shared/scanner/useOfflineWork";
 import { OfflineTickets } from "@/shared/tickets/OfflineTickets";
 import { TicketView } from "@/shared/tickets/TicketView";
 import { Button } from "@/shared/ui/Button";
@@ -58,12 +61,17 @@ function Navigation() {
 
   const [hasLanguage, setHasLanguage] = useState(() => !!getSavedLanguage());
 
+  // The scanner was opened without internet: nothing may close it while the session is coming back.
+  const { isOpenedOffline } = useOffline();
+  useOfflineWork();
   const [ticket, setTicket] = useState<Ticket>();
 
   if (!hasLanguage) return <LanguageScreen onDone={() => setHasLanguage(true)} />;
-  if (status === "loading" || (user && profile.isLoading)) return <LoadingScreen />;
+  if (!isOpenedOffline && (status === "loading" || (user && profile.isLoading))) {
+    return <LoadingScreen />;
+  }
   if (status === "blocked") return <BlockedScreen />;
-  if (status === "error" || (profileError && !hasNoProfile)) {
+  if (!isOpenedOffline && (status === "error" || (profileError && !hasNoProfile))) {
     if (ticket) return <TicketView ticket={ticket} onBack={() => setTicket(undefined)} />;
     return (
       <View className="flex-1 justify-center gap-4 bg-background px-5">
@@ -75,20 +83,24 @@ function Navigation() {
           onPress={() => (user ? profile.refetch() : restoreSession())}
         />
         <OfflineTickets onOpen={setTicket} />
+        <OfflineScannerButton />
       </View>
     );
   }
 
   // The one place that decides which screens are open right now.
-  const isStaff = !!user?.roles.includes("Staff");
+  const isStaff = isOpenedOffline || !!user?.roles.includes("Staff");
+  const isUnknown = isOpenedOffline && !profile.data && !hasNoProfile;
   // Staff of a field do not have to be players.
-  const start = !user
-    ? "(auth)/login"
-    : !hasNoProfile
-      ? "(main)"
-      : isStaff
-        ? "scanner/index"
-        : "(onboarding)/profile";
+  const start = isUnknown
+    ? "scanner/index"
+    : !user
+      ? "(auth)/login"
+      : !hasNoProfile
+        ? "(main)"
+        : isStaff
+          ? "scanner/index"
+          : "(onboarding)/profile";
 
   return (
     <Stack screenOptions={{ headerShown: false }}>

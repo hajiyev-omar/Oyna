@@ -10,6 +10,7 @@ import { accountBlocked, restoreFailed, signedIn, signedOut } from "@/shared/aut
 import { API_URL } from "@/shared/lib/apiUrl";
 import { deleteRefreshToken, getRefreshToken, saveRefreshToken } from "@/shared/lib/refreshToken";
 import { deleteTickets } from "@/shared/lib/savedTickets";
+import { deleteDay } from "@/shared/scanner/savedWork";
 import type { AuthState, Problem, Session } from "./types";
 
 const getToken = (state: unknown) => (state as { auth: AuthState }).auth.token;
@@ -42,6 +43,7 @@ export async function startSession(api: BaseQueryApi, session: Session) {
 export async function endSession(api: BaseQueryApi) {
   await deleteRefreshToken();
   await deleteTickets().catch(() => {});
+  await deleteDay().catch(() => {});
   api.dispatch(signedOut());
 }
 
@@ -50,6 +52,7 @@ export async function handleBlocked(api: BaseQueryApi, error: FetchBaseQueryErro
   if ((error.data as Problem | undefined)?.code !== "Identity.UserBlocked") return false;
   await deleteRefreshToken();
   await deleteTickets().catch(() => {});
+  await deleteDay().catch(() => {});
   api.dispatch(accountBlocked());
   return true;
 }

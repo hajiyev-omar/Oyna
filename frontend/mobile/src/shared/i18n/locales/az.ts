@@ -284,6 +284,13 @@ export const az = {
     rule: "Başlamağa az qalanda toplanmış matçı ləğv etmək olmur, yalnız kapitanlığı vermək olar.",
   },
   scanner: {
+    offline:
+      "İnternet yoxdur. Yoxlama yüklənmiş siyahı ilə gedir ({{time}}), girişlər şəbəkə gələndə göndəriləcək.",
+    offlineNoList: "İnternet yoxdur və siyahı yüklənməyib: kodları yoxlamaq mümkün deyil.",
+    unsent: "Göndərilməyib: {{value}}.",
+    sending: "İnternetsiz edilən girişlər göndərilir: {{value}}",
+    refusedEntries: "Server bu girişləri qəbul etmədi:",
+    understood: "Aydındır",
     today: "Bu gün",
     todayMatches: "Bugünkü matçlar",
     entryAt: "Giriş: {{time}}",
@@ -348,6 +355,9 @@ export const az = {
     letInAgain: "Oyunçu odur, yenə burax",
     backToScanner: "Skanerə qayıt",
     reasons: {
+      NotInList: "Bu bilet yüklənmiş siyahıda yoxdur",
+      TooOld: "Gec göndərilib — 24 saatdan çox keçib",
+      InvalidTime: "Telefonun saatı səhvdir",
       CodeInvalid: "Bu, Oyna bileti deyil və ya kod səhv yazılıb",
       CodeExpired: "Kod köhnədir — ekranı yeniləsin",
       WrongComplex: "Başqa kompleksin bileti",
@@ -584,6 +594,7 @@ export const az = {
       Code: "Kod 6 rəqəmdən ibarətdir.",
     },
     Client: {
+      UnsentEntries: "Göndərilməmiş girişlər var. İnternetə qoşulun və yenidən cəhd edin.",
       Network: "Serverlə əlaqə yoxdur. Yenidən cəhd edin.",
       Unknown: "Xəta baş verdi. Yenidən cəhd edin.",
     },

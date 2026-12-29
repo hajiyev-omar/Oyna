@@ -16,13 +16,15 @@ import { DarkRow, ErrorBox, ScannerScreen } from "./ScannerScreen";
 
 interface Props {
   checkIn: CheckIn;
+  // Given when there is no internet: the entry is saved on the phone.
+  onLetInOffline?: () => Promise<void>;
   onEntered: () => void;
   onRejected: () => void;
   onRefused: (refusal: Refusal) => void;
 }
 
 // S-02: the code is right, the staff compare the face with the photo.
-export function AllowView({ checkIn, onEntered, onRejected, onRefused }: Props) {
+export function AllowView({ checkIn, onLetInOffline, onEntered, onRejected, onRefused }: Props) {
   const { t } = useTranslation();
   const dayLabel = useDayLabel();
   const { player, matchId, side } = checkIn;
@@ -31,6 +33,10 @@ export function AllowView({ checkIn, onEntered, onRejected, onRefused }: Props) 
   const isLoading = confirmation.isLoading || rejection.isLoading;
 
   async function decide(action: typeof confirm | typeof reject, onDone: () => void) {
+    if (onLetInOffline || !checkIn.checkInId) {
+      if (action === confirm) await onLetInOffline?.();
+      return onDone();
+    }
     const { error } = await action(checkIn.checkInId);
     if (!error) return onDone();
     // For example, another scanner was faster.
@@ -64,8 +70,8 @@ export function AllowView({ checkIn, onEntered, onRejected, onRefused }: Props) 
         </>
       }
     >
-      <ErrorBox error={confirmation.error ?? rejection.error} />
-      <EntryPhoto matchId={matchId} player={player} tone="dark" />
+      {!onLetInOffline && <ErrorBox error={confirmation.error ?? rejection.error} />}
+      <EntryPhoto matchId={matchId} player={player} tone="dark" isOffline={!!onLetInOffline} />
       <Text className="font-body-bold text-[28px] leading-9 text-surface">{player.name}</Text>
       <Text className="font-body text-base text-on-night">{t("scanner.compare")}</Text>
       <View className="rounded-2xl bg-night-surface px-4 py-1">

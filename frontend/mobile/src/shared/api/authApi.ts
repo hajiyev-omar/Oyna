@@ -1,5 +1,7 @@
 import { restoreStarted } from "@/shared/auth/authSlice";
 import { getRefreshToken } from "@/shared/lib/refreshToken";
+import { hasUnsentEntries } from "@/shared/scanner/offlineWork";
+import type { AppDispatch } from "@/store/store";
 import {
   baseApi,
   endSession,
@@ -39,6 +41,16 @@ export const authApi = baseApi.injectEndpoints({
     signOut: build.mutation<null, void>({
       queryFn: async (_, api) => {
         await waitForRefresh();
+        // Entries that were made without internet would be lost with this session.
+        if (await (api.dispatch as AppDispatch)(hasUnsentEntries())) {
+          return {
+            error: {
+              status: "CUSTOM_ERROR",
+              error: "Unsent entries",
+              data: { code: "Client.UnsentEntries" },
+            },
+          };
+        }
         const refreshToken = await getRefreshToken();
         const { error } = await sendRequest(
           { url: "/auth/logout", method: "POST", body: { refreshToken } },

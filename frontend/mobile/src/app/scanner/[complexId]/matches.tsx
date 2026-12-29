@@ -2,12 +2,12 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
-import { useGetDayQuery } from "@/shared/api/scannerApi";
-import { useAuth } from "@/shared/auth/authSlice";
 import { ErrorText } from "@/shared/auth/ErrorText";
 import { dayName, formatDay } from "@/shared/lib/format";
 import { DayMatchCard } from "@/shared/scanner/DayMatchCard";
 import { Chip } from "@/shared/ui/Chip";
+import { OfflineNotes } from "@/shared/scanner/OfflineNotes";
+import { useScannerDay } from "@/shared/scanner/useScannerDay";
 import { LoadState } from "@/shared/ui/LoadState";
 import { Screen } from "@/shared/ui/Screen";
 import { ScreenHeader } from "@/shared/ui/ScreenHeader";
@@ -17,11 +17,7 @@ import { Segments } from "@/shared/ui/Segments";
 export default function DayMatchesScreen() {
   const { t } = useTranslation();
   const { complexId } = useLocalSearchParams<{ complexId: string }>();
-  const { user } = useAuth();
-  const { data, error, refetch } = useGetDayQuery(
-    { complexId, userId: user?.id ?? "" },
-    { skip: !user, refetchOnMountOrArgChange: true, pollingInterval: 30_000 },
-  );
+  const { day: data, error, refetch, saved, isOffline, unsentCount } = useScannerDay(complexId);
   const [chosenField, setChosenField] = useState<string>();
 
   const isRemoved = error && "status" in error && error.status === 403;
@@ -40,6 +36,7 @@ export default function DayMatchesScreen() {
         subtitle={`${data.complexName} · ${t(`shortDays.${dayName(data.date)}`)}, ${formatDay(data.date)}`}
       />
       <View className="gap-2.5">
+        <OfflineNotes isOffline={isOffline} saved={saved} unsentCount={unsentCount} />
         <ErrorText error={error} />
         {data.fields.length > 3 && (
           // Many names do not fit in one row.

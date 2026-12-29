@@ -4,8 +4,10 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useSignOutMutation } from "@/shared/api/authApi";
 import { profileApi } from "@/shared/api/profileApi";
-import { useGetWorkComplexesQuery } from "@/shared/api/scannerApi";
+import { isConnectionError, useGetWorkComplexesQuery } from "@/shared/api/scannerApi";
 import { useAuth } from "@/shared/auth/authSlice";
+import { OfflineNotes } from "@/shared/scanner/OfflineNotes";
+import { useOffline } from "@/shared/scanner/offlineSlice";
 import {
   ErrorBox,
   RoundButton,
@@ -32,6 +34,21 @@ export default function ScannerComplexesScreen() {
       if (userId) refetch();
     }, [refetch, userId]),
   );
+  // Without internet only the complex of the saved list can be opened.
+  const { day: saved, entries } = useOffline();
+  const isOffline = !user || isConnectionError(error);
+  const items =
+    data?.items ??
+    (isOffline && saved
+      ? [
+          {
+            id: saved.day.complexId,
+            name: saved.day.complexName,
+            fieldCount: saved.day.fields.length,
+            matchesToday: saved.day.matches.length,
+          },
+        ]
+      : undefined);
   const [signOut, exit] = useSignOutMutation();
 
   return (
@@ -42,7 +59,7 @@ export default function ScannerComplexesScreen() {
           subtitle={[profile?.name, t("scanner.staff")].filter(Boolean).join(" · ")}
           onBack={profile && goBack}
         >
-          {!profile && (
+          {user && !profile && (
             <RoundButton
               icon="exit"
               label={t("common.signOut")}
@@ -53,6 +70,7 @@ export default function ScannerComplexesScreen() {
         </ScannerHeader>
       }
       footer={
+        user &&
         !profile && (
           <Button
             variant="dark"
@@ -62,11 +80,12 @@ export default function ScannerComplexesScreen() {
         )
       }
     >
-      <ErrorBox error={exit.error ?? error} />
+      <OfflineNotes isOffline={isOffline} saved={saved} unsentCount={entries.length} />
+      <ErrorBox error={exit.error ?? (isOffline ? undefined : error)} />
       {error && (
         <Button variant="lime" title={t("common.retry")} disabled={isFetching} onPress={refetch} />
       )}
-      {!data && !error && <ActivityIndicator color="#b8e94a" />}
+      {!items && !error && <ActivityIndicator color="#b8e94a" />}
       {data?.items.length === 0 && (
         <>
           <Text className="font-body text-base text-on-night">{t("scanner.noComplexes")}</Text>
@@ -79,11 +98,11 @@ export default function ScannerComplexesScreen() {
           />
         </>
       )}
-      {data && data.items.length > 0 && (
+      {items && items.length > 0 && (
         <>
           <Text className="font-body text-base text-on-night">{t("scanner.whereToday")}</Text>
           <View className="rounded-2xl bg-night-surface px-4 py-1">
-            {data.items.map((complex, index) => (
+            {items.map((complex, index) => (
               <Pressable
                 key={complex.id}
                 accessibilityRole="button"

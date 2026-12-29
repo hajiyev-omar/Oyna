@@ -287,6 +287,13 @@ export const en: Translation = {
     rule: "Shortly before the start a gathered match cannot be cancelled, only handed over.",
   },
   scanner: {
+    offline:
+      "No internet. Codes are checked with the list loaded at {{time}}, entries will be sent when the network is back.",
+    offlineNoList: "No internet and no loaded list: codes cannot be checked.",
+    unsent: "Not sent: {{value}}.",
+    sending: "Sending entries made without internet: {{value}}",
+    refusedEntries: "The server did not accept these entries:",
+    understood: "Got it",
     today: "Today",
     todayMatches: "Today’s matches",
     entryAt: "Entry: {{time}}",
@@ -351,6 +358,9 @@ export const en: Translation = {
     letInAgain: "It is the player, let in again",
     backToScanner: "Back to the scanner",
     reasons: {
+      NotInList: "This ticket is not in the loaded list",
+      TooOld: "Sent too late — more than 24 hours",
+      InvalidTime: "The clock of the phone is wrong",
       CodeInvalid: "Not a ticket of Oyna, or the code is typed wrong",
       CodeExpired: "The code is old — the player should refresh the screen",
       WrongComplex: "A ticket of another complex",
@@ -588,6 +598,7 @@ export const en: Translation = {
       Code: "The code has 6 digits.",
     },
     Client: {
+      UnsentEntries: "Some entries are not sent yet. Connect to the internet and try again.",
       Network: "Cannot reach the server. Try again.",
       Unknown: "Something went wrong. Try again.",
     },

@@ -6,18 +6,22 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useDispatch } from "react-redux";
 import {
   getRefusal,
-  useGetDayQuery,
+  isConnectionError,
   useScanTicketMutation,
   type CheckIn,
   type Refusal,
 } from "@/shared/api/scannerApi";
-import { useAuth } from "@/shared/auth/authSlice";
 import { bakuTime } from "@/shared/lib/format";
 import { useScreenOn } from "@/shared/lib/useScreenOn";
 import { AllowView } from "@/shared/scanner/AllowView";
 import { CameraFrame } from "@/shared/scanner/CameraFrame";
+import { checkOffline } from "@/shared/scanner/checkOffline";
+import { OfflineNotes } from "@/shared/scanner/OfflineNotes";
+import { useOffline } from "@/shared/scanner/offlineSlice";
+import { addOfflineEntry } from "@/shared/scanner/offlineWork";
 import { RefusedView } from "@/shared/scanner/RefusedView";
 import {
   ErrorBox,
@@ -25,17 +29,22 @@ import {
   ScannerHeader,
   ScannerScreen,
 } from "@/shared/scanner/ScannerScreen";
+import { serverTimeNow, type SavedDay } from "@/shared/scanner/savedWork";
 import { TypeCodeView } from "@/shared/scanner/TypeCodeView";
+import { useKeepOfflineDay } from "@/shared/scanner/useKeepOfflineDay";
+import { useScannerDay } from "@/shared/scanner/useScannerDay";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
 import { goBack } from "@/shared/ui/ScreenHeader";
+import type { AppDispatch } from "@/store/store";
 
 // What is on the screen. The camera works only in the first one.
 type Shown =
   | { name: "camera" }
   | { name: "typing" }
   | { name: "allowed"; checkIn: CheckIn }
-  | { name: "refused"; refusal: Refusal };
+  // `scannedAt` is in the time of the server.
+  | { name: "refused"; refusal: Refusal; scannedAt?: string };
 
 // "OYNA1.{ticketId}." without the code that changes. Empty for typed digits.
 const ticketOf = (text: string) => text.slice(0, text.lastIndexOf(".") + 1);
@@ -45,11 +54,11 @@ export default function ScannerCameraScreen() {
   const { t } = useTranslation();
   const { bottom } = useSafeAreaInsets();
   const { complexId } = useLocalSearchParams<{ complexId: string }>();
-  const { user } = useAuth();
-  const day = useGetDayQuery(
-    { complexId, userId: user?.id ?? "" },
-    { skip: !user, refetchOnMountOrArgChange: true, pollingInterval: 30_000 },
-  );
+  const dispatch = useDispatch<AppDispatch>();
+  const work = useScannerDay(complexId);
+  const { day, saved, isOffline } = work;
+  useKeepOfflineDay(day, isOffline);
+  const { entries } = useOffline();
   const [scan, { isLoading, error, reset }] = useScanTicketMutation();
   const [view, setView] = useState<Shown>({ name: "camera" });
   const [permission, requestPermission] = useCameraPermissions();
@@ -81,16 +90,61 @@ export default function ScannerCameraScreen() {
       last.current = { code, requestId: uuid.v4() };
     }
     setEnteredName("");
+    if (isOffline && saved) return checkHere(saved, code);
+
     const result = await scan({ ...last.current, complexId });
+    if (isConnectionError(result.error) && saved) {
+      // The next codes do not wait for the server any more.
+      work.refetch();
+      reset();
+      return checkHere(saved, code);
+    }
     const refusal = getRefusal(result.error);
     // The server has answered, so the same code is a new scan next time: the player may be in already.
     if (result.data || refusal) last.current.requestId = "";
-    if (result.data) return setView({ name: "allowed", checkIn: result.data });
+    if (result.data) {
+      const { player, matchId } = result.data;
+      // This phone has let the player in without internet, and the server does not know it yet.
+      const entry = entries.find((x) => x.matchId === matchId && x.playerId === player.id);
+      if (!entry) return setView({ name: "allowed", checkIn: result.data });
+      const { scannedAt, fieldName } = result.data;
+      const { enteredAt } = entry;
+      const used = { code: "Access.TicketUsed", player, enteredAt, fieldName, matchId };
+      return setView({ name: "refused", refusal: used, scannedAt });
+    }
 
     if (refusal) setView({ name: "refused", refusal });
     // The owner has removed this person: the whole screen shows it.
-    else if (result.error && "status" in result.error && result.error.status === 403) day.refetch();
+    else if (result.error && "status" in result.error && result.error.status === 403)
+      work.refetch();
   }
+
+  // S-01b: the phone checks the code with the saved list.
+  function checkHere(list: SavedDay, code: string) {
+    last.current.requestId = "";
+    const result = checkOffline(list, day ?? list.day, code);
+    if ("checkInId" in result && "scannedAt" in result) {
+      return setView({ name: "allowed", checkIn: result });
+    }
+    const scannedAt = serverTimeNow(list);
+    setView({ name: "refused", refusal: result as Refusal, scannedAt });
+  }
+
+  // The digits are checked again by the server for the moment of the scan, so this is the time of the entry.
+  const saveEntry = (matchId: string, player: { id: string; name: string }, scannedAt: string) =>
+    dispatch(
+      addOfflineEntry(
+        {
+          matchId,
+          playerId: player.id,
+          enteredAt: scannedAt,
+          code: last.current.code.slice(-8),
+          reason: null,
+          comment: null,
+        },
+        player.name,
+      ),
+    );
 
   function onScan(text: string) {
     const now = Date.now();
@@ -128,6 +182,11 @@ export default function ScannerCameraScreen() {
     return (
       <AllowView
         checkIn={checkIn}
+        onLetInOffline={
+          saved && (isOffline || !checkIn.checkInId)
+            ? () => saveEntry(checkIn.matchId, checkIn.player, checkIn.scannedAt)
+            : undefined
+        }
         onEntered={() => backToCamera(true, checkIn.player.name)}
         onRejected={() => backToCamera(true)}
         onRefused={(refusal) => setView({ name: "refused", refusal })}
@@ -136,10 +195,17 @@ export default function ScannerCameraScreen() {
   }
 
   if (view.name === "refused") {
+    const { matchId, player } = view.refusal;
+    const { scannedAt } = view;
     return (
       <RefusedView
         key={view.refusal.code}
         refusal={view.refusal}
+        onLetInOffline={
+          saved && matchId && player && scannedAt
+            ? () => saveEntry(matchId, player, scannedAt)
+            : undefined
+        }
         onReadmitted={(name) => backToCamera(true, name)}
         onRefused={(refusal) => setView({ name: "refused", refusal })}
         onBack={() => backToCamera(false)}
@@ -147,18 +213,16 @@ export default function ScannerCameraScreen() {
     );
   }
 
-  const complexName = day.data?.complexName ?? "";
-  const isRemoved = day.error && "status" in day.error && day.error.status === 403;
+  const complexName = day?.complexName ?? "";
+  const isRemoved = work.error && "status" in work.error && work.error.status === 403;
 
-  if (isRemoved || (day.error && !day.data)) {
+  if (isRemoved || (work.error && !day)) {
     return (
       <ScannerScreen
         header={<ScannerHeader title={t("scanner.title")} subtitle={complexName} onBack={goBack} />}
       >
-        <ErrorBox error={day.error} />
-        {!isRemoved && (
-          <Button variant="lime" title={t("common.retry")} onPress={() => day.refetch()} />
-        )}
+        <ErrorBox error={work.error} />
+        {!isRemoved && <Button variant="lime" title={t("common.retry")} onPress={work.refetch} />}
       </ScannerScreen>
     );
   }
@@ -178,9 +242,7 @@ export default function ScannerCameraScreen() {
     );
   }
 
-  const next = day.data?.matches.find(
-    (match) => Date.parse(match.endsAt) > Date.parse(day.data!.serverTime),
-  );
+  const next = day?.matches.find((match) => Date.parse(match.endsAt) > Date.parse(day.serverTime));
 
   return (
     <View className="flex-1 bg-night">
@@ -199,6 +261,10 @@ export default function ScannerCameraScreen() {
           </View>
         )}
       </ScannerHeader>
+
+      <View className="mx-5 mb-2">
+        <OfflineNotes isOffline={isOffline} saved={saved} unsentCount={work.unsentCount} />
+      </View>
 
       <CameraFrame
         isOn={isFocused}
@@ -232,7 +298,7 @@ export default function ScannerCameraScreen() {
           <Text className="flex-1 text-right font-body-bold text-sm text-surface">
             {next
               ? `${bakuTime(next.startsAt)} · ${next.fieldName} · ${t("scanner.enteredOf", { entered: next.entered, total: next.takenSeats })}`
-              : day.data && t("scanner.noMatches")}
+              : day && t("scanner.noMatches")}
           </Text>
         </View>
         <View className="flex-row items-center gap-2">
