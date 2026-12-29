@@ -9,8 +9,8 @@ import {
 } from "@/shared/api/matchesApi";
 import { useAuth } from "@/shared/auth/authSlice";
 import { ErrorText } from "@/shared/auth/ErrorText";
+import { PlayerLink } from "@/shared/friends/PlayerLink";
 import { useDayLabel } from "@/shared/lib/useDayLabel";
-import { PlayerRow } from "@/shared/matches/PlayerRow";
 import { LoadState } from "@/shared/ui/LoadState";
 import { Note } from "@/shared/ui/Note";
 import { Screen } from "@/shared/ui/Screen";
@@ -74,7 +74,7 @@ function RequestCard({ matchId, request }: { matchId: string; request: JoinReque
 
   return (
     <View className="gap-2 rounded-2xl border border-border bg-surface px-4 pb-3.5 pt-1">
-      <PlayerRow player={request} />
+      <PlayerLink player={request} />
       <ErrorText error={error} />
       <View className="flex-row gap-2">
         <Pressable

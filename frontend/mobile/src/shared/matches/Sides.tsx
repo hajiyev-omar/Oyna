@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import type { MatchPlayer } from "@/shared/api/matchesApi";
+import { openPlayer } from "@/shared/friends/PlayerLink";
 import { formatRating } from "@/shared/lib/format";
 
 // Of the visible ratings only, null when all players are new.
@@ -16,6 +17,7 @@ interface Props {
   sideB: MatchPlayer[];
   captainB?: MatchPlayer;
   userId: string;
+  // Moves a player to the other side. Without it a player opens their card.
   onPlayerPress?: (player: MatchPlayer) => void;
   onCaptainPress?: () => void;
 }
@@ -68,6 +70,8 @@ interface SideProps {
 function Side({ players, isDark, onPlayerPress }: SideProps) {
   const { t } = useTranslation();
   const average = averageRating(players);
+  // The captain of the match cannot change the side.
+  const isPressable = (player: MatchPlayer) => !onPlayerPress || !player.isCaptain;
   const text = isDark ? "text-surface" : "text-ink";
   const secondary = isDark ? "text-[#c9d6cf]" : "text-text-secondary";
 
@@ -86,9 +90,9 @@ function Side({ players, isDark, onPlayerPress }: SideProps) {
       {players.map((player, index) => (
         <Pressable
           key={player.id}
-          accessibilityRole={onPlayerPress && !player.isCaptain ? "button" : undefined}
-          disabled={!onPlayerPress || player.isCaptain}
-          onPress={() => onPlayerPress?.(player)}
+          accessibilityRole={isPressable(player) ? "button" : undefined}
+          disabled={!isPressable(player)}
+          onPress={() => (onPlayerPress ?? openPlayer)(player)}
           className={`h-11 flex-row items-center justify-between gap-2 active:opacity-80 ${index < players.length - 1 ? (isDark ? "border-b border-[#2b4a3c]" : "border-b border-surface-muted") : ""}`}
         >
           <Text numberOfLines={1} className={`flex-1 font-body-bold text-sm ${text}`}>

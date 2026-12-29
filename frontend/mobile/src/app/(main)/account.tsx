@@ -100,6 +100,17 @@ function Account({ user }: { user: User }) {
             badge={waiting > 0 ? t("account.waiting", { value: waiting }) : undefined}
             onPress={() => router.navigate({ pathname: "/games", params: { mode: "mine" } })}
           />
+          <MenuRow
+            icon="invite"
+            title={t("friends.title")}
+            badge={
+              profile.requestCount > 0
+                ? t("account.waiting", { value: profile.requestCount })
+                : undefined
+            }
+            value={String(profile.friendCount)}
+            onPress={() => router.push("/friends")}
+          />
           {user.roles.includes("Staff") && (
             <MenuRow
               icon="scan"

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import type { Match } from "@/shared/api/matchesApi";
+import { openPlayer } from "@/shared/friends/PlayerLink";
 import { Icon } from "@/shared/ui/Icon";
 import { PlayerRow } from "./PlayerRow";
 
@@ -25,11 +26,12 @@ export function MatchPlayers({ match, freeHint }: Props) {
     <>
       <View className="rounded-2xl border border-border bg-surface px-4 py-1">
         {players.map((player, index) => (
-          <View
+          <Pressable
             key={player.id}
-            className={
-              index < players.length - 1 || freeSeats > 0 ? "border-b border-surface-muted" : ""
-            }
+            accessibilityRole="button"
+            accessibilityLabel={player.name}
+            onPress={() => openPlayer(player)}
+            className={`active:opacity-80 ${index < players.length - 1 || freeSeats > 0 ? "border-b border-surface-muted" : ""}`}
           >
             <PlayerRow player={player}>
               <View className="h-[26px] justify-center rounded-lg bg-brand-soft px-2.5">
@@ -38,7 +40,7 @@ export function MatchPlayers({ match, freeHint }: Props) {
                 </Text>
               </View>
             </PlayerRow>
-          </View>
+          </Pressable>
         ))}
         {freeSeats > 0 && (
           <View className="flex-row items-center gap-3 py-2.5">

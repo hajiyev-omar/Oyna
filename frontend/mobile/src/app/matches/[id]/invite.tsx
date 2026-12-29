@@ -220,7 +220,7 @@ interface FriendsProps {
 
 function Friends({ userId, selected, failed, disabled, getState, onToggle }: FriendsProps) {
   const { t } = useTranslation();
-  const friends = useGetFriendsInfiniteQuery(userId, { refetchOnMountOrArgChange: 30 });
+  const friends = useGetFriendsInfiniteQuery({ userId }, { refetchOnMountOrArgChange: 30 });
   const items = friends.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
