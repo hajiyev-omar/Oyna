@@ -54,9 +54,11 @@ export function PastMatchRow({ match, isFirst, isLast, onPress }: Props) {
             {dayLabel(match.startsAt)} · {match.field.complexName}
           </Text>
         </View>
-        {match.actionNeeded === "SendScore" && (
+        {match.actionNeeded && (
           <View className="h-9 justify-center rounded-xl bg-ink px-3">
-            <Text className="font-body-bold text-sm text-lime">{t("games.sendScore")}</Text>
+            <Text className="font-body-bold text-sm text-lime">
+              {t(`games.actions.${match.actionNeeded}`)}
+            </Text>
           </View>
         )}
         {!!change && (

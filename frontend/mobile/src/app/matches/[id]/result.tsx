@@ -4,8 +4,11 @@ import { View } from "react-native";
 import { useGetResultQuery, type MatchResult } from "@/shared/api/resultsApi";
 import { useAuth } from "@/shared/auth/authSlice";
 import { useDayLabel } from "@/shared/lib/useDayLabel";
+import { DisputeLinks } from "@/shared/results/DisputeLinks";
+import { QuestionCard } from "@/shared/results/QuestionCard";
 import { RatingCard } from "@/shared/results/RatingCard";
 import { ScoreCard } from "@/shared/results/ScoreCard";
+import { useScoreText } from "@/shared/results/useScoreText";
 import { useMatchTitle } from "@/shared/results/useMatchTitle";
 import { Button } from "@/shared/ui/Button";
 import { InfoRow } from "@/shared/ui/InfoRow";
@@ -24,14 +27,13 @@ export default function ResultScreen() {
     // The other side can send its score at any moment.
     { skip: !user, refetchOnMountOrArgChange: true, pollingInterval: 20_000 },
   );
+  const scoreText = useScoreText();
   const subtitle = useMatchTitle(id, userId);
 
   if (!data) return <LoadState error={error} onRetry={refetch} />;
 
   const { sentScore, canSendScore } = data.me;
   const cameAll = data.enteredCount >= data.seatCount;
-  const text = (score: MatchResult["score"]) =>
-    score && `${t("split.sideA")} ${score.scoreA} : ${score.scoreB} ${t("split.sideB")}`;
 
   return (
     <Screen
@@ -48,10 +50,13 @@ export default function ResultScreen() {
       <View className="gap-3">
         <ScoreCard result={data} />
         <Waiting result={data} />
+        {data.questions.map((question) => (
+          <QuestionCard key={question.disputeId} question={question} />
+        ))}
         <RatingCard result={data} />
         <View className="rounded-2xl border border-border bg-surface px-4 py-1">
           {!data.score && sentScore && (
-            <InfoRow title={t("result.myScore")} value={text(sentScore) ?? ""} />
+            <InfoRow title={t("result.myScore")} value={scoreText(sentScore)} />
           )}
           <InfoRow
             title={t(cameAll ? "result.allCame" : "result.came")}
@@ -59,6 +64,7 @@ export default function ResultScreen() {
             isLast
           />
         </View>
+        <DisputeLinks result={data} />
         <Button
           variant="text"
           title={t("result.players")}
