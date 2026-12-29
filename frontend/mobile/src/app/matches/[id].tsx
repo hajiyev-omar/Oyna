@@ -71,6 +71,8 @@ export default function MatchScreen() {
     match.players.length > 1 &&
     (match.takenSeats >= match.capacity || match.gathering.isOver) &&
     !(isStarted && split);
+  const canLeave =
+    membership === "Member" && !match.me.isCaptain && match.status === "Active" && !isStarted;
   const canManage = match.me.isCaptain && match.status === "Active" && !isStarted;
 
   return (
@@ -161,6 +163,15 @@ export default function MatchScreen() {
                 isStarted
                   ? undefined
                   : t(match.access === "Closed" ? "lobby.closedHint" : "lobby.openHint")
+              }
+            />
+          )}
+          {canLeave && (
+            <Button
+              variant="text"
+              title={t("leave.title")}
+              onPress={() =>
+                router.push({ pathname: "/matches/[id]/leave", params: { id: match.id } })
               }
             />
           )}

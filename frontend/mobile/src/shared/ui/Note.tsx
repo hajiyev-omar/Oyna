@@ -6,6 +6,7 @@ const tones = {
   neutral: { box: "bg-surface-muted", text: "text-text-secondary", color: "#4d5b54", icon: "info" },
   info: { box: "bg-brand-soft", text: "text-brand-pressed", color: "#12613a", icon: "info" },
   success: { box: "bg-brand-soft", text: "text-brand-pressed", color: "#12613a", icon: "check" },
+  danger: { box: "bg-danger-soft", text: "text-danger", color: "#8e3329", icon: "info" },
   warning: { box: "bg-warning-soft", text: "text-warning-text", color: "#3a2a05", icon: "clock" },
 } as const;
 

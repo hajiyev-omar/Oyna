@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import type { Match } from "@/shared/api/matchesApi";
 import { bakuDay, bakuTime, formatDay } from "@/shared/lib/format";
+import { useDuration } from "@/shared/lib/useDuration";
 import { useSecondsLeft } from "@/shared/lib/useSecondsLeft";
 
 interface Props {
@@ -12,6 +13,7 @@ interface Props {
 
 export function GatheringCard({ match, clockShift }: Props) {
   const { t } = useTranslation();
+  const duration = useDuration();
   const { capacity, takenSeats, gathering } = match;
   const secondsLeft = useSecondsLeft(Date.parse(gathering.deadline) + clockShift);
   const secondsToStart = useSecondsLeft(Date.parse(match.startsAt) + clockShift);
@@ -25,20 +27,6 @@ export function GatheringCard({ match, clockShift }: Props) {
     deadlineDay === bakuDay(match.startsAt)
       ? bakuTime(gathering.deadline)
       : `${formatDay(deadlineDay)}, ${bakuTime(gathering.deadline)}`;
-
-  function timeLeft() {
-    // The last minute is shown as one minute, not as zero.
-    const minutes = Math.ceil(secondsLeft / 60);
-    const days = Math.floor(minutes / 1440);
-    const hours = Math.floor((minutes % 1440) / 60);
-    const parts = [
-      days && t("lobby.days", { value: days }),
-      hours && t("lobby.hours", { value: hours }),
-      // With days left the minutes do not matter.
-      !days && minutes % 60 && t("lobby.minutes", { value: minutes % 60 }),
-    ];
-    return parts.filter(Boolean).join(" ");
-  }
 
   return (
     <View className="gap-2.5 rounded-2xl bg-ink p-4">
@@ -78,7 +66,7 @@ export function GatheringCard({ match, clockShift }: Props) {
             <>
               {t("lobby.deadline", { time: deadline })} ·{" "}
               <Text className="font-body-bold text-surface">
-                {t("lobby.left", { time: timeLeft() })}
+                {t("lobby.left", { time: duration(secondsLeft) })}
               </Text>
             </>
           )}

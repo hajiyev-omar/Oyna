@@ -5,7 +5,7 @@ import { Pressable, Text, View } from "react-native";
 import { useRemovePlayerMutation, type Match, type MatchPlayer } from "@/shared/api/matchesApi";
 import { ErrorText } from "@/shared/auth/ErrorText";
 import { Button } from "@/shared/ui/Button";
-import { Icon } from "@/shared/ui/Icon";
+import { Icon, type IconName } from "@/shared/ui/Icon";
 import { Sheet } from "@/shared/ui/Sheet";
 import { PlayerRow } from "./PlayerRow";
 
@@ -27,9 +27,11 @@ export function CaptainMenu({ match, onClose }: Props) {
     if (!result.error) onClose();
   }
 
-  function openConditions() {
+  function open(
+    pathname: "/matches/[id]/conditions" | "/matches/[id]/hand-over" | "/matches/[id]/cancel",
+  ) {
     onClose();
-    router.push({ pathname: "/matches/[id]/conditions", params: { id: match.id } });
+    router.push({ pathname, params: { id: match.id } });
   }
 
   return (
@@ -78,7 +80,7 @@ export function CaptainMenu({ match, onClose }: Props) {
             icon="edit"
             title={t("lobby.changeConditions")}
             hint={t("lobby.changeConditionsHint")}
-            onPress={openConditions}
+            onPress={() => open("/matches/[id]/conditions")}
           />
           {others.length > 0 && (
             <MenuItem
@@ -88,6 +90,20 @@ export function CaptainMenu({ match, onClose }: Props) {
               onPress={() => setIsRemoving(true)}
             />
           )}
+          {others.length > 0 && (
+            <MenuItem
+              icon="invite"
+              title={t("handOver.title")}
+              hint={t("handOver.menuHint")}
+              onPress={() => open("/matches/[id]/hand-over")}
+            />
+          )}
+          <MenuItem
+            icon="cancel"
+            title={t("cancelMatch.title")}
+            hint={t("cancelMatch.menuHint")}
+            onPress={() => open("/matches/[id]/cancel")}
+          />
         </>
       )}
     </Sheet>
@@ -95,7 +111,7 @@ export function CaptainMenu({ match, onClose }: Props) {
 }
 
 interface MenuItemProps {
-  icon: "edit" | "person";
+  icon: IconName;
   title: string;
   hint: string;
   onPress: () => void;

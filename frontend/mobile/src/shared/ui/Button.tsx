@@ -8,6 +8,7 @@ const variants = {
     text: "text-ink",
     color: "#0f2a1f",
   },
+  danger: { box: "h-[52px] bg-[#b5473a]", text: "text-white", color: "#ffffff" },
   text: { box: "h-11", text: "text-brand", color: "#187a41" },
 };
 

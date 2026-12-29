@@ -92,10 +92,14 @@ export interface Match extends MatchCard, Conditions {
   // null until the captain confirms the sides, and for players from outside
   split: Split | null;
   entryOpensAt: string;
+  // Later than this, leaving costs rating when nobody takes the place.
+  freeLeaveUntil: string;
   players: MatchPlayer[];
   priceMinor: number;
   me: {
     isCaptain: boolean;
+    // False when the match is full and it is too late.
+    canCancel: boolean;
     // Open requests, null for everyone except the captain.
     requestCount: number | null;
     // RequestClosed: the match became full before the captain answered.
@@ -241,6 +245,26 @@ export const matchesApi = baseApi.injectEndpoints({
       invalidatesTags: ["Matches"],
     }),
 
+    leaveMatch: build.mutation<null, string>({
+      query: (matchId) => ({ url: `/matches/${matchId}/leave`, method: "POST" }),
+      invalidatesTags: ["Matches"],
+    }),
+
+    handOver: build.mutation<null, { matchId: string; playerId: string; leave: boolean }>({
+      query: ({ matchId, ...body }) => ({
+        url: `/matches/${matchId}/captain`,
+        method: "PUT",
+        body,
+      }),
+      invalidatesTags: ["Matches"],
+    }),
+
+    cancelMatch: build.mutation<null, string>({
+      query: (matchId) => ({ url: `/matches/${matchId}/cancel`, method: "POST" }),
+      // The hour of the field is free again.
+      invalidatesTags: ["Matches", "Hours"],
+    }),
+
     declineInvitation: build.mutation<null, string>({
       query: (matchId) => ({ url: `/matches/${matchId}/invitation/decline`, method: "POST" }),
       invalidatesTags: ["Matches"],
@@ -326,6 +350,9 @@ export const {
   useChangeConditionsMutation,
   useRemovePlayerMutation,
   useJoinMatchMutation,
+  useLeaveMatchMutation,
+  useHandOverMutation,
+  useCancelMatchMutation,
   useDeclineInvitationMutation,
   useWithdrawRequestMutation,
   useGetPastMatchesInfiniteQuery,
