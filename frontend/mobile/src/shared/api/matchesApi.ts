@@ -20,6 +20,31 @@ export interface Conditions {
   neededPosition: ProfileForm["position"] | null;
 }
 
+export interface MatchPlayer {
+  id: string;
+  name: string;
+  position: ProfileForm["position"];
+  // null while the player is new
+  rating: number | null;
+  seatNo: number;
+  isCaptain: boolean;
+  // The captain wrote this friend in.
+  isWrittenIn: boolean;
+}
+
+// The match as this player sees it.
+export interface Match extends MatchCard, Conditions {
+  status: "Active" | "Finished" | "Cancelled";
+  cancelReason: "ByCaptain" | "NotGathered" | "ByOwner" | "ByAdmin" | "HoldExpired" | null;
+  capacity: number;
+  takenSeats: number;
+  gathering: { deadline: string };
+  entryOpensAt: string;
+  players: MatchPlayer[];
+  me: { isCaptain: boolean };
+  serverTime: string;
+}
+
 interface NewMatch extends Conditions {
   requestId: string;
   bookingId: string;
@@ -33,7 +58,25 @@ export const matchesApi = baseApi.injectEndpoints({
       providesTags: ["Matches"],
     }),
 
-    createMatch: build.mutation<{ id: string }, NewMatch>({
+    getMatch: build.query<Match, { id: string; userId: string }>({
+      query: ({ id }) => `/matches/${id}`,
+      providesTags: ["Matches"],
+    }),
+
+    changeConditions: build.mutation<Match, Conditions & { id: string }>({
+      query: ({ id, ...body }) => ({ url: `/matches/${id}/conditions`, method: "PUT", body }),
+      invalidatesTags: ["Matches"],
+    }),
+
+    removePlayer: build.mutation<null, { matchId: string; playerId: string }>({
+      query: ({ matchId, playerId }) => ({
+        url: `/matches/${matchId}/seats/${playerId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Matches"],
+    }),
+
+    createMatch: build.mutation<Match, NewMatch>({
       query: (body) => ({ url: "/matches", method: "POST", body }),
       // Also after an error: the match may be there and only the answer was lost.
       invalidatesTags: ["Matches", "Hours"],
@@ -41,4 +84,10 @@ export const matchesApi = baseApi.injectEndpoints({
   }),
 });
 
-export const { useGetMyMatchesQuery, useCreateMatchMutation } = matchesApi;
+export const {
+  useGetMyMatchesQuery,
+  useGetMatchQuery,
+  useChangeConditionsMutation,
+  useRemovePlayerMutation,
+  useCreateMatchMutation,
+} = matchesApi;

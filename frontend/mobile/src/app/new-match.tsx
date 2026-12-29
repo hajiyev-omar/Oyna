@@ -2,7 +2,7 @@ import { uuid } from "expo";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import {
   useGetCurrentHoldQuery,
   useReleaseHoldMutation,
@@ -26,12 +26,13 @@ import { ConditionsForm, emptyConditions, toConditions } from "@/shared/matches/
 import { HoldExpired } from "@/shared/matches/HoldExpired";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
+import { LoadState } from "@/shared/ui/LoadState";
 import { Note } from "@/shared/ui/Note";
 import { Screen } from "@/shared/ui/Screen";
+import { ScreenHeader } from "@/shared/ui/ScreenHeader";
 
 // The slot is read from the server, so the form also opens after a restart of the app.
 export default function NewMatchScreen() {
-  const { t } = useTranslation();
   const { user } = useAuth();
   const hold = useGetCurrentHoldQuery(user?.id ?? "", { skip: !user });
   const field = useGetFieldQuery(hold.data?.fieldId ?? "", { skip: !hold.data });
@@ -42,26 +43,13 @@ export default function NewMatchScreen() {
     );
   }
 
-  const error = hold.error ?? field.error;
   return (
-    <View className="flex-1 justify-center gap-4 bg-background px-5">
-      {error ? (
-        <>
-          <ErrorText error={error} />
-          <Button
-            title={t("common.retry")}
-            onPress={() => (hold.error ? hold.refetch() : field.refetch())}
-          />
-          <Button variant="text" title={t("common.back")} onPress={goBack} />
-        </>
-      ) : (
-        <ActivityIndicator color="#187a41" />
-      )}
-    </View>
+    <LoadState
+      error={hold.error ?? field.error}
+      onRetry={() => (hold.error ? hold.refetch() : field.refetch())}
+    />
   );
 }
-
-const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
 interface Props {
   hold: Hold;
@@ -102,7 +90,11 @@ function NewMatch({ hold, field, receivedAt }: Props) {
     // The last two mean that the match was created before, only the answer was lost.
     if (!result.error || code === "Matches.AlreadyCreated" || code === "Matches.RequestIdReused") {
       isCreated.current = true;
+      // From the lobby the player goes back to the fields, not to this form.
       router.dismissTo("/");
+      if (result.data) {
+        router.push({ pathname: "/matches/[id]", params: { id: result.data.id } });
+      }
     }
   }
 
@@ -126,19 +118,7 @@ function NewMatch({ hold, field, receivedAt }: Props) {
         </>
       }
     >
-      <View className="mb-4 flex-row items-center gap-3">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("common.back")}
-          onPress={goBack}
-          className="h-11 w-11 items-center justify-center rounded-full border border-border bg-surface"
-        >
-          <Icon name="back" />
-        </Pressable>
-        <Text accessibilityRole="header" className="flex-1 font-heading text-2xl text-ink">
-          {t("newMatch.title")}
-        </Text>
-      </View>
+      <ScreenHeader title={t("newMatch.title")} />
 
       <View className="gap-3.5">
         <View className="flex-row items-center gap-3 rounded-2xl bg-ink px-4 py-3.5">

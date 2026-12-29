@@ -10,6 +10,7 @@ import { Segments } from "@/shared/ui/Segments";
 // The ends of the slider mean "without a limit".
 const MIN_RATING = 800;
 const MAX_RATING = 2000;
+const RATING_STEP = 50;
 
 export interface ConditionsState {
   isOpen: boolean;
@@ -39,6 +40,18 @@ export function toConditions(state: ConditionsState): Conditions {
     ratingMin: hasRating ? (ratingFrom > MIN_RATING ? ratingFrom : 0) : null,
     ratingMax: hasRating ? (ratingTo < MAX_RATING ? ratingTo : 5000) : null,
     neededPosition: position,
+  };
+}
+
+export function fromConditions(conditions: Conditions): ConditionsState {
+  const { access, ratingMin, ratingMax, neededPosition } = conditions;
+  // An end outside the slider means "without a limit".
+  return {
+    isOpen: access !== "Closed",
+    byRequest: access !== "Open",
+    ratingFrom: Math.min(Math.max(ratingMin ?? MIN_RATING, MIN_RATING), MAX_RATING - RATING_STEP),
+    ratingTo: Math.max(Math.min(ratingMax ?? MAX_RATING, MAX_RATING), MIN_RATING + RATING_STEP),
+    position: neededPosition,
   };
 }
 
@@ -89,7 +102,7 @@ export function ConditionsForm({ value, onChange }: Props) {
               label={t("newMatch.rating")}
               min={MIN_RATING}
               max={MAX_RATING}
-              step={50}
+              step={RATING_STEP}
               from={ratingFrom}
               to={ratingTo}
               onChange={(ratingFrom, ratingTo) => change({ ratingFrom, ratingTo })}

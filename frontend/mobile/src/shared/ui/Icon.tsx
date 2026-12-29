@@ -18,6 +18,11 @@ const icons = {
   field: { ios: "sportscourt", android: "stadium", web: "stadium" },
   share: { ios: "square.and.arrow.up", android: "ios_share", web: "ios_share" },
   qr: { ios: "qrcode", android: "qr_code_2", web: "qr_code_2" },
+  forward: { ios: "chevron.right", android: "chevron_right", web: "chevron_right" },
+  more: { ios: "ellipsis", android: "more_horiz", web: "more_horiz" },
+  edit: { ios: "pencil", android: "edit", web: "edit" },
+  add: { ios: "plus", android: "add", web: "add" },
+  cancel: { ios: "xmark.circle", android: "cancel", web: "cancel" },
   person: { ios: "person", android: "person", web: "person" },
 } satisfies Record<string, SymbolViewProps["name"]>;
 

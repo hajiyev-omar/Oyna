@@ -1,5 +1,6 @@
+import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useGetMyMatchesQuery } from "@/shared/api/matchesApi";
 import { useAuth } from "@/shared/auth/authSlice";
 import { bakuDay, bakuTime, formatDay } from "@/shared/lib/format";
@@ -24,7 +25,11 @@ export function NextMatchCard() {
     daysLeft === 0 ? t("fields.today") : daysLeft === 1 ? t("fields.tomorrow") : formatDay(day);
 
   return (
-    <View className="flex-row items-center gap-3.5 rounded-2xl bg-ink p-4">
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push({ pathname: "/matches/[id]", params: { id: match.id } })}
+      className="flex-row items-center gap-3.5 rounded-2xl bg-ink p-4 active:opacity-80"
+    >
       <View className="h-11 w-11 items-center justify-center rounded-xl bg-lime">
         <Icon name="calendar" size={24} />
       </View>
@@ -37,6 +42,6 @@ export function NextMatchCard() {
           {match.field.complexName} · {match.field.name}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }

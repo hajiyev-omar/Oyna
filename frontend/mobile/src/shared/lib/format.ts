@@ -34,6 +34,9 @@ export const dayName = (day: string) => dayNames[new Date(day).getUTCDay()];
 export const formatPrice = (from: number, to: number) =>
   from === to ? `${from / 100}` : `${from / 100}–${to / 100}`;
 
+// 1540 → "1 540"
+export const formatRating = (rating: number) => String(rating).replace(/(?=\d{3}$)/, "\u00a0");
+
 // 1240 → "1,2"
 export function formatKm(meters: number, language: string) {
   const km = (meters / 1000).toFixed(1);
