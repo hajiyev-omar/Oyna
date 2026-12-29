@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import { useGetProfileQuery } from "@/shared/api/profileApi";
 import {
   useGetPlayerRatingInfiniteQuery,
@@ -12,6 +12,8 @@ import { openPlayer } from "@/shared/friends/PlayerLink";
 import { districts } from "@/shared/lib/districts";
 import { formatChange } from "@/shared/lib/format";
 import { RatingList } from "@/shared/rating/RatingList";
+import { openTeam } from "@/shared/teams/openTeam";
+import { TeamLogo } from "@/shared/teams/TeamLogo";
 import { Chip } from "@/shared/ui/Chip";
 import { OptionList } from "@/shared/ui/OptionList";
 import { ScreenHeader } from "@/shared/ui/ScreenHeader";
@@ -108,6 +110,7 @@ function PlayerRating({ userId, district, header }: RatingProps) {
     <RatingList
       header={header}
       rows={pages?.flatMap((page) => page.items)}
+      avatar={(player) => <Letter name={player.name} />}
       details={(player) => `${t(`profile.positions.${player.position}`)} · ${player.district}`}
       onOpen={openPlayer}
       mine={
@@ -115,6 +118,7 @@ function PlayerRating({ userId, district, header }: RatingProps) {
           ? {
               ...me,
               title: t("rating.mine", { name: me.name }),
+              avatar: <Letter isOnDark name={me.name} />,
               text:
                 me.rating === null
                   ? t("rating.newPlayer")
@@ -147,6 +151,8 @@ function TeamRating({ userId, district, header }: RatingProps) {
     <RatingList
       header={header}
       rows={pages?.flatMap((page) => page.items)}
+      avatar={(team) => <TeamLogo team={team} size={40} />}
+      onOpen={openTeam}
       details={(team) =>
         [
           team.format.replace("x", "×"),
@@ -159,6 +165,7 @@ function TeamRating({ userId, district, header }: RatingProps) {
           ? {
               ...mine,
               title: t("rating.myTeam", { name: mine.name }),
+              avatar: <TeamLogo team={mine} size={40} tone="brand" />,
               text: t("rating.month", { value: formatChange(mine.monthChange) }),
             }
           : undefined
@@ -173,3 +180,13 @@ function TeamRating({ userId, district, header }: RatingProps) {
     />
   );
 }
+
+const Letter = ({ name, isOnDark }: { name: string; isOnDark?: boolean }) => (
+  <View
+    className={`h-10 w-10 items-center justify-center rounded-full ${isOnDark ? "bg-night-surface" : "bg-surface-muted"}`}
+  >
+    <Text className={`font-body-bold text-[15px] ${isOnDark ? "text-surface" : "text-ink"}`}>
+      {name.slice(0, 1)}
+    </Text>
+  </View>
+);

@@ -13,3 +13,14 @@ export async function pickFiles(limit: number) {
   });
   return result.canceled ? [] : result.assets;
 }
+
+// A square picture from the gallery: the phone lets the player cut it. undefined when it was closed.
+export async function pickLogo() {
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ["images"],
+    allowsEditing: true,
+    aspect: [1, 1],
+    quality: 0.8,
+  });
+  return result.canceled ? undefined : result.assets[0];
+}

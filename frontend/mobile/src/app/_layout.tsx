@@ -132,6 +132,11 @@ function Navigation() {
         <Stack.Screen name="add-friend" />
         <Stack.Screen name="players/[id]" />
         <Stack.Screen name="ratings" />
+        <Stack.Screen name="new-team" />
+        <Stack.Screen name="teams/[id]" />
+        <Stack.Screen name="teams/[id]/edit" />
+        <Stack.Screen name="teams/[id]/roster" />
+        <Stack.Screen name="teams/[id]/invite" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="edit-profile" />
         <Stack.Screen name="matches/[id]" />

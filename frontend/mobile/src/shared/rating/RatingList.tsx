@@ -19,6 +19,7 @@ interface MyRow {
   place: number | null;
   name: string;
   title: string;
+  avatar: ReactElement;
   // null for a new player
   rating: number | null;
   text: string;
@@ -27,6 +28,7 @@ interface MyRow {
 interface Props<T extends Row> {
   // undefined while the first page is loading
   rows?: T[];
+  avatar: (row: T) => ReactElement;
   details: (row: T) => string;
   onOpen?: (row: T) => void;
   mine?: MyRow;
@@ -44,7 +46,8 @@ interface Props<T extends Row> {
 export function RatingList<T extends Row>(props: Props<T>) {
   const { t } = useTranslation();
   const { top, bottom } = useSafeAreaInsets();
-  const { rows, details, onOpen, mine, emptyText, hint, error, isLoadingMore, header } = props;
+  const { rows, avatar, details, onOpen, mine, emptyText, hint, error, isLoadingMore, header } =
+    props;
   const count = rows?.length ?? 0;
 
   return (
@@ -66,11 +69,7 @@ export function RatingList<T extends Row>(props: Props<T>) {
             >
               <View className="flex-row items-center gap-2">
                 <Place value={item.place} color={item.place <= 3 ? "text-brand" : undefined} />
-                <View className="h-10 w-10 items-center justify-center rounded-full bg-surface-muted">
-                  <Text className="font-body-bold text-[15px] text-ink">
-                    {item.name.slice(0, 1)}
-                  </Text>
-                </View>
+                {avatar(item)}
               </View>
               <View className="flex-1">
                 <Text className="font-body-bold text-base text-ink">{item.name}</Text>
@@ -104,11 +103,7 @@ export function RatingList<T extends Row>(props: Props<T>) {
         {mine && (
           <View className="flex-row items-center gap-2 rounded-2xl bg-ink px-4 py-3">
             <Place value={mine.place} color="text-lime" />
-            <View className="h-10 w-10 items-center justify-center rounded-full bg-night-surface">
-              <Text className="font-body-bold text-[15px] text-surface">
-                {mine.name.slice(0, 1)}
-              </Text>
-            </View>
+            {mine.avatar}
             <View className="flex-1">
               <Text className="font-body-bold text-base text-surface">{mine.title}</Text>
               <Text className="font-body text-sm text-[#c9d6cf]">{mine.text}</Text>

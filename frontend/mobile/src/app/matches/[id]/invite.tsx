@@ -165,7 +165,7 @@ function Teams({ userId, invited, disabled, onInvite }: TeamsProps) {
   const { data } = useGetMyTeamsQuery(userId, { refetchOnMountOrArgChange: 30 });
 
   // Only the captain of a team and the deputies can invite all of it.
-  const teams = data?.filter((team) => team.role !== "Player" && team.memberCount > 1) ?? [];
+  const teams = data?.teams.filter((team) => team.role !== "Player" && team.memberCount > 1) ?? [];
   if (teams.length === 0) return null;
 
   return (

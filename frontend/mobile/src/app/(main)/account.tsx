@@ -111,7 +111,6 @@ function Account({ user }: { user: User }) {
             value={String(profile.friendCount)}
             onPress={() => router.push("/friends")}
           />
-          <MenuRow icon="chart" title={t("rating.title")} onPress={() => router.push("/ratings")} />
           {user.roles.includes("Staff") && (
             <MenuRow
               icon="scan"

@@ -32,6 +32,7 @@ interface RatedTeam {
   place: number;
   id: string;
   name: string;
+  logoUpdatedAt: string | null;
   district: string;
   format: FieldFormat;
   memberCount: number;
@@ -42,7 +43,14 @@ interface TeamRatingPage {
   items: RatedTeam[];
   nextCursor: string | null;
   // The best team of this player inside the district
-  mine: { place: number; id: string; name: string; rating: number; monthChange: number } | null;
+  mine: {
+    place: number;
+    id: string;
+    name: string;
+    logoUpdatedAt: string | null;
+    rating: number;
+    monthChange: number;
+  } | null;
 }
 
 export const ratingApi = baseApi.injectEndpoints({
