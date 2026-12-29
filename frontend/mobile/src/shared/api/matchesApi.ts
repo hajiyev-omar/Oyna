@@ -6,7 +6,14 @@ import type { ProfileForm } from "./profileApi";
 export interface MatchCard {
   id: string;
   startsAt: string;
-  field: { id: string; name: string; complexName: string; format: FieldFormat; indoor: boolean };
+  field: {
+    id: string;
+    name: string;
+    complexName: string;
+    format: FieldFormat;
+    indoor: boolean;
+    district: string;
+  };
 }
 
 interface MyMatches {
@@ -43,7 +50,16 @@ export interface Match extends MatchCard, Conditions {
   gathering: { deadline: string };
   entryOpensAt: string;
   players: MatchPlayer[];
-  me: { isCaptain: boolean };
+  priceMinor: number;
+  me: {
+    isCaptain: boolean;
+    // RequestClosed: the match became full before the captain answered.
+    membership: "None" | "RequestSent" | "RequestClosed" | "Invited" | "Member";
+    // Always true for a new player.
+    ratingFits: boolean;
+    // Only a hint, it does not stop anyone.
+    positionFits: boolean;
+  };
   serverTime: string;
 }
 
@@ -151,6 +167,22 @@ export const matchesApi = baseApi.injectEndpoints({
       invalidatesTags: ["Matches"],
     }),
 
+    // Takes a place, or asks the captain for one.
+    joinMatch: build.mutation<null, { matchId: string; requestId: string }>({
+      query: ({ matchId, requestId }) => ({
+        url: `/matches/${matchId}/join`,
+        method: "POST",
+        body: { requestId },
+      }),
+      // Also after an error: it often means that the match has changed.
+      invalidatesTags: ["Matches"],
+    }),
+
+    withdrawRequest: build.mutation<null, string>({
+      query: (matchId) => ({ url: `/matches/${matchId}/requests/mine`, method: "DELETE" }),
+      invalidatesTags: ["Matches"],
+    }),
+
     getInviteLink: build.query<InviteLink, string>({
       query: (matchId) => `/matches/${matchId}/invite-link`,
     }),
@@ -194,6 +226,8 @@ export const {
   useGetMatchQuery,
   useChangeConditionsMutation,
   useRemovePlayerMutation,
+  useJoinMatchMutation,
+  useWithdrawRequestMutation,
   useGetInviteLinkQuery,
   useInvitePlayersMutation,
   useWriteInFriendMutation,

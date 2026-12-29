@@ -3,20 +3,19 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useGetMatchQuery, type Match } from "@/shared/api/matchesApi";
+import { useGetMatchQuery } from "@/shared/api/matchesApi";
 import { useAuth } from "@/shared/auth/authSlice";
 import { bakuDay, bakuTime, dayName, formatDay } from "@/shared/lib/format";
 import { CaptainMenu } from "@/shared/matches/CaptainMenu";
 import { GatheringCard } from "@/shared/matches/GatheringCard";
 import { MatchCancelled } from "@/shared/matches/MatchCancelled";
-import { PlayerRow } from "@/shared/matches/PlayerRow";
+import { MatchPlayers } from "@/shared/matches/MatchPlayers";
+import { RequestClosed, RequestSent } from "@/shared/matches/MatchRequest";
+import { OpenMatchView } from "@/shared/matches/OpenMatchView";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadState } from "@/shared/ui/LoadState";
 import { ScreenHeader } from "@/shared/ui/ScreenHeader";
-
-// So many players are shown before the list is opened.
-const SHORT_LIST = 4;
 
 export default function MatchScreen() {
   const { t } = useTranslation();
@@ -47,9 +46,22 @@ export default function MatchScreen() {
 
   const clockShift = (fulfilledTimeStamp ?? 0) - Date.parse(match.serverTime);
   const isStarted = Date.parse(match.serverTime) >= Date.parse(match.startsAt);
-  const isMember = match.players.some((player) => player.id === user?.id);
+  const { membership } = match.me;
+
+  if (user && membership !== "Member" && match.status === "Active" && !isStarted) {
+    if (membership === "RequestSent") return <RequestSent match={match} />;
+    // When a place is free again, the player can ask again.
+    if (membership === "RequestClosed" && match.takenSeats >= match.capacity) {
+      return <RequestClosed match={match} />;
+    }
+    return <OpenMatchView match={match} userId={user.id} />;
+  }
+
   const canInvite =
-    isMember && match.status === "Active" && !isStarted && match.takenSeats < match.capacity;
+    membership === "Member" &&
+    match.status === "Active" &&
+    !isStarted &&
+    match.takenSeats < match.capacity;
   const canManage = match.me.isCaptain && match.status === "Active" && !isStarted;
 
   return (
@@ -99,7 +111,14 @@ export default function MatchScreen() {
               />
             </>
           )}
-          <Players match={match} isStarted={isStarted} />
+          <MatchPlayers
+            match={match}
+            freeHint={
+              isStarted
+                ? undefined
+                : t(match.access === "Closed" ? "lobby.closedHint" : "lobby.openHint")
+            }
+          />
         </View>
       </ScrollView>
 
@@ -107,62 +126,5 @@ export default function MatchScreen() {
         <CaptainMenu match={match} onClose={() => setIsMenuOpen(false)} />
       )}
     </View>
-  );
-}
-
-function Players({ match, isStarted }: { match: Match; isStarted: boolean }) {
-  const { t } = useTranslation();
-  const [isAll, setIsAll] = useState(false);
-
-  const players = isAll ? match.players : match.players.slice(0, SHORT_LIST);
-  const freeSeats = isStarted ? 0 : match.capacity - match.takenSeats;
-
-  return (
-    <>
-      <View className="rounded-2xl border border-border bg-surface px-4 py-1">
-        {players.map((player, index) => (
-          <View
-            key={player.id}
-            className={
-              index < players.length - 1 || freeSeats > 0 ? "border-b border-surface-muted" : ""
-            }
-          >
-            <PlayerRow player={player}>
-              <View className="h-[26px] justify-center rounded-lg bg-brand-soft px-2.5">
-                <Text className="font-body-bold text-xs text-brand-pressed">
-                  {t("lobby.joined")}
-                </Text>
-              </View>
-            </PlayerRow>
-          </View>
-        ))}
-        {freeSeats > 0 && (
-          <View className="flex-row items-center gap-3 py-2.5">
-            <View className="h-11 w-11 items-center justify-center rounded-full border border-dashed border-input-strong">
-              <Icon name="add" size={20} color="#4d5b54" />
-            </View>
-            <View className="flex-1">
-              <Text className="font-body-bold text-base text-text-secondary">
-                {t("lobby.freeSeats", { value: freeSeats })}
-              </Text>
-              <Text className="font-body text-sm text-text-secondary">
-                {t(match.access === "Closed" ? "lobby.closedHint" : "lobby.openHint")}
-              </Text>
-            </View>
-          </View>
-        )}
-      </View>
-      {match.players.length > SHORT_LIST && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setIsAll(!isAll)}
-          className="h-11 justify-center self-start"
-        >
-          <Text className="font-body-bold text-sm text-brand">
-            {isAll ? t("lobby.showLess") : t("lobby.showAll", { value: match.players.length })}
-          </Text>
-        </Pressable>
-      )}
-    </>
   );
 }
