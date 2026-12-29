@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDispatch } from "react-redux";
 import { bookingsApi } from "@/shared/api/bookingsApi";
 import { useAuth } from "@/shared/auth/authSlice";
+import { useKeepTickets } from "@/shared/tickets/useKeepTickets";
 import { Icon } from "@/shared/ui/Icon";
 import type { AppDispatch } from "@/store/store";
 
@@ -14,6 +15,7 @@ export default function MainLayout() {
   const { user } = useAuth();
   const dispatch = useDispatch<AppDispatch>();
   const userId = user?.id;
+  useKeepTickets(userId);
 
   // The app was closed while a match was being created: go on with the form.
   useEffect(() => {

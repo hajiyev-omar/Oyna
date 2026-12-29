@@ -46,6 +46,8 @@ export const profileApi = baseApi.injectEndpoints({
         body.append("file", photo.file ?? new File(photo.uri));
         return { url: "/players/me/photo", method: "PUT", body };
       },
+      // Without a photo the ticket has no code.
+      invalidatesTags: ["Ticket"],
     }),
   }),
 });

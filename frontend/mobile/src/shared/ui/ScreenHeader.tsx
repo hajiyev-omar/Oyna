@@ -10,11 +10,12 @@ export const goBack = () => (router.canGoBack() ? router.back() : router.replace
 interface Props {
   title: string;
   subtitle?: string;
+  onBack?: () => void;
   // A button on the right.
   children?: ReactNode;
 }
 
-export function ScreenHeader({ title, subtitle, children }: Props) {
+export function ScreenHeader({ title, subtitle, onBack = goBack, children }: Props) {
   const { t } = useTranslation();
 
   return (
@@ -22,7 +23,7 @@ export function ScreenHeader({ title, subtitle, children }: Props) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t("common.back")}
-        onPress={goBack}
+        onPress={onBack}
         className="h-11 w-11 items-center justify-center rounded-full border border-border bg-surface active:opacity-80"
       >
         <Icon name="back" />

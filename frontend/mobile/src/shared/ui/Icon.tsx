@@ -29,6 +29,7 @@ const icons = {
   invite: { ios: "person.badge.plus", android: "person_add", web: "person_add" },
   refresh: { ios: "arrow.clockwise", android: "refresh", web: "refresh" },
   split: { ios: "arrow.left.arrow.right", android: "swap_horiz", web: "swap_horiz" },
+  sun: { ios: "sun.max", android: "light_mode", web: "light_mode" },
   ball: { ios: "soccerball", android: "sports_soccer", web: "sports_soccer" },
   person: { ios: "person", android: "person", web: "person" },
 } satisfies Record<string, SymbolViewProps["name"]>;

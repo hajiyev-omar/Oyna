@@ -12,6 +12,8 @@ export interface MatchCard {
     complexName: string;
     format: FieldFormat;
     indoor: boolean;
+    latitude: number;
+    longitude: number;
     district: string;
   };
 }

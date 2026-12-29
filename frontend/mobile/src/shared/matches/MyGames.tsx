@@ -116,7 +116,18 @@ function Unfinished({ matches }: { matches: MyMatches }) {
 
       <Title>{t("games.upcoming")}</Title>
       {next && (
-        <NextMatch match={next} isPlaying={Date.parse(next.startsAt) <= Date.parse(serverTime)} />
+        <>
+          <NextMatch match={next} isPlaying={Date.parse(next.startsAt) <= Date.parse(serverTime)} />
+          {Date.parse(next.entryOpensAt) <= Date.parse(serverTime) && (
+            <Button
+              icon="qr"
+              title={t("ticket.short")}
+              onPress={() =>
+                router.push({ pathname: "/matches/[id]/ticket", params: { id: next.id } })
+              }
+            />
+          )}
+        </>
       )}
       {later.length + requests.length > 0 && (
         <Rows>

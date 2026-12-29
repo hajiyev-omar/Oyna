@@ -71,6 +71,7 @@ export default function MatchScreen() {
     match.players.length > 1 &&
     (match.takenSeats >= match.capacity || match.gathering.isOver) &&
     !(isStarted && split);
+  const isEntryOpen = Date.parse(match.serverTime) >= Date.parse(match.entryOpensAt);
   const canLeave =
     membership === "Member" && !match.me.isCaptain && match.status === "Active" && !isStarted;
   const canManage = match.me.isCaptain && match.status === "Active" && !isStarted;
@@ -177,6 +178,26 @@ export default function MatchScreen() {
           )}
         </View>
       </ScrollView>
+
+      {membership === "Member" && match.status === "Active" && (
+        <View
+          className="border-t border-border bg-surface px-5 pt-3.5"
+          style={{ paddingBottom: Math.max(bottom, 16) }}
+        >
+          <Button
+            icon="qr"
+            variant={isEntryOpen ? "primary" : "outline"}
+            title={
+              isEntryOpen
+                ? t("ticket.short")
+                : t("ticket.opensAt", { time: bakuTime(match.entryOpensAt) })
+            }
+            onPress={() =>
+              router.push({ pathname: "/matches/[id]/ticket", params: { id: match.id } })
+            }
+          />
+        </View>
+      )}
 
       {isMenuOpen && canManage && (
         <CaptainMenu match={match} onClose={() => setIsMenuOpen(false)} />

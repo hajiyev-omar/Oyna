@@ -8,6 +8,9 @@ const variants = {
     text: "text-ink",
     color: "#0f2a1f",
   },
+  lime: { box: "h-[52px] bg-lime", text: "text-ink", color: "#0f2a1f" },
+  // On a dark background
+  dark: { box: "h-[52px] border border-[#4b6a5b]", text: "text-surface", color: "#fcfdfb" },
   danger: { box: "h-[52px] bg-[#b5473a]", text: "text-white", color: "#ffffff" },
   text: { box: "h-11", text: "text-brand", color: "#187a41" },
 };

@@ -1,4 +1,4 @@
-import * as ImagePicker from "expo-image-picker";
+import type { ImagePickerAsset } from "expo-image-picker";
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +13,7 @@ import {
 } from "@/shared/api/profileApi";
 import { ErrorText } from "@/shared/auth/ErrorText";
 import { districts } from "@/shared/lib/districts";
+import { takePhoto } from "@/shared/lib/takePhoto";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
 import { RadioCard } from "@/shared/ui/RadioCard";
@@ -21,7 +22,7 @@ import { Select } from "@/shared/ui/Select";
 
 export default function ProfileScreen() {
   const { t } = useTranslation();
-  const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset>();
+  const [photo, setPhoto] = useState<ImagePickerAsset>();
   const [name, setName] = useState("");
   const [position, setPosition] = useState<NewProfile["position"]>();
   const [district, setDistrict] = useState("");
@@ -33,16 +34,9 @@ export default function ProfileScreen() {
   const isLoading = creation.isLoading || update.isLoading || upload.isLoading;
   const isFilled = name.trim().length > 1 && position && district && experience;
 
-  async function takePhoto() {
-    const { granted } = await ImagePicker.requestCameraPermissionsAsync();
-    if (!granted) return;
-    const result = await ImagePicker.launchCameraAsync({
-      cameraType: ImagePicker.CameraType.front,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.7,
-    });
-    if (!result.canceled) setPhoto(result.assets[0]);
+  async function choosePhoto() {
+    const taken = await takePhoto();
+    if (taken) setPhoto(taken);
   }
 
   async function save() {
@@ -85,7 +79,7 @@ export default function ProfileScreen() {
             <Text className="font-body text-sm text-text-secondary">{t("profile.photoHint")}</Text>
             <Pressable
               accessibilityRole="button"
-              onPress={takePhoto}
+              onPress={choosePhoto}
               className="h-11 flex-row items-center gap-2 rounded-xl border border-ink bg-surface px-4"
             >
               <Icon name="camera" size={18} />

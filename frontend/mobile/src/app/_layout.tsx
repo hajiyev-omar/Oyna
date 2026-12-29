@@ -12,10 +12,13 @@ import { Text, View } from "react-native";
 import { Provider } from "react-redux";
 import { useRestoreSessionMutation } from "@/shared/api/authApi";
 import { useGetProfileQuery } from "@/shared/api/profileApi";
+import type { Ticket } from "@/shared/api/ticketsApi";
 import { useAuth } from "@/shared/auth/authSlice";
 import { BlockedScreen } from "@/shared/auth/BlockedScreen";
 import { LanguageScreen } from "@/shared/auth/LanguageScreen";
 import { getSavedLanguage } from "@/shared/lib/language";
+import { OfflineTickets } from "@/shared/tickets/OfflineTickets";
+import { TicketView } from "@/shared/tickets/TicketView";
 import { Button } from "@/shared/ui/Button";
 import { LoadingScreen } from "@/shared/ui/LoadingScreen";
 import { store } from "@/store/store";
@@ -55,10 +58,13 @@ function Navigation() {
 
   const [hasLanguage, setHasLanguage] = useState(() => !!getSavedLanguage());
 
+  const [ticket, setTicket] = useState<Ticket>();
+
   if (!hasLanguage) return <LanguageScreen onDone={() => setHasLanguage(true)} />;
   if (status === "loading" || (user && profile.isLoading)) return <LoadingScreen />;
   if (status === "blocked") return <BlockedScreen />;
-  if (status === "error" || (profileError && !hasNoProfile))
+  if (status === "error" || (profileError && !hasNoProfile)) {
+    if (ticket) return <TicketView ticket={ticket} onBack={() => setTicket(undefined)} />;
     return (
       <View className="flex-1 justify-center gap-4 bg-background px-5">
         <Text className="text-center font-body text-base text-ink">
@@ -68,8 +74,10 @@ function Navigation() {
           title={t("common.retry")}
           onPress={() => (user ? profile.refetch() : restoreSession())}
         />
+        <OfflineTickets onOpen={setTicket} />
       </View>
     );
+  }
 
   // The one place that decides which screens are open right now.
   const start = !user ? "(auth)/login" : hasNoProfile ? "(onboarding)/profile" : "(main)";
@@ -95,6 +103,7 @@ function Navigation() {
         <Stack.Screen name="matches/[id]/requests" />
         <Stack.Screen name="matches/[id]/split" />
         <Stack.Screen name="matches/[id]/leave" />
+        <Stack.Screen name="matches/[id]/ticket" />
         <Stack.Screen name="matches/[id]/hand-over" />
         <Stack.Screen name="matches/[id]/cancel" />
         <Stack.Screen name="filters" options={{ presentation: "fullScreenModal" }} />
