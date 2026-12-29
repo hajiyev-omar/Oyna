@@ -11,6 +11,8 @@ const icons = {
   lock: { ios: "lock", android: "lock", web: "lock" },
   close: { ios: "xmark", android: "close", web: "close" },
   filter: { ios: "line.3.horizontal.decrease", android: "filter_list", web: "filter_list" },
+  map: { ios: "map", android: "map", web: "map" },
+  list: { ios: "list.bullet", android: "format_list_bulleted", web: "format_list_bulleted" },
   search: { ios: "magnifyingglass", android: "search", web: "search" },
   calendar: { ios: "calendar", android: "event", web: "event" },
   field: { ios: "sportscourt", android: "stadium", web: "stadium" },

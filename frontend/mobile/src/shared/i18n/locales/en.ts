@@ -93,6 +93,9 @@ export const en: Translation = {
     nextMatch: "Your next game",
     empty: "Nothing found. Change the search or the filters.",
     emptyToday: "No free time found for today. Turn off the “Today” filter.",
+    showMap: "Show on the map",
+    showList: "Show as a list",
+    hour: "hour",
   },
   filters: {
     title: "Filters",

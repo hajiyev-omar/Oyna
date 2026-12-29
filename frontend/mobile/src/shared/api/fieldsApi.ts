@@ -55,6 +55,15 @@ export interface FieldFilters {
   amenities?: Amenity[];
   latitude?: number;
   longitude?: number;
+  complexId?: string;
+}
+
+// One point per complex. The price is the lowest one of its fields.
+export interface MapPoint {
+  complexId: string;
+  latitude: number;
+  longitude: number;
+  priceFromMinor: number;
 }
 
 export const fieldPhotoUrl = (photoId: string) => `${API_URL}/api/v1/fields/photos/${photoId}`;
@@ -73,6 +82,11 @@ export const fieldsApi = baseApi.injectEndpoints({
       },
     }),
 
+    getFieldMap: build.query<MapPoint[], FieldFilters>({
+      query: (params) => ({ url: "/fields/map", params }),
+      transformResponse: ({ points }: { points: MapPoint[] }) => points,
+    }),
+
     // Only the number for the button of the filters.
     getFieldCount: build.query<number, FieldFilters>({
       query: (filters) => ({ url: "/fields", params: { ...filters, pageSize: 1 } }),
@@ -81,4 +95,4 @@ export const fieldsApi = baseApi.injectEndpoints({
   }),
 });
 
-export const { useFindFieldsInfiniteQuery, useGetFieldCountQuery } = fieldsApi;
+export const { useFindFieldsInfiniteQuery, useGetFieldMapQuery, useGetFieldCountQuery } = fieldsApi;

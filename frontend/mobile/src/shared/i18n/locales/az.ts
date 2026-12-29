@@ -91,6 +91,9 @@ export const az = {
     nextMatch: "Növbəti oyununuz",
     empty: "Heç nə tapılmadı. Axtarışı və ya filtrləri dəyişin.",
     emptyToday: "Bu gün üçün boş vaxt tapılmadı. «Bu gün» filtrini söndürün.",
+    showMap: "Xəritədə göstər",
+    showList: "Siyahı ilə göstər",
+    hour: "saat",
   },
   filters: {
     title: "Filtrlər",
