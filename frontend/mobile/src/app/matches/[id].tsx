@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -10,6 +10,7 @@ import { CaptainMenu } from "@/shared/matches/CaptainMenu";
 import { GatheringCard } from "@/shared/matches/GatheringCard";
 import { MatchCancelled } from "@/shared/matches/MatchCancelled";
 import { PlayerRow } from "@/shared/matches/PlayerRow";
+import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadState } from "@/shared/ui/LoadState";
 import { ScreenHeader } from "@/shared/ui/ScreenHeader";
@@ -46,6 +47,9 @@ export default function MatchScreen() {
 
   const clockShift = (fulfilledTimeStamp ?? 0) - Date.parse(match.serverTime);
   const isStarted = Date.parse(match.serverTime) >= Date.parse(match.startsAt);
+  const isMember = match.players.some((player) => player.id === user?.id);
+  const canInvite =
+    isMember && match.status === "Active" && !isStarted && match.takenSeats < match.capacity;
   const canManage = match.me.isCaptain && match.status === "Active" && !isStarted;
 
   return (
@@ -75,6 +79,26 @@ export default function MatchScreen() {
 
         <View className="gap-3.5">
           <GatheringCard match={match} clockShift={clockShift} />
+          {canInvite && (
+            <>
+              <View className="rounded-2xl bg-warning-soft px-4 py-3.5">
+                <Text className="font-body text-sm text-warning-text">
+                  <Text className="font-body-bold">
+                    {t("lobby.missing", { value: match.capacity - match.takenSeats })}
+                  </Text>{" "}
+                  · {t("lobby.inviteFriends")}
+                </Text>
+              </View>
+              <Button
+                variant="outline"
+                icon="invite"
+                title={t("invite.title")}
+                onPress={() =>
+                  router.push({ pathname: "/matches/[id]/invite", params: { id: match.id } })
+                }
+              />
+            </>
+          )}
           <Players match={match} isStarted={isStarted} />
         </View>
       </ScrollView>

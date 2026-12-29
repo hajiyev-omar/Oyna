@@ -5,7 +5,9 @@ import type { MatchPlayer } from "@/shared/api/matchesApi";
 import { formatRating } from "@/shared/lib/format";
 
 interface Props {
-  player: MatchPlayer;
+  // A player of a match or a friend.
+  player: Pick<MatchPlayer, "name" | "position" | "rating"> &
+    Partial<Pick<MatchPlayer, "isCaptain" | "isWrittenIn">>;
   // A label or an icon on the right.
   children?: ReactNode;
 }

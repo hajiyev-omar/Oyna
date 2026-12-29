@@ -23,11 +23,17 @@ const icons = {
   edit: { ios: "pencil", android: "edit", web: "edit" },
   add: { ios: "plus", android: "add", web: "add" },
   cancel: { ios: "xmark.circle", android: "cancel", web: "cancel" },
+  link: { ios: "link", android: "link", web: "link" },
+  check: { ios: "checkmark", android: "check", web: "check" },
+  team: { ios: "person.2", android: "group", web: "group" },
+  invite: { ios: "person.badge.plus", android: "person_add", web: "person_add" },
   person: { ios: "person", android: "person", web: "person" },
 } satisfies Record<string, SymbolViewProps["name"]>;
 
+export type IconName = keyof typeof icons;
+
 interface Props {
-  name: keyof typeof icons;
+  name: IconName;
   size?: number;
   color?: string;
 }

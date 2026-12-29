@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface Props {
   children: ReactNode;
-  footer: ReactNode;
+  footer?: ReactNode;
   centered?: boolean;
 }
 
@@ -21,17 +21,19 @@ export function Screen({ children, footer, centered }: Props) {
           justifyContent: centered ? "center" : undefined,
           paddingTop: top + 16,
           paddingHorizontal: 20,
-          paddingBottom: 16,
+          paddingBottom: footer ? 16 : bottom + 16,
         }}
       >
         {children}
       </ScrollView>
-      <View
-        className="gap-2 border-t border-border bg-surface px-5 pt-3.5"
-        style={{ paddingBottom: Math.max(bottom, 16) }}
-      >
-        {footer}
-      </View>
+      {footer && (
+        <View
+          className="gap-2 border-t border-border bg-surface px-5 pt-3.5"
+          style={{ paddingBottom: Math.max(bottom, 16) }}
+        >
+          {footer}
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }

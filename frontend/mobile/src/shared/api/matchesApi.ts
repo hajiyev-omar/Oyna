@@ -1,3 +1,4 @@
+import { uuid } from "expo";
 import { baseApi } from "./baseApi";
 import type { ProfileForm } from "./profileApi";
 
@@ -45,6 +46,17 @@ export interface Match extends MatchCard, Conditions {
   serverTime: string;
 }
 
+export interface InvitedPlayer {
+  id: string;
+  // RequestSent: the player had asked for a place before.
+  membership: "Invited" | "RequestSent" | "Member";
+}
+
+interface InviteLink {
+  code: string;
+  url: string;
+}
+
 interface NewMatch extends Conditions {
   requestId: string;
   bookingId: string;
@@ -76,6 +88,33 @@ export const matchesApi = baseApi.injectEndpoints({
       invalidatesTags: ["Matches"],
     }),
 
+    getInviteLink: build.query<InviteLink, string>({
+      query: (matchId) => `/matches/${matchId}/invite-link`,
+    }),
+
+    invitePlayers: build.mutation<
+      InvitedPlayer[],
+      { matchId: string } & ({ playerIds: string[] } | { teamId: string })
+    >({
+      query: ({ matchId, ...body }) => ({
+        url: `/matches/${matchId}/invitations`,
+        method: "POST",
+        body,
+      }),
+      transformResponse: ({ players }: { players: InvitedPlayer[] }) => players,
+      invalidatesTags: ["Matches"],
+    }),
+
+    // Gives a friend a place without asking them. A repeat is safe: nobody gets two places.
+    writeInFriend: build.mutation<null, { matchId: string; playerId: string }>({
+      query: ({ matchId, playerId }) => ({
+        url: `/matches/${matchId}/seats`,
+        method: "POST",
+        body: { requestId: uuid.v4(), playerId },
+      }),
+      invalidatesTags: ["Matches"],
+    }),
+
     createMatch: build.mutation<Match, NewMatch>({
       query: (body) => ({ url: "/matches", method: "POST", body }),
       // Also after an error: the match may be there and only the answer was lost.
@@ -89,5 +128,8 @@ export const {
   useGetMatchQuery,
   useChangeConditionsMutation,
   useRemovePlayerMutation,
+  useGetInviteLinkQuery,
+  useInvitePlayersMutation,
+  useWriteInFriendMutation,
   useCreateMatchMutation,
 } = matchesApi;
