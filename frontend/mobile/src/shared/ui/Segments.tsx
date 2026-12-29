@@ -21,7 +21,7 @@ export function Segments<T>({ options, value, onChange }: Props<T>) {
             className={`h-10 flex-1 items-center justify-center rounded-[10px] ${isSelected ? "bg-surface" : ""}`}
           >
             <Text
-              className={`text-sm ${isSelected ? "font-body-bold text-ink" : "font-body text-text-secondary"}`}
+              className={`text-center text-sm ${isSelected ? "font-body-bold text-ink" : "font-body text-text-secondary"}`}
             >
               {option.title}
             </Text>

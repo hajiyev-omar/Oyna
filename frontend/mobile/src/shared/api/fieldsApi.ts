@@ -96,6 +96,7 @@ export const fieldsApi = baseApi.injectEndpoints({
         getNextPageParam: ({ page, pageSize, total }) =>
           page * pageSize < total ? page + 1 : undefined,
       },
+      providesTags: ["Hours"],
     }),
 
     getFieldMap: build.query<MapPoint[], FieldFilters>({
@@ -116,6 +117,7 @@ export const fieldsApi = baseApi.injectEndpoints({
 
     getFieldHours: build.query<FieldHours, { id: string; date: string }>({
       query: ({ id, date }) => ({ url: `/fields/${id}/hours`, params: { date } }),
+      providesTags: ["Hours"],
     }),
   }),
 });

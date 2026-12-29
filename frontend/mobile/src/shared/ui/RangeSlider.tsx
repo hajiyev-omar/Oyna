@@ -5,6 +5,7 @@ const THUMB = 24;
 
 interface Props {
   label: string;
+  min?: number;
   max: number;
   step: number;
   from: number;
@@ -12,21 +13,21 @@ interface Props {
   onChange: (from: number, to: number) => void;
 }
 
-// A line from 0 to max with two circles.
-export function RangeSlider({ label, max, step, from, to, onChange }: Props) {
+// A line from min to max with two circles.
+export function RangeSlider({ label, min = 0, max, step, from, to, onChange }: Props) {
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState<"from" | "to">("from");
 
-  const position = (value: number) => (value / max) * (width - THUMB);
+  const position = (value: number) => ((value - min) / (max - min)) * (width - THUMB);
 
   function valueAt(event: GestureResponderEvent) {
     const part = (event.nativeEvent.locationX - THUMB / 2) / (width - THUMB);
-    return Math.round((part * max) / step) * step;
+    return Math.round((min + part * (max - min)) / step) * step;
   }
 
   // The circles always stay at least one step apart.
   function move(thumb: "from" | "to", value: number) {
-    if (thumb === "from") onChange(Math.max(0, Math.min(value, to - step)), to);
+    if (thumb === "from") onChange(Math.max(min, Math.min(value, to - step)), to);
     else onChange(from, Math.min(max, Math.max(value, from + step)));
   }
 
@@ -43,7 +44,7 @@ export function RangeSlider({ label, max, step, from, to, onChange }: Props) {
       accessible
       accessibilityRole="adjustable"
       accessibilityLabel={label}
-      accessibilityValue={{ min: 0, max, now: value }}
+      accessibilityValue={{ min, max, now: value }}
       accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
       onAccessibilityAction={({ nativeEvent }) =>
         move(name, value + (nativeEvent.actionName === "increment" ? step : -step))

@@ -87,6 +87,7 @@ function Navigation() {
       <Stack.Protected guard={start === "(main)"} redirectTo={start}>
         <Stack.Screen name="(main)" />
         <Stack.Screen name="fields/[id]" />
+        <Stack.Screen name="new-match" />
         <Stack.Screen name="filters" options={{ presentation: "fullScreenModal" }} />
       </Stack.Protected>
     </Stack>

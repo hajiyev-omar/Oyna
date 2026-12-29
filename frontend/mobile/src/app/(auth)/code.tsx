@@ -5,6 +5,7 @@ import { Pressable, Text, View } from "react-native";
 import { useRequestCodeMutation, useSignInMutation } from "@/shared/api/authApi";
 import { CodeInput } from "@/shared/auth/CodeInput";
 import { ErrorText } from "@/shared/auth/ErrorText";
+import { formatTimer } from "@/shared/lib/format";
 import { formatPhone, maskPhone } from "@/shared/lib/phone";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
@@ -79,7 +80,7 @@ export default function CodeScreen() {
         {secondsLeft > 0 ? (
           <>
             <Text className="font-body text-sm text-text-secondary">{t("auth.resend")}</Text>
-            <Text className="font-body-bold text-sm text-ink">{formatTime(secondsLeft)}</Text>
+            <Text className="font-body-bold text-sm text-ink">{formatTimer(secondsLeft)}</Text>
           </>
         ) : (
           <Pressable
@@ -97,10 +98,4 @@ export default function CodeScreen() {
       )}
     </Screen>
   );
-}
-
-function formatTime(seconds: number) {
-  const minutes = Math.floor(seconds / 60);
-  const rest = String(seconds % 60).padStart(2, "0");
-  return `${minutes}:${rest}`;
 }

@@ -11,6 +11,10 @@ export const bakuTime = (time: string | number) => toBaku(time).slice(11, 16);
 // "2026-12-28" → "28.12"
 export const formatDay = (day: string) => `${day.slice(8)}.${day.slice(5, 7)}`;
 
+// 582 → "09:42"
+export const formatTimer = (seconds: number) =>
+  [Math.floor(seconds / 60), seconds % 60].map((part) => String(part).padStart(2, "0")).join(":");
+
 export const addDays = (day: string, count: number) =>
   new Date(Date.parse(day) + count * 86_400_000).toISOString().slice(0, 10);
 

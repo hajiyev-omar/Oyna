@@ -13,4 +13,6 @@ export const store = configureStore({
   middleware: (getDefault) => getDefault().concat(baseApi.middleware),
 });
 
+export type AppDispatch = typeof store.dispatch;
+
 store.dispatch(authApi.endpoints.restoreSession.initiate());
