@@ -91,6 +91,23 @@ export default function MatchScreen() {
 
         <View className="gap-3.5">
           <GatheringCard match={match} clockShift={clockShift} />
+          {canManage && !!match.me.requestCount && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() =>
+                router.push({ pathname: "/matches/[id]/requests", params: { id: match.id } })
+              }
+              className="flex-row items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-3 active:opacity-80"
+            >
+              <View className="h-7 min-w-7 items-center justify-center rounded-full bg-brand px-2">
+                <Text className="font-body-bold text-sm text-white">{match.me.requestCount}</Text>
+              </View>
+              <Text className="flex-1 font-body-bold text-base text-ink">
+                {t("requests.waiting")}
+              </Text>
+              <Icon name="forward" size={20} color="#4d5b54" />
+            </Pressable>
+          )}
           {canInvite && (
             <>
               <View className="rounded-2xl bg-warning-soft px-4 py-3.5">

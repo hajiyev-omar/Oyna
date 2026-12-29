@@ -186,6 +186,15 @@ export const az = {
     closed: "Yer artıq tutulub",
     closedHint: "Matç doldu və sorğunuz bağlandı. Yer boşalsa, yenidən sorğu göndərə bilərsiniz.",
   },
+  requests: {
+    title: "Sorğular",
+    count: "{{value}} sorğu",
+    waiting: "Qoşulma sorğuları",
+    accept: "Qəbul et",
+    decline: "Rədd et",
+    note: "Qəbul etdiyiniz oyunçu dərhal matça yazılır.",
+    empty: "Yeni sorğu yoxdur.",
+  },
   lobby: {
     missing: "Çatışmır: {{value}} oyunçu",
     inviteFriends: "dostlarınızı dəvət edin",
@@ -327,6 +336,7 @@ export const az = {
       NotReady: "Əvvəlki matç hələ təsdiqlənir. Bir az sonra yenidən cəhd edin.",
     },
     Matches: {
+      RequestNotFound: "Oyunçu sorğunu geri götürüb.",
       RatingOutOfRange: "Reytinqiniz bu matça uyğun deyil.",
       TooManyNewPlayers: "Bu matçda yeni oyunçular üçün yer qalmayıb.",
       MatchFull: "Bütün yerlər tutulub.",

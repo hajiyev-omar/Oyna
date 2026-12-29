@@ -189,6 +189,15 @@ export const en: Translation = {
     closedHint:
       "The match is full and your request is closed. If a place becomes free, you can ask again.",
   },
+  requests: {
+    title: "Requests",
+    count: "Requests: {{value}}",
+    waiting: "Requests to join",
+    accept: "Accept",
+    decline: "Decline",
+    note: "A player you accept is in the match at once.",
+    empty: "No new requests.",
+  },
   lobby: {
     missing: "Players missing: {{value}}",
     inviteFriends: "invite your friends",
@@ -331,6 +340,7 @@ export const en: Translation = {
       NotReady: "Your previous match is still being confirmed. Try again a bit later.",
     },
     Matches: {
+      RequestNotFound: "The player has taken the request back.",
       RatingOutOfRange: "Your rating does not fit this match.",
       TooManyNewPlayers: "There are no places left for new players in this match.",
       MatchFull: "All places are taken.",

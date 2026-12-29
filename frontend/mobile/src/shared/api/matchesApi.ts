@@ -53,6 +53,8 @@ export interface Match extends MatchCard, Conditions {
   priceMinor: number;
   me: {
     isCaptain: boolean;
+    // Open requests, null for everyone except the captain.
+    requestCount: number | null;
     // RequestClosed: the match became full before the captain answered.
     membership: "None" | "RequestSent" | "RequestClosed" | "Invited" | "Member";
     // Always true for a new player.
@@ -102,6 +104,15 @@ export interface InvitedPlayer {
   id: string;
   // RequestSent: the player had asked for a place before.
   membership: "Invited" | "RequestSent" | "Member";
+}
+
+// A player who asks the captain for a place.
+export type JoinRequest = Pick<MatchPlayer, "id" | "name" | "position" | "rating">;
+
+interface JoinRequests {
+  // Oldest first
+  items: JoinRequest[];
+  freeSeats: number;
 }
 
 interface InviteLink {
@@ -183,6 +194,23 @@ export const matchesApi = baseApi.injectEndpoints({
       invalidatesTags: ["Matches"],
     }),
 
+    getRequests: build.query<JoinRequests, string>({
+      query: (matchId) => `/matches/${matchId}/requests`,
+      providesTags: ["Matches"],
+    }),
+
+    answerRequest: build.mutation<
+      null,
+      { matchId: string; playerId: string; answer: "accept" | "decline" }
+    >({
+      query: ({ matchId, playerId, answer }) => ({
+        url: `/matches/${matchId}/requests/${playerId}/${answer}`,
+        method: "POST",
+      }),
+      // Also after an error: the player may have taken the request back.
+      invalidatesTags: ["Matches"],
+    }),
+
     getInviteLink: build.query<InviteLink, string>({
       query: (matchId) => `/matches/${matchId}/invite-link`,
     }),
@@ -228,6 +256,8 @@ export const {
   useRemovePlayerMutation,
   useJoinMatchMutation,
   useWithdrawRequestMutation,
+  useGetRequestsQuery,
+  useAnswerRequestMutation,
   useGetInviteLinkQuery,
   useInvitePlayersMutation,
   useWriteInFriendMutation,
