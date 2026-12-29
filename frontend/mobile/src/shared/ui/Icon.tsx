@@ -30,6 +30,10 @@ const icons = {
   refresh: { ios: "arrow.clockwise", android: "refresh", web: "refresh" },
   split: { ios: "arrow.left.arrow.right", android: "swap_horiz", web: "swap_horiz" },
   sun: { ios: "sun.max", android: "light_mode", web: "light_mode" },
+  building: { ios: "building.2", android: "apartment", web: "apartment" },
+  exit: { ios: "rectangle.portrait.and.arrow.right", android: "logout", web: "logout" },
+  scan: { ios: "qrcode.viewfinder", android: "qr_code_scanner", web: "qr_code_scanner" },
+  torch: { ios: "flashlight.on.fill", android: "flashlight_on", web: "flashlight_on" },
   ball: { ios: "soccerball", android: "sports_soccer", web: "sports_soccer" },
   person: { ios: "person", android: "person", web: "person" },
 } satisfies Record<string, SymbolViewProps["name"]>;

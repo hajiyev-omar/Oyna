@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { useSignOutMutation } from "@/shared/api/authApi";
@@ -19,7 +20,17 @@ export default function AccountScreen() {
   return (
     <Screen
       footer={
-        <Button title={t("common.signOut")} disabled={isLoading} onPress={() => signOut()} />
+        <>
+          {user?.roles.includes("Staff") && (
+            <Button
+              variant="outline"
+              icon="scan"
+              title={t("scanner.title")}
+              onPress={() => router.push("/scanner")}
+            />
+          )}
+          <Button title={t("common.signOut")} disabled={isLoading} onPress={() => signOut()} />
+        </>
       }
     >
       <Logo />

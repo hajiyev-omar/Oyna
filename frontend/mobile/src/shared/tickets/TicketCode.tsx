@@ -1,10 +1,10 @@
-import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { TOTP } from "otpauth";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import type { Ticket } from "@/shared/api/ticketsApi";
+import { useScreenOn } from "@/shared/lib/useScreenOn";
 
 interface Props {
   ticket: Ticket;
@@ -15,14 +15,8 @@ interface Props {
 export function TicketCode({ ticket, code }: Props) {
   const { t } = useTranslation();
   const [now, setNow] = useState(() => Date.now());
-
-  // The screen must not go dark in the queue. When the phone refuses it, the ticket still works.
-  useEffect(() => {
-    activateKeepAwakeAsync("ticket").catch(() => {});
-    return () => {
-      deactivateKeepAwake("ticket").catch(() => {});
-    };
-  }, []);
+  // The screen must not go dark in the queue.
+  useScreenOn("ticket");
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500);

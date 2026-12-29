@@ -80,7 +80,15 @@ function Navigation() {
   }
 
   // The one place that decides which screens are open right now.
-  const start = !user ? "(auth)/login" : hasNoProfile ? "(onboarding)/profile" : "(main)";
+  const isStaff = !!user?.roles.includes("Staff");
+  // Staff of a field do not have to be players.
+  const start = !user
+    ? "(auth)/login"
+    : !hasNoProfile
+      ? "(main)"
+      : isStaff
+        ? "scanner/index"
+        : "(onboarding)/profile";
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
@@ -88,7 +96,12 @@ function Navigation() {
         <Stack.Screen name="(auth)/login" />
         <Stack.Screen name="(auth)/code" />
       </Stack.Protected>
-      <Stack.Protected guard={start === "(onboarding)/profile"} redirectTo={start}>
+      <Stack.Protected guard={isStaff} redirectTo={start}>
+        <Stack.Screen name="scanner/index" />
+        {/* A swipe must not close the scanner together with an open answer. */}
+        <Stack.Screen name="scanner/[complexId]" options={{ gestureEnabled: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={!!user && hasNoProfile} redirectTo={start}>
         <Stack.Screen name="(onboarding)/profile" />
         <Stack.Screen name="(onboarding)/permissions" />
       </Stack.Protected>

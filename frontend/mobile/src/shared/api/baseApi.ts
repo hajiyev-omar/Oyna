@@ -99,6 +99,6 @@ const baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> =
 
 export const baseApi = createApi({
   baseQuery,
-  tagTypes: ["Profile", "Hours", "Matches", "Ticket"],
+  tagTypes: ["Profile", "Hours", "Matches", "Ticket", "Scanner"],
   endpoints: () => ({}),
 });

@@ -21,6 +21,11 @@ module.exports = {
         "warning-text": "#3a2a05",
         danger: "#8e3329",
         "danger-soft": "#f6e3df",
+        // The dark screens of the staff scanner
+        night: "#0a1c14",
+        "night-surface": "#1c3a2d",
+        "night-border": "#2b4a3c",
+        "on-night": "#c9d6cf",
       },
       // React Native needs a separate font file for every weight.
       fontFamily: {
