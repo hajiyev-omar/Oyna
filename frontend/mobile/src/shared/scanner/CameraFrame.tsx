@@ -5,6 +5,7 @@ import { Linking, StyleSheet, Text, View } from "react-native";
 import { Button } from "@/shared/ui/Button";
 
 interface Props {
+  isOn: boolean;
   // null while the phone has not answered yet
   permission: PermissionResponse | null;
   onAskPermission: () => void;
@@ -22,19 +23,28 @@ const corners = [
   "bottom-0 right-0 rounded-br-2xl border-b-4 border-r-4",
 ];
 
-export function CameraFrame({ permission, onAskPermission, hasTorch, onScan, children }: Props) {
+export function CameraFrame({
+  isOn,
+  permission,
+  onAskPermission,
+  hasTorch,
+  onScan,
+  children,
+}: Props) {
   const { t } = useTranslation();
 
   return (
     <View className="mx-5 mt-1 flex-1 items-center justify-center overflow-hidden rounded-3xl bg-[#13251c]">
       {permission?.granted && (
         <>
-          <CameraView
-            style={StyleSheet.absoluteFill}
-            enableTorch={hasTorch}
-            barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-            onBarcodeScanned={onScan && (({ data }) => onScan(data))}
-          />
+          {isOn && (
+            <CameraView
+              style={StyleSheet.absoluteFill}
+              enableTorch={hasTorch}
+              barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+              onBarcodeScanned={onScan && (({ data }) => onScan(data))}
+            />
+          )}
           <View pointerEvents="none" className="h-[248px] w-[248px] justify-center">
             {corners.map((corner) => (
               <View key={corner} className={`absolute h-11 w-11 border-lime ${corner}`} />

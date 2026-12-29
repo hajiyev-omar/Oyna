@@ -13,6 +13,14 @@ export interface WorkComplex {
 // null until the captain makes the sides
 type Side = "A" | "B" | null;
 
+export interface DayPlayer {
+  id: string;
+  name: string;
+  side: Side;
+  hasPhoto: boolean;
+  enteredAt: string | null;
+}
+
 export interface DayMatch {
   id: string;
   fieldId: string;
@@ -24,12 +32,27 @@ export interface DayMatch {
   captainName: string;
   takenSeats: number;
   entered: number;
+  players: DayPlayer[];
+}
+
+export const manualReasons = ["PhoneOff", "NoPhone", "CodeNotRead", "Other"] as const;
+export type ManualReason = (typeof manualReasons)[number];
+
+interface ManualEntry {
+  requestId: string;
+  matchId: string;
+  playerId: string;
+  reason: ManualReason;
+  // Needed for Other
+  comment: string | null;
 }
 
 export interface Day {
   complexId: string;
   complexName: string;
+  // The working day, from 06:00 to 06:00
   date: string;
+  fields: { id: string; name: string }[];
   matches: DayMatch[];
   serverTime: string;
 }
@@ -109,6 +132,12 @@ export const scannerApi = baseApi.injectEndpoints({
     readmit: build.mutation<Entry, string>({
       query: (id) => ({ url: `/scanner/check-ins/${id}/readmit`, method: "POST" }),
     }),
+
+    enterByHand: build.mutation<Entry, ManualEntry>({
+      query: (body) => ({ url: "/scanner/manual-entries", method: "POST", body }),
+      // After a refusal too: the list on the screen is old then.
+      invalidatesTags: ["Scanner"],
+    }),
   }),
 });
 
@@ -134,4 +163,5 @@ export const {
   useConfirmEntryMutation,
   useRejectEntryMutation,
   useReadmitMutation,
+  useEnterByHandMutation,
 } = scannerApi;

@@ -100,6 +100,8 @@ function Navigation() {
         <Stack.Screen name="scanner/index" />
         {/* A swipe must not close the scanner together with an open answer. */}
         <Stack.Screen name="scanner/[complexId]" options={{ gestureEnabled: false }} />
+        <Stack.Screen name="scanner/[complexId]/matches" />
+        <Stack.Screen name="scanner/[complexId]/manual" />
       </Stack.Protected>
       <Stack.Protected guard={!!user && hasNoProfile} redirectTo={start}>
         <Stack.Screen name="(onboarding)/profile" />

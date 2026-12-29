@@ -1,6 +1,6 @@
 import { uuid } from "expo";
 import { useCameraPermissions } from "expo-camera";
-import { useLocalSearchParams } from "expo-router";
+import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -59,6 +59,8 @@ export default function ScannerCameraScreen() {
   const last = useRef({ code: "", requestId: "" });
   // The phone of the player is still in front of the camera after the answer.
   const ignored = useRef({ start: "", until: 0 });
+  // Under another screen the camera must not work.
+  const isFocused = useIsFocused();
   useScreenOn("scanner");
 
   const isCamera = view.name === "camera";
@@ -199,6 +201,7 @@ export default function ScannerCameraScreen() {
       </ScannerHeader>
 
       <CameraFrame
+        isOn={isFocused}
         permission={permission}
         onAskPermission={requestPermission}
         hasTorch={hasTorch}
@@ -233,6 +236,15 @@ export default function ScannerCameraScreen() {
           </Text>
         </View>
         <View className="flex-row items-center gap-2">
+          <View className="flex-1">
+            <Button
+              variant="lime"
+              title={t("scanner.todayMatches")}
+              onPress={() =>
+                router.push({ pathname: "/scanner/[complexId]/matches", params: { complexId } })
+              }
+            />
+          </View>
           <View className="flex-1">
             <Button
               variant="dark"
