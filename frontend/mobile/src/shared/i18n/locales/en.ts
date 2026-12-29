@@ -31,6 +31,17 @@ export const en: Translation = {
     title: "Choose a language",
     hint: "You can change the language in the settings at any time.",
   },
+  account: {
+    waiting: "{{value}} waiting",
+    place: "Place in Baku",
+    month: "This month",
+    phone: "Phone",
+    phoneHint: "To change the number, contact an administrator.",
+    edit: "Edit profile",
+    save: "Save",
+    settings: "Settings",
+    language: "Language",
+  },
   profile: {
     title: "Profile",
     photo: "Photo",

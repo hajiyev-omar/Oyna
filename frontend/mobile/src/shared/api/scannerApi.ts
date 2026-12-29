@@ -1,4 +1,5 @@
 import { readPhotoFile } from "@/shared/lib/photoFiles";
+import { toDataUrl } from "@/shared/lib/toDataUrl";
 import type { OfflineEntry } from "@/shared/scanner/savedWork";
 import { baseApi } from "./baseApi";
 import type { ProfileForm } from "./profileApi";
@@ -212,14 +213,6 @@ export const scannerApi = baseApi.injectEndpoints({
     }),
   }),
 });
-
-const toDataUrl = (file: Blob) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
 
 export const isConnectionError = (error: unknown) =>
   ["FETCH_ERROR", "TIMEOUT_ERROR"].includes(String((error as { status?: unknown })?.status));

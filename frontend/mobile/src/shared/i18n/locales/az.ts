@@ -29,6 +29,17 @@ export const az = {
     title: "Dil seçin",
     hint: "Dili istənilən vaxt tənzimləmələrdə dəyişə bilərsiniz.",
   },
+  account: {
+    waiting: "{{value}} gözləyir",
+    place: "Bakıda yer",
+    month: "Bu ay",
+    phone: "Telefon",
+    phoneHint: "Nömrəni dəyişmək üçün administratora müraciət edin.",
+    edit: "Profili dəyiş",
+    save: "Yadda saxla",
+    settings: "Tənzimləmələr",
+    language: "Dil",
+  },
   profile: {
     title: "Profil",
     photo: "Şəkil",

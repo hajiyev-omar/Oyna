@@ -56,7 +56,11 @@ function Navigation() {
   const [restoreSession] = useRestoreSessionMutation();
   const profile = useGetProfileQuery(user?.id ?? "", { skip: !user });
 
-  const profileError = profile.error && "status" in profile.error ? profile.error.status : null;
+  // When the profile is already here, a failed refresh of it must not close the app.
+  const profileError =
+    !profile.currentData && profile.error && "status" in profile.error
+      ? profile.error.status
+      : null;
   const hasNoProfile = profileError === 404;
 
   const [hasLanguage, setHasLanguage] = useState(() => !!getSavedLanguage());
@@ -124,6 +128,8 @@ function Navigation() {
         <Stack.Screen name="fields/[id]" />
         <Stack.Screen name="new-match" />
         <Stack.Screen name="invite-code" />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="edit-profile" />
         <Stack.Screen name="matches/[id]" />
         <Stack.Screen name="matches/[id]/conditions" />
         <Stack.Screen name="matches/[id]/invite" />
