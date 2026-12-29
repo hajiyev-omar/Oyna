@@ -93,6 +93,7 @@ function Navigation() {
         <Stack.Screen name="matches/[id]/conditions" />
         <Stack.Screen name="matches/[id]/invite" />
         <Stack.Screen name="matches/[id]/requests" />
+        <Stack.Screen name="matches/[id]/split" />
         <Stack.Screen name="filters" options={{ presentation: "fullScreenModal" }} />
       </Stack.Protected>
     </Stack>

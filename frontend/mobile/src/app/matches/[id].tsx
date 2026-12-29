@@ -12,6 +12,7 @@ import { MatchCancelled } from "@/shared/matches/MatchCancelled";
 import { MatchPlayers } from "@/shared/matches/MatchPlayers";
 import { RequestClosed, RequestSent } from "@/shared/matches/MatchRequest";
 import { OpenMatchView } from "@/shared/matches/OpenMatchView";
+import { Sides } from "@/shared/matches/Sides";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadState } from "@/shared/ui/LoadState";
@@ -62,6 +63,14 @@ export default function MatchScreen() {
     match.status === "Active" &&
     !isStarted &&
     match.takenSeats < match.capacity;
+  const { split } = match;
+  // Sides that were never confirmed can still be made during the game: without them there is no score.
+  const canSplit =
+    match.me.isCaptain &&
+    match.status === "Active" &&
+    match.players.length > 1 &&
+    (match.takenSeats >= match.capacity || match.gathering.isOver) &&
+    !(isStarted && split);
   const canManage = match.me.isCaptain && match.status === "Active" && !isStarted;
 
   return (
@@ -128,14 +137,33 @@ export default function MatchScreen() {
               />
             </>
           )}
-          <MatchPlayers
-            match={match}
-            freeHint={
-              isStarted
-                ? undefined
-                : t(match.access === "Closed" ? "lobby.closedHint" : "lobby.openHint")
-            }
-          />
+          {canSplit && (
+            <Button
+              variant="outline"
+              icon="split"
+              title={t(split ? "split.changeSides" : "split.title")}
+              onPress={() =>
+                router.push({ pathname: "/matches/[id]/split", params: { id: match.id } })
+              }
+            />
+          )}
+          {split && user ? (
+            <Sides
+              sideA={match.players.filter((player) => split.sideA.playerIds.includes(player.id))}
+              sideB={match.players.filter((player) => split.sideB.playerIds.includes(player.id))}
+              captainB={match.players.find((player) => player.id === split.sideB.captainId)}
+              userId={user.id}
+            />
+          ) : (
+            <MatchPlayers
+              match={match}
+              freeHint={
+                isStarted
+                  ? undefined
+                  : t(match.access === "Closed" ? "lobby.closedHint" : "lobby.openHint")
+              }
+            />
+          )}
         </View>
       </ScrollView>
 

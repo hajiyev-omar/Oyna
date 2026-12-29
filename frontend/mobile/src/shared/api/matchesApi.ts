@@ -41,13 +41,27 @@ export interface MatchPlayer {
   isWrittenIn: boolean;
 }
 
+interface Side {
+  // null only when nobody is left on the side
+  captainId: string | null;
+  playerIds: string[];
+}
+
+// Two teams for the game. The captain of the match is on side A.
+interface Split {
+  sideA: Side;
+  sideB: Side;
+}
+
 // The match as this player sees it.
 export interface Match extends MatchCard, Conditions {
   status: "Active" | "Finished" | "Cancelled";
   cancelReason: "ByCaptain" | "NotGathered" | "ByOwner" | "ByAdmin" | "HoldExpired" | null;
   capacity: number;
   takenSeats: number;
-  gathering: { deadline: string };
+  gathering: { deadline: string; isOver: boolean };
+  // null until the captain confirms the sides, and for players from outside
+  split: Split | null;
   entryOpensAt: string;
   players: MatchPlayer[];
   priceMinor: number;
@@ -211,6 +225,20 @@ export const matchesApi = baseApi.injectEndpoints({
       invalidatesTags: ["Matches"],
     }),
 
+    // Nothing is saved, and every answer may be different.
+    suggestSplit: build.mutation<Split, string>({
+      query: (matchId) => ({ url: `/matches/${matchId}/split/suggestion`, method: "POST" }),
+    }),
+
+    confirmSplit: build.mutation<
+      Match,
+      { matchId: string; sideA: string[]; sideB: string[]; captainB: string }
+    >({
+      query: ({ matchId, ...body }) => ({ url: `/matches/${matchId}/split`, method: "PUT", body }),
+      // Also after an error: somebody may have joined or left.
+      invalidatesTags: ["Matches"],
+    }),
+
     getInviteLink: build.query<InviteLink, string>({
       query: (matchId) => `/matches/${matchId}/invite-link`,
     }),
@@ -258,6 +286,8 @@ export const {
   useWithdrawRequestMutation,
   useGetRequestsQuery,
   useAnswerRequestMutation,
+  useSuggestSplitMutation,
+  useConfirmSplitMutation,
   useGetInviteLinkQuery,
   useInvitePlayersMutation,
   useWriteInFriendMutation,
