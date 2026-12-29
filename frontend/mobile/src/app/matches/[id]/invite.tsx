@@ -19,6 +19,7 @@ import { bakuDay, bakuTime, dayName, formatDay } from "@/shared/lib/format";
 import { InviteLinkCard } from "@/shared/matches/InviteLinkCard";
 import { PlayerRow } from "@/shared/matches/PlayerRow";
 import { Button } from "@/shared/ui/Button";
+import { Checkbox } from "@/shared/ui/Checkbox";
 import { Icon } from "@/shared/ui/Icon";
 import { LoadState } from "@/shared/ui/LoadState";
 import { Screen } from "@/shared/ui/Screen";
@@ -255,13 +256,7 @@ function Friends({ userId, selected, failed, disabled, getState, onToggle }: Fri
               >
                 <PlayerRow player={friend}>
                   {state && <Badge title={t(`invite.states.${state}`)} />}
-                  {(!state || state === "Invited") && (
-                    <View
-                      className={`h-[22px] w-[22px] items-center justify-center rounded ${isSelected ? "bg-brand" : "border border-input-strong"}`}
-                    >
-                      {isSelected && <Icon name="check" size={18} color="#ffffff" />}
-                    </View>
-                  )}
+                  {(!state || state === "Invited") && <Checkbox checked={isSelected} />}
                 </PlayerRow>
                 {state !== "Member" && failed[friend.id] && (
                   <View className="pb-2.5">

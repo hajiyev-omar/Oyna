@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useGetChampionshipsInfiniteQuery } from "@/shared/api/championshipsApi";
 import { useGetMyMatchesQuery, useGetPastMatchesInfiniteQuery } from "@/shared/api/matchesApi";
 import { useGetMyRatingQuery, useGetProfileQuery } from "@/shared/api/profileApi";
 import type { User } from "@/shared/api/types";
@@ -27,6 +28,12 @@ function Account({ user }: { user: User }) {
   const { data: matches, refetch: refetchMatches } = useGetMyMatchesQuery(user.id);
   const { data: past, refetch: refetchPast } = useGetPastMatchesInfiniteQuery(user.id);
 
+  const { data: championships } = useGetChampionshipsInfiniteQuery({
+    userId: user.id,
+    tab: "Active",
+    filter: "All",
+  });
+
   // The rating and the matches change while this tab is in the background.
   useFocusEffect(
     useCallback(() => {
@@ -43,6 +50,8 @@ function Account({ user }: { user: User }) {
   const waiting =
     (matches?.invitations.length ?? 0) +
     (past?.pages.flatMap((page) => page.items).filter((match) => match.actionNeeded).length ?? 0);
+
+  const openCount = championships?.pages[0].items.filter((item) => item.isOpen).length ?? 0;
 
   return (
     <ScrollView
@@ -110,6 +119,17 @@ function Account({ user }: { user: User }) {
             }
             value={String(profile.friendCount)}
             onPress={() => router.push("/friends")}
+          />
+          <MenuRow
+            icon="trophy"
+            title={t("championships.title")}
+            badge={openCount > 0 ? t("championships.openCount", { value: openCount }) : undefined}
+            onPress={() => router.push("/championships")}
+          />
+          <MenuRow
+            icon="message"
+            title={t("forum.title")}
+            onPress={() => router.push("/forum")}
           />
           {user.roles.includes("Staff") && (
             <MenuRow

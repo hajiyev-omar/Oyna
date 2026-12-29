@@ -137,6 +137,14 @@ function Navigation() {
         <Stack.Screen name="teams/[id]/edit" />
         <Stack.Screen name="teams/[id]/roster" />
         <Stack.Screen name="teams/[id]/invite" />
+        <Stack.Screen name="championships/index" />
+        <Stack.Screen name="championships/[id]" />
+        <Stack.Screen name="championships/[id]/apply" />
+        <Stack.Screen name="championships/[id]/games" />
+        <Stack.Screen name="forum/index" />
+        <Stack.Screen name="forum/topics" />
+        <Stack.Screen name="forum/[id]" />
+        <Stack.Screen name="forum/new" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="edit-profile" />
         <Stack.Screen name="matches/[id]" />

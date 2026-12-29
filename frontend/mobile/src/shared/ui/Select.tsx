@@ -11,10 +11,12 @@ interface Props {
   value: string;
   // When an option is an id and not a text.
   getLabel?: (option: string) => string;
+  isInvalid?: boolean;
   onChange: (value: string) => void;
 }
 
-export function Select({ label, placeholder, options, value, getLabel, onChange }: Props) {
+export function Select(props: Props) {
+  const { label, placeholder, options, value, getLabel, isInvalid, onChange } = props;
   const text = value && getLabel ? getLabel(value) : value;
   const [isOpen, setIsOpen] = useState(false);
 
@@ -24,7 +26,7 @@ export function Select({ label, placeholder, options, value, getLabel, onChange 
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${text || placeholder}`}
         onPress={() => setIsOpen(true)}
-        className="h-[52px] flex-row items-center justify-between rounded-xl border border-border bg-surface px-3.5"
+        className={`h-[52px] flex-row items-center justify-between rounded-xl bg-surface px-3.5 ${isInvalid ? "border-2 border-[#b5473a]" : "border border-border"}`}
       >
         <Text className={`font-body text-base ${value ? "text-ink" : "text-text-secondary"}`}>
           {text || placeholder}
