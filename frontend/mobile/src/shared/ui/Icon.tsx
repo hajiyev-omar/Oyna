@@ -35,6 +35,7 @@ const icons = {
   scan: { ios: "qrcode.viewfinder", android: "qr_code_scanner", web: "qr_code_scanner" },
   torch: { ios: "flashlight.on.fill", android: "flashlight_on", web: "flashlight_on" },
   offline: { ios: "wifi.slash", android: "wifi_off", web: "wifi_off" },
+  chart: { ios: "chart.bar", android: "bar_chart", web: "bar_chart" },
   ball: { ios: "soccerball", android: "sports_soccer", web: "sports_soccer" },
   person: { ios: "person", android: "person", web: "person" },
 } satisfies Record<string, SymbolViewProps["name"]>;

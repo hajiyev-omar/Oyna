@@ -131,6 +131,8 @@ function Navigation() {
         <Stack.Screen name="matches/[id]/split" />
         <Stack.Screen name="matches/[id]/leave" />
         <Stack.Screen name="matches/[id]/ticket" />
+        <Stack.Screen name="matches/[id]/result" />
+        <Stack.Screen name="matches/[id]/score" />
         <Stack.Screen name="matches/[id]/hand-over" />
         <Stack.Screen name="matches/[id]/cancel" />
         <Stack.Screen name="filters" options={{ presentation: "fullScreenModal" }} />

@@ -10,6 +10,7 @@ import {
   type MatchCard,
   type MyMatchCard,
   type MyMatches,
+  type PastMatchCard,
 } from "@/shared/api/matchesApi";
 import { ErrorText } from "@/shared/auth/ErrorText";
 import { bakuTime } from "@/shared/lib/format";
@@ -20,6 +21,13 @@ import { GamesHeader } from "./GamesHeader";
 import { PastMatchRow } from "./PastMatchRow";
 
 const open = (id: string) => router.push({ pathname: "/matches/[id]", params: { id } });
+
+function openPast({ id, result, actionNeeded }: PastMatchCard) {
+  // A cancelled match has no result.
+  if (!result) return open(id);
+  const pathname = actionNeeded === "SendScore" ? "/matches/[id]/score" : "/matches/[id]/result";
+  router.push({ pathname, params: { id } });
+}
 
 export function MyGames({ userId }: { userId: string }) {
   const { t } = useTranslation();
@@ -48,7 +56,7 @@ export function MyGames({ userId }: { userId: string }) {
           match={item}
           isFirst={index === 0}
           isLast={index === pastItems.length - 1}
-          onPress={() => open(item.id)}
+          onPress={() => openPast(item)}
         />
       )}
       onEndReached={() => {

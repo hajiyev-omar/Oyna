@@ -45,6 +45,8 @@ export interface PastMatchCard extends MatchCard {
     // null before the final result, for a new player and when the rating did not change
     ratingChange: number | null;
   } | null;
+  // What the match waits for from this player
+  actionNeeded: "SendScore" | "WriteStatement" | "AnswerQuestion" | null;
 }
 
 interface PastMatchPage {

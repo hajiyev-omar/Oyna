@@ -199,6 +199,21 @@ export default function MatchScreen() {
         </View>
       )}
 
+      {membership === "Member" && match.status === "Finished" && (
+        <View
+          className="border-t border-border bg-surface px-5 pt-3.5"
+          style={{ paddingBottom: Math.max(bottom, 16) }}
+        >
+          <Button
+            icon="ball"
+            title={t("result.title")}
+            onPress={() =>
+              router.push({ pathname: "/matches/[id]/result", params: { id: match.id } })
+            }
+          />
+        </View>
+      )}
+
       {isMenuOpen && canManage && (
         <CaptainMenu match={match} onClose={() => setIsMenuOpen(false)} />
       )}
