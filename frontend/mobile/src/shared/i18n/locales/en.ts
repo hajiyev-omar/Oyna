@@ -138,6 +138,27 @@ export const en: Translation = {
     toFields: "Back to the fields",
   },
   games: {
+    open: "Open games",
+    mine: "My games",
+    upcoming: "Upcoming",
+    past: "Past",
+    invitations: "Invitations",
+    invitedBy: "{{name}} invites you",
+    requestWaits: "waiting for the captain",
+    withdraw: "Take back",
+    entry: "Entry: {{time}}",
+    noUpcoming: "No upcoming games. Join an open game, or choose a field and create a match.",
+    outcomes: {
+      Win: "W",
+      Draw: "D",
+      Loss: "L",
+    },
+    results: {
+      Cancelled: "Match cancelled",
+      NoResult: "No result",
+      Disputed: "The score is disputed",
+      Waiting: "Waiting for the score",
+    },
     title: "Games",
     myLevel: "My level",
     myPosition: "My position",
@@ -160,6 +181,7 @@ export const en: Translation = {
     note: "The place is not reserved: the first to join takes it.",
   },
   openMatch: {
+    decline: "Decline the invitation",
     title: "Open match",
     invitation: "Invitation",
     yours: "yours {{value}}",
@@ -180,6 +202,7 @@ export const en: Translation = {
     joinHint: "The place is yours at once. You pay at the field.",
   },
   request: {
+    toMyGames: "See my games",
     waiting: "Waiting for the captain",
     sent: "Your request is sent to the captain",
     hint: "When the captain accepts, the match lobby opens here.",

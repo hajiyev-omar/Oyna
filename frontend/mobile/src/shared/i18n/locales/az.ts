@@ -136,6 +136,27 @@ export const az = {
     toFields: "Meydançalara qayıt",
   },
   games: {
+    open: "Açıq oyunlar",
+    mine: "Mənim oyunlarım",
+    upcoming: "Qarşıda",
+    past: "Keçmiş",
+    invitations: "Dəvətlər",
+    invitedBy: "{{name}} dəvət edir",
+    requestWaits: "sorğu baxılır",
+    withdraw: "Geri götür",
+    entry: "Giriş: {{time}}",
+    noUpcoming: "Qarşıda oyununuz yoxdur. Açıq oyuna qoşulun və ya meydança seçib matç yaradın.",
+    outcomes: {
+      Win: "Q",
+      Draw: "H",
+      Loss: "M",
+    },
+    results: {
+      Cancelled: "Matç ləğv olunub",
+      NoResult: "Nəticəsiz",
+      Disputed: "Hesab mübahisəlidir",
+      Waiting: "Hesab gözlənilir",
+    },
     title: "Oyunlar",
     myLevel: "Səviyyəmə uyğun",
     myPosition: "Mövqeyim",
@@ -158,6 +179,7 @@ export const az = {
     note: "Yer sizin üçün saxlanılmır: onu ilk qoşulan tutur.",
   },
   openMatch: {
+    decline: "Dəvəti rədd et",
     title: "Açıq matç",
     invitation: "Dəvət",
     yours: "sizdə {{value}}",
@@ -178,6 +200,7 @@ export const az = {
     joinHint: "Yeriniz dərhal tutulur. Ödəniş meydançada edilir.",
   },
   request: {
+    toMyGames: "Oyunlarıma bax",
     waiting: "Kapitanın təsdiqini gözləyirsiniz",
     sent: "Sorğunuz kapitana göndərildi",
     hint: "Kapitan təsdiq edəndə matçın lobbisi burada açılacaq.",

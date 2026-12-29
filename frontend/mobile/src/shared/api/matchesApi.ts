@@ -16,9 +16,38 @@ export interface MatchCard {
   };
 }
 
-interface MyMatches {
-  // Soonest first, also a match that is being played now.
-  upcoming: MatchCard[];
+export interface MyMatchCard extends MatchCard {
+  capacity: number;
+  takenSeats: number;
+  entryOpensAt: string;
+}
+
+// Soonest first in every list.
+export interface MyMatches {
+  // Also a match that is being played now.
+  upcoming: MyMatchCard[];
+  requests: MyMatchCard[];
+  invitations: (MyMatchCard & { invitedBy: string })[];
+  serverTime: string;
+}
+
+export interface PastMatchCard extends MatchCard {
+  // null for a cancelled match
+  result: {
+    status: "AwaitingScores" | "OneSubmitted" | "Disputed" | "Accepted" | "Final";
+    source: "Agreed" | "Timeout" | "Admin" | "NoResult" | null;
+    // null until the score is accepted, and when there is no result
+    scoreA: number | null;
+    scoreB: number | null;
+    outcome: "Win" | "Draw" | "Loss" | null;
+    // null before the final result, for a new player and when the rating did not change
+    ratingChange: number | null;
+  } | null;
+}
+
+interface PastMatchPage {
+  items: PastMatchCard[];
+  nextCursor: string | null;
 }
 
 // Who can join. The rating and the position are only for open matches.
@@ -149,6 +178,15 @@ export const matchesApi = baseApi.injectEndpoints({
       providesTags: ["Matches"],
     }),
 
+    getPastMatches: build.infiniteQuery<PastMatchPage, string, string | undefined>({
+      query: ({ pageParam }) => ({ url: "/matches/mine/past", params: { cursor: pageParam } }),
+      infiniteQueryOptions: {
+        initialPageParam: undefined,
+        getNextPageParam: ({ nextCursor }) => nextCursor ?? undefined,
+      },
+      providesTags: ["Matches"],
+    }),
+
     getOpenMatches: build.infiniteQuery<OpenMatchPage, OpenMatchFilters, string | undefined>({
       query: ({ queryArg: { userId: _, ...filters }, pageParam }) => ({
         url: "/matches",
@@ -200,6 +238,11 @@ export const matchesApi = baseApi.injectEndpoints({
         body: { requestId },
       }),
       // Also after an error: it often means that the match has changed.
+      invalidatesTags: ["Matches"],
+    }),
+
+    declineInvitation: build.mutation<null, string>({
+      query: (matchId) => ({ url: `/matches/${matchId}/invitation/decline`, method: "POST" }),
       invalidatesTags: ["Matches"],
     }),
 
@@ -283,7 +326,9 @@ export const {
   useChangeConditionsMutation,
   useRemovePlayerMutation,
   useJoinMatchMutation,
+  useDeclineInvitationMutation,
   useWithdrawRequestMutation,
+  useGetPastMatchesInfiniteQuery,
   useGetRequestsQuery,
   useAnswerRequestMutation,
   useSuggestSplitMutation,

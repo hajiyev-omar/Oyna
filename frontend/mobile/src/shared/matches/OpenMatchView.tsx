@@ -2,7 +2,11 @@ import { uuid } from "expo";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { useJoinMatchMutation, type Match } from "@/shared/api/matchesApi";
+import {
+  useDeclineInvitationMutation,
+  useJoinMatchMutation,
+  type Match,
+} from "@/shared/api/matchesApi";
 import { useGetProfileQuery } from "@/shared/api/profileApi";
 import { ErrorText } from "@/shared/auth/ErrorText";
 import { formatRange, formatRating, pricePerPlayer } from "@/shared/lib/format";
@@ -11,7 +15,7 @@ import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
 import { Note } from "@/shared/ui/Note";
 import { Screen } from "@/shared/ui/Screen";
-import { ScreenHeader } from "@/shared/ui/ScreenHeader";
+import { goBack, ScreenHeader } from "@/shared/ui/ScreenHeader";
 import { MatchPlayers } from "./MatchPlayers";
 
 // The match before it starts, for a player who has no place in it.
@@ -22,6 +26,14 @@ export function OpenMatchView({ match, userId }: { match: Match; userId: string 
   // The same id for every try: after a lost answer the server does not join twice.
   const [requestId] = useState(() => uuid.v4());
   const [join, joining] = useJoinMatchMutation();
+
+  const [decline, declining] = useDeclineInvitationMutation();
+
+  async function declineInvitation() {
+    const { error } = await decline(match.id);
+    // A closed match cannot be seen without an invitation.
+    if (!error) goBack();
+  }
 
   const { field, me } = match;
   const isInvited = me.membership === "Invited";
@@ -39,17 +51,27 @@ export function OpenMatchView({ match, userId }: { match: Match; userId: string 
     <Screen
       footer={
         <>
-          <ErrorText error={joining.error} />
+          <ErrorText error={joining.error ?? declining.error} />
           <Button
             title={t(isByRequest ? "openMatch.sendRequest" : "inviteCode.join")}
             // After success the match is read again, and this screen gives way to the next one.
-            disabled={isFull || isRefused || joining.isLoading || joining.isSuccess}
+            disabled={
+              isFull || isRefused || joining.isLoading || joining.isSuccess || declining.isLoading
+            }
             onPress={() => join({ matchId: match.id, requestId })}
           />
           {!isFull && !isRefused && (
             <Text className="text-center font-body text-xs text-text-secondary">
               {t(isByRequest ? "openMatch.requestHint" : "openMatch.joinHint")}
             </Text>
+          )}
+          {isInvited && (
+            <Button
+              variant="text"
+              title={t("openMatch.decline")}
+              disabled={joining.isLoading || joining.isSuccess || declining.isLoading}
+              onPress={declineInvitation}
+            />
           )}
         </>
       }

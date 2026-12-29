@@ -8,8 +8,9 @@ import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
 import { Screen } from "@/shared/ui/Screen";
 import { ScreenHeader } from "@/shared/ui/ScreenHeader";
+import type { GamesMode } from "./GamesHeader";
 
-const toGames = () => router.dismissTo("/games");
+const toGames = (mode: GamesMode) => router.dismissTo({ pathname: "/games", params: { mode } });
 
 // The player has asked for a place and waits for the captain.
 export function RequestSent({ match }: { match: Match }) {
@@ -21,7 +22,7 @@ export function RequestSent({ match }: { match: Match }) {
       footer={
         <>
           <ErrorText error={error} />
-          <Button title={t("request.toGames")} onPress={toGames} />
+          <Button title={t("request.toMyGames")} onPress={() => toGames("mine")} />
           <Button
             variant="text"
             title={t("request.withdraw")}
@@ -70,7 +71,7 @@ export function RequestClosed({ match }: { match: Match }) {
         <Text className="text-center font-body text-sm text-text-secondary">
           {t("request.closedHint")}
         </Text>
-        <Button title={t("request.toGames")} onPress={toGames} />
+        <Button title={t("request.toGames")} onPress={() => toGames("open")} />
       </View>
     </Screen>
   );

@@ -138,6 +138,27 @@ export const ru: Translation = {
     toFields: "Вернуться к полям",
   },
   games: {
+    open: "Открытые",
+    mine: "Мои игры",
+    upcoming: "Предстоящие",
+    past: "Прошедшие",
+    invitations: "Приглашения",
+    invitedBy: "{{name}} приглашает",
+    requestWaits: "заявка на рассмотрении",
+    withdraw: "Отозвать",
+    entry: "Вход: {{time}}",
+    noUpcoming: "Предстоящих игр нет. Вступите в открытую игру или выберите поле и создайте матч.",
+    outcomes: {
+      Win: "В",
+      Draw: "Н",
+      Loss: "П",
+    },
+    results: {
+      Cancelled: "Матч отменён",
+      NoResult: "Без результата",
+      Disputed: "Счёт оспаривается",
+      Waiting: "Ожидается счёт",
+    },
     title: "Игры",
     myLevel: "Мой уровень",
     myPosition: "Моя позиция",
@@ -160,6 +181,7 @@ export const ru: Translation = {
     note: "Место за вами не держится: его займёт тот, кто вступит первым.",
   },
   openMatch: {
+    decline: "Отклонить приглашение",
     title: "Открытый матч",
     invitation: "Приглашение",
     yours: "у вас {{value}}",
@@ -180,6 +202,7 @@ export const ru: Translation = {
     joinHint: "Место сразу станет вашим. Оплата на поле.",
   },
   request: {
+    toMyGames: "К моим играм",
     waiting: "Ждём ответа капитана",
     sent: "Ваша заявка отправлена капитану",
     hint: "Когда капитан примет заявку, здесь откроется лобби матча.",
