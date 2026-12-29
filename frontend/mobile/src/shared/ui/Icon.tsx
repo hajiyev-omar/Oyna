@@ -16,6 +16,8 @@ const icons = {
   search: { ios: "magnifyingglass", android: "search", web: "search" },
   calendar: { ios: "calendar", android: "event", web: "event" },
   field: { ios: "sportscourt", android: "stadium", web: "stadium" },
+  share: { ios: "square.and.arrow.up", android: "ios_share", web: "ios_share" },
+  qr: { ios: "qrcode", android: "qr_code_2", web: "qr_code_2" },
   person: { ios: "person", android: "person", web: "person" },
 } satisfies Record<string, SymbolViewProps["name"]>;
 

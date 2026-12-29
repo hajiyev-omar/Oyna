@@ -27,7 +27,7 @@ function Hour({ hour }: { hour: HourSlot }) {
     <View
       accessible
       accessibilityLabel={`${hour.time}, ${t(isFree ? "fields.free" : "fields.taken")}`}
-      className={`h-9 w-16 items-center justify-center rounded-[10px] ${isFree ? "bg-brand-soft" : "bg-surface-muted"}`}
+      className={`h-9 w-16 shrink items-center justify-center rounded-[10px] ${isFree ? "bg-brand-soft" : "bg-surface-muted"}`}
     >
       <Text
         className={`text-sm ${isFree ? "font-body-bold text-brand-pressed" : "font-body text-text-secondary line-through"}`}
@@ -38,14 +38,18 @@ function Hour({ hour }: { hour: HourSlot }) {
   );
 }
 
-// A few hours starting with the first free one after the time of the filter.
+const isFree = (hour: HourSlot) => hour.status === "Free";
+
 // Half hours are used only when no whole hour is free.
+export function mainHours(hours: HourSlot[]) {
+  const wholeHours = hours.filter((hour) => hour.time.endsWith(":00"));
+  return wholeHours.some(isFree) || !hours.some(isFree) ? wholeHours : hours;
+}
+
+// A few hours starting with the first free one after the time of the filter.
 function nearestHours(allHours: HourSlot[], from: string | undefined, count: number) {
   const start = allHours.findIndex((hour) => hour.time === from);
-  const hours = allHours.slice(Math.max(start, 0));
-  const isFree = (hour: HourSlot) => hour.status === "Free";
-  const wholeHours = hours.filter((hour) => hour.time.endsWith(":00"));
-  const list = wholeHours.some(isFree) ? wholeHours : hours;
+  const list = mainHours(allHours.slice(Math.max(start, 0)));
   const first = Math.max(list.findIndex(isFree), 0);
   return list.slice(first, first + count);
 }

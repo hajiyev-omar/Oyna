@@ -1,5 +1,6 @@
+import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Image, Text, View } from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
 import { fieldPhotoUrl, type FoundField } from "@/shared/api/fieldsApi";
 import { formatKm, formatPrice } from "@/shared/lib/format";
 import { NearestHours } from "./NearestHours";
@@ -22,7 +23,11 @@ export function FieldCard({ field, from }: Props) {
   ];
 
   return (
-    <View className="overflow-hidden rounded-2xl border border-border bg-surface">
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push({ pathname: "/fields/[id]", params: { id: field.id } })}
+      className="overflow-hidden rounded-2xl border border-border bg-surface active:opacity-80"
+    >
       <View className={`h-[88px] ${field.indoor ? "bg-brand" : "bg-[#2f6b4a]"}`}>
         {photoId ? (
           <Image source={{ uri: fieldPhotoUrl(photoId) }} className="h-full w-full" />
@@ -48,6 +53,6 @@ export function FieldCard({ field, from }: Props) {
           </View>
         )}
       </View>
-    </View>
+    </Pressable>
   );
 }

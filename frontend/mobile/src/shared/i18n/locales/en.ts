@@ -96,6 +96,17 @@ export const en: Translation = {
     showMap: "Show on the map",
     showList: "Show as a list",
     hour: "hour",
+    share: "Share",
+    freeTimes: "Free times",
+    noFreeTimes: "No free time on this day.",
+    freeCancellation: "Free cancellation up to {{value}} h before the match",
+    qrAtEntrance: "The administrator checks the QR code at the entrance",
+    surfaces: {
+      ArtificialGrass: "artificial grass",
+      NaturalGrass: "natural grass",
+      Parquet: "parquet",
+      Rubber: "rubber",
+    },
   },
   filters: {
     title: "Filters",
@@ -132,6 +143,15 @@ export const en: Translation = {
     Saturday: "Saturday",
     Sunday: "Sunday",
   },
+  shortDays: {
+    Monday: "Mon",
+    Tuesday: "Tue",
+    Wednesday: "Wed",
+    Thursday: "Thu",
+    Friday: "Fri",
+    Saturday: "Sat",
+    Sunday: "Sun",
+  },
   errors: {
     Identity: {
       InvalidCode: "Wrong code. Tries left: {{left}}.",
@@ -139,6 +159,9 @@ export const en: Translation = {
       TooManyAttempts: "No tries left. Request a new code a little later.",
       TooManyRequests: "Too many requests. Try again a little later.",
       UserBlocked: "The account is blocked.",
+    },
+    Fields: {
+      FieldNotFound: "Field not found.",
     },
     Players: {
       ProfileNotFound: "Profile not found.",

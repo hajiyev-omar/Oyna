@@ -1,5 +1,6 @@
+import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Image, Text, View } from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
 import { fieldPhotoUrl, type FoundField } from "@/shared/api/fieldsApi";
 import { formatKm, formatPrice } from "@/shared/lib/format";
 import { NearestHours } from "./NearestHours";
@@ -25,7 +26,12 @@ export function MapFieldCard({ field, from, width }: Props) {
   }
 
   return (
-    <View className="gap-2.5 rounded-2xl border border-border bg-surface p-3.5" style={{ width }}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push({ pathname: "/fields/[id]", params: { id: field.id } })}
+      className="gap-2.5 rounded-2xl border border-border bg-surface p-3.5 active:opacity-80"
+      style={{ width }}
+    >
       <View className="flex-row items-center gap-3">
         <View
           className={`h-16 w-16 items-center justify-center overflow-hidden rounded-xl ${field.indoor ? "bg-brand" : "bg-[#2f6b4a]"}`}
@@ -52,6 +58,6 @@ export function MapFieldCard({ field, from, width }: Props) {
         </View>
       </View>
       {field.hours && <NearestHours hours={field.hours} from={from} count={4} />}
-    </View>
+    </Pressable>
   );
 }

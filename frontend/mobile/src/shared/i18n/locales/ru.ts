@@ -96,6 +96,17 @@ export const ru: Translation = {
     showMap: "Показать на карте",
     showList: "Показать списком",
     hour: "час",
+    share: "Поделиться",
+    freeTimes: "Свободное время",
+    noFreeTimes: "На этот день свободного времени нет.",
+    freeCancellation: "Отмена бесплатна не позже чем за {{value}} ч до матча",
+    qrAtEntrance: "На входе администратор проверяет QR-код",
+    surfaces: {
+      ArtificialGrass: "искусственная трава",
+      NaturalGrass: "натуральная трава",
+      Parquet: "паркет",
+      Rubber: "резина",
+    },
   },
   filters: {
     title: "Фильтры",
@@ -132,6 +143,15 @@ export const ru: Translation = {
     Saturday: "Суббота",
     Sunday: "Воскресенье",
   },
+  shortDays: {
+    Monday: "Пн",
+    Tuesday: "Вт",
+    Wednesday: "Ср",
+    Thursday: "Чт",
+    Friday: "Пт",
+    Saturday: "Сб",
+    Sunday: "Вс",
+  },
   errors: {
     Identity: {
       InvalidCode: "Неверный код. Осталось попыток: {{left}}.",
@@ -139,6 +159,9 @@ export const ru: Translation = {
       TooManyAttempts: "Попытки закончились. Чуть позже запросите новый код.",
       TooManyRequests: "Слишком много запросов. Попробуйте чуть позже.",
       UserBlocked: "Аккаунт заблокирован.",
+    },
+    Fields: {
+      FieldNotFound: "Поле не найдено.",
     },
     Players: {
       ProfileNotFound: "Профиль не найден.",

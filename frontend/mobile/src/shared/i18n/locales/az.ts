@@ -94,6 +94,17 @@ export const az = {
     showMap: "Xəritədə göstər",
     showList: "Siyahı ilə göstər",
     hour: "saat",
+    share: "Paylaş",
+    freeTimes: "Boş vaxtlar",
+    noFreeTimes: "Bu tarixdə boş vaxt yoxdur.",
+    freeCancellation: "Ləğv matçdan {{value}} saat əvvələ qədər pulsuzdur",
+    qrAtEntrance: "Girişdə administrator QR kodu yoxlayır",
+    surfaces: {
+      ArtificialGrass: "süni ot",
+      NaturalGrass: "təbii ot",
+      Parquet: "parket",
+      Rubber: "rezin",
+    },
   },
   filters: {
     title: "Filtrlər",
@@ -130,6 +141,15 @@ export const az = {
     Saturday: "Şənbə",
     Sunday: "Bazar",
   },
+  shortDays: {
+    Monday: "B.e",
+    Tuesday: "Ç.a",
+    Wednesday: "Ç",
+    Thursday: "C.a",
+    Friday: "C",
+    Saturday: "Ş",
+    Sunday: "B",
+  },
   errors: {
     Identity: {
       InvalidCode: "Kod səhvdir. {{left}} cəhd qalıb.",
@@ -137,6 +157,9 @@ export const az = {
       TooManyAttempts: "Cəhdlər bitdi. Bir az sonra yeni kod alın.",
       TooManyRequests: "Çox sayda sorğu. Bir az sonra yenidən cəhd edin.",
       UserBlocked: "Hesab bloklanıb.",
+    },
+    Fields: {
+      FieldNotFound: "Meydança tapılmadı.",
     },
     Players: {
       ProfileNotFound: "Profil tapılmadı.",

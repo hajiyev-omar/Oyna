@@ -21,19 +21,35 @@ export interface HourSlot {
   status: "Free" | "Taken";
 }
 
-export interface FoundField {
+export interface Field {
   id: string;
   name: string;
-  complex: { id: string; name: string; address: string; district: string };
+  complex: {
+    id: string;
+    name: string;
+    address: string;
+    district: string;
+    amenities: Amenity[];
+  };
   format: FieldFormat;
+  surface: "ArtificialGrass" | "NaturalGrass" | "Parquet" | "Rubber";
   indoor: boolean;
   priceFromMinor: number;
   priceToMinor: number;
   photoIds: string[];
+}
+
+export interface FoundField extends Field {
   // null without a location
   distanceMeters: number | null;
   // null without a date
   hours: HourSlot[] | null;
+}
+
+interface FieldHours {
+  freeCancellationHours: number;
+  // Empty when the field is closed or the day is over.
+  hours: HourSlot[];
 }
 
 interface FieldPage {
@@ -92,7 +108,22 @@ export const fieldsApi = baseApi.injectEndpoints({
       query: (filters) => ({ url: "/fields", params: { ...filters, pageSize: 1 } }),
       transformResponse: (page: FieldPage) => page.total,
     }),
+
+    getField: build.query<Field, string>({
+      query: (id) => `/fields/${id}`,
+      transformResponse: ({ field }: { field: Field }) => field,
+    }),
+
+    getFieldHours: build.query<FieldHours, { id: string; date: string }>({
+      query: ({ id, date }) => ({ url: `/fields/${id}/hours`, params: { date } }),
+    }),
   }),
 });
 
-export const { useFindFieldsInfiniteQuery, useGetFieldMapQuery, useGetFieldCountQuery } = fieldsApi;
+export const {
+  useFindFieldsInfiniteQuery,
+  useGetFieldMapQuery,
+  useGetFieldCountQuery,
+  useGetFieldQuery,
+  useGetFieldHoursQuery,
+} = fieldsApi;
