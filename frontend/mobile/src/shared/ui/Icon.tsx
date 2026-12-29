@@ -27,6 +27,7 @@ const icons = {
   check: { ios: "checkmark", android: "check", web: "check" },
   team: { ios: "person.2", android: "group", web: "group" },
   invite: { ios: "person.badge.plus", android: "person_add", web: "person_add" },
+  ball: { ios: "soccerball", android: "sports_soccer", web: "sports_soccer" },
   person: { ios: "person", android: "person", web: "person" },
 } satisfies Record<string, SymbolViewProps["name"]>;
 

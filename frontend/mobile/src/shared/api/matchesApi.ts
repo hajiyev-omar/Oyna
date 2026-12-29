@@ -1,11 +1,12 @@
 import { uuid } from "expo";
 import { baseApi } from "./baseApi";
+import type { FieldFormat } from "./fieldsApi";
 import type { ProfileForm } from "./profileApi";
 
 export interface MatchCard {
   id: string;
   startsAt: string;
-  field: { id: string; name: string; complexName: string };
+  field: { id: string; name: string; complexName: string; format: FieldFormat; indoor: boolean };
 }
 
 interface MyMatches {
@@ -46,6 +47,41 @@ export interface Match extends MatchCard, Conditions {
   serverTime: string;
 }
 
+export interface OpenMatch extends MatchCard, Conditions {
+  // null without a location
+  distanceMeters: number | null;
+  capacity: number;
+  takenSeats: number;
+  priceMinor: number;
+  // Only the first three
+  players: { id: string; name: string }[];
+}
+
+interface OpenMatchPage {
+  items: OpenMatch[];
+  nextCursor: string | null;
+}
+
+interface OpenMatchFilters {
+  // Only for the cache: a player does not see the matches they are in.
+  userId: string;
+  date?: string;
+  myLevel?: boolean;
+  position?: ProfileForm["position"];
+  format?: FieldFormat;
+  latitude?: number;
+  longitude?: number;
+  maxKm?: number;
+}
+
+// What a player sees before joining by a code.
+export interface Invite extends MatchCard {
+  captainName: string;
+  status: Match["status"];
+  capacity: number;
+  takenSeats: number;
+}
+
 export interface InvitedPlayer {
   id: string;
   // RequestSent: the player had asked for a place before.
@@ -68,6 +104,31 @@ export const matchesApi = baseApi.injectEndpoints({
     getMyMatches: build.query<MyMatches, string>({
       query: () => "/matches/mine",
       providesTags: ["Matches"],
+    }),
+
+    getOpenMatches: build.infiniteQuery<OpenMatchPage, OpenMatchFilters, string | undefined>({
+      query: ({ queryArg: { userId: _, ...filters }, pageParam }) => ({
+        url: "/matches",
+        params: { ...filters, cursor: pageParam },
+      }),
+      infiniteQueryOptions: {
+        initialPageParam: undefined,
+        getNextPageParam: ({ nextCursor }) => nextCursor ?? undefined,
+      },
+      providesTags: ["Matches"],
+    }),
+
+    getInvite: build.query<Invite, string>({
+      query: (code) => `/match-invites/${code}`,
+    }),
+
+    joinByInvite: build.mutation<{ matchId: string }, { code: string; requestId: string }>({
+      query: ({ code, requestId }) => ({
+        url: `/match-invites/${code}/join`,
+        method: "POST",
+        body: { requestId },
+      }),
+      invalidatesTags: ["Matches"],
     }),
 
     getMatch: build.query<Match, { id: string; userId: string }>({
@@ -125,6 +186,9 @@ export const matchesApi = baseApi.injectEndpoints({
 
 export const {
   useGetMyMatchesQuery,
+  useGetOpenMatchesInfiniteQuery,
+  useGetInviteQuery,
+  useJoinByInviteMutation,
   useGetMatchQuery,
   useChangeConditionsMutation,
   useRemovePlayerMutation,

@@ -76,6 +76,7 @@ export const ru: Translation = {
   },
   tabs: {
     fields: "Поля",
+    games: "Игры",
     profile: "Профиль",
   },
   fields: {
@@ -135,6 +136,28 @@ export const ru: Translation = {
     note: "Матч не создан, брони нет.",
     chooseAgain: "Выбрать время снова",
     toFields: "Вернуться к полям",
+  },
+  games: {
+    title: "Игры",
+    myLevel: "Мой уровень",
+    myPosition: "Моя позиция",
+    haveCode: "У меня есть код приглашения",
+    neededPlayers: "Нужно игроков: {{value}}",
+    empty: "Открытых игр пока нет. Выберите поле и создайте свой матч.",
+    emptyFiltered: "Ничего не найдено. Измените фильтры.",
+    neededPositions: {
+      Goalkeeper: "Нужен вратарь",
+      Defender: "Нужен защитник",
+      Midfielder: "Нужен полузащитник",
+      Forward: "Нужен нападающий",
+    },
+  },
+  inviteCode: {
+    title: "Код приглашения",
+    text: "Введите код или ссылку от капитана.",
+    from: "{{name}} приглашает вас на матч",
+    join: "Вступить в матч",
+    note: "Место за вами не держится: его займёт тот, кто вступит первым.",
   },
   lobby: {
     missing: "Не хватает игроков: {{value}}",
@@ -279,9 +302,9 @@ export const ru: Translation = {
     Matches: {
       MatchFull: "Все места заняты.",
       NotAFriend: "Этот игрок больше не ваш друг.",
-      InvitationNeeded: "Игрок вышел из матча. Его можно только пригласить.",
-      TooManyActiveMatches: "У игрока достигнут лимит активных матчей.",
-      TimeOverlap: "В это время у игрока другой матч.",
+      InvitationNeeded: "В этот матч можно попасть только по приглашению капитана.",
+      TooManyActiveMatches: "Достигнут лимит активных матчей.",
+      TimeOverlap: "На это время уже есть другой матч.",
       PlayerBlocked: "Аккаунт игрока заблокирован.",
       TeamNotAllowed: "Вы не можете приглашать эту команду.",
       MatchNotFound: "Матч не найден или закрыт для вас.",
@@ -290,6 +313,7 @@ export const ru: Translation = {
       Started: "Матч уже начался.",
       AlreadyEntered: "Игрок уже вошёл на поле.",
       ProfileNotFound: "Профиль не найден.",
+      InviteNotFound: "Код неверный или капитан его сменил.",
     },
     Players: {
       ProfileNotFound: "Профиль не найден.",

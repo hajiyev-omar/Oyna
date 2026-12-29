@@ -76,6 +76,7 @@ export const en: Translation = {
   },
   tabs: {
     fields: "Fields",
+    games: "Games",
     profile: "Profile",
   },
   fields: {
@@ -135,6 +136,28 @@ export const en: Translation = {
     note: "No match and no booking were made.",
     chooseAgain: "Choose the time again",
     toFields: "Back to the fields",
+  },
+  games: {
+    title: "Games",
+    myLevel: "My level",
+    myPosition: "My position",
+    haveCode: "I have an invitation code",
+    neededPlayers: "Players needed: {{value}}",
+    empty: "No open games yet. Choose a field and create your own match.",
+    emptyFiltered: "Nothing found. Change the filters.",
+    neededPositions: {
+      Goalkeeper: "Goalkeeper needed",
+      Defender: "Defender needed",
+      Midfielder: "Midfielder needed",
+      Forward: "Forward needed",
+    },
+  },
+  inviteCode: {
+    title: "Invitation code",
+    text: "Enter the code or the link from the captain.",
+    from: "{{name}} invites you to a match",
+    join: "Join the match",
+    note: "The place is not reserved: the first to join takes it.",
   },
   lobby: {
     missing: "Players missing: {{value}}",
@@ -280,9 +303,9 @@ export const en: Translation = {
     Matches: {
       MatchFull: "All places are taken.",
       NotAFriend: "This player is not your friend any more.",
-      InvitationNeeded: "The player left the match. They can only be invited.",
-      TooManyActiveMatches: "The player has reached the limit of active matches.",
-      TimeOverlap: "The player has another match at this time.",
+      InvitationNeeded: "Only an invitation from the captain opens this match.",
+      TooManyActiveMatches: "The limit of active matches is reached.",
+      TimeOverlap: "There is another match at this time.",
       PlayerBlocked: "The account of the player is blocked.",
       TeamNotAllowed: "You cannot invite this team.",
       MatchNotFound: "The match is not found or is closed for you.",
@@ -291,6 +314,7 @@ export const en: Translation = {
       Started: "The match has already started.",
       AlreadyEntered: "The player has already entered the field.",
       ProfileNotFound: "Profile not found.",
+      InviteNotFound: "The code is wrong or the captain has changed it.",
     },
     Players: {
       ProfileNotFound: "Profile not found.",

@@ -74,6 +74,7 @@ export const az = {
   },
   tabs: {
     fields: "Meydançalar",
+    games: "Oyunlar",
     profile: "Profil",
   },
   fields: {
@@ -133,6 +134,28 @@ export const az = {
     note: "Matç yaradılmayıb, bron edilməyib.",
     chooseAgain: "Vaxtı yenidən seç",
     toFields: "Meydançalara qayıt",
+  },
+  games: {
+    title: "Oyunlar",
+    myLevel: "Səviyyəmə uyğun",
+    myPosition: "Mövqeyim",
+    haveCode: "Dəvət kodum var",
+    neededPlayers: "{{value}} oyunçu lazımdır",
+    empty: "Hələ açıq oyun yoxdur. Meydança seçib özünüz matç yarada bilərsiniz.",
+    emptyFiltered: "Heç nə tapılmadı. Filtrləri dəyişin.",
+    neededPositions: {
+      Goalkeeper: "Qapıçı lazımdır",
+      Defender: "Müdafiəçi lazımdır",
+      Midfielder: "Yarımmüdafiəçi lazımdır",
+      Forward: "Hücumçu lazımdır",
+    },
+  },
+  inviteCode: {
+    title: "Dəvət kodu",
+    text: "Kapitanın göndərdiyi kodu və ya linki yazın.",
+    from: "{{name}} sizi matça dəvət edir",
+    join: "Matça qoşul",
+    note: "Yer sizin üçün saxlanılmır: onu ilk qoşulan tutur.",
   },
   lobby: {
     missing: "Çatışmır: {{value}} oyunçu",
@@ -277,9 +300,9 @@ export const az = {
     Matches: {
       MatchFull: "Bütün yerlər tutulub.",
       NotAFriend: "Bu oyunçu artıq dostunuz deyil.",
-      InvitationNeeded: "Oyunçu matçdan çıxıb. Onu yalnız dəvət etmək olar.",
-      TooManyActiveMatches: "Oyunçunun aktiv matçları limitə çatıb.",
-      TimeOverlap: "Oyunçunun bu vaxtda başqa matçı var.",
+      InvitationNeeded: "Bu matça yalnız kapitanın dəvəti ilə qoşulmaq olar.",
+      TooManyActiveMatches: "Aktiv matçların limiti dolub.",
+      TimeOverlap: "Bu vaxtda artıq başqa matç var.",
       PlayerBlocked: "Oyunçunun hesabı bloklanıb.",
       TeamNotAllowed: "Bu komandanı dəvət edə bilməzsiniz.",
       MatchNotFound: "Matç tapılmadı və ya sizin üçün bağlıdır.",
@@ -288,6 +311,7 @@ export const az = {
       Started: "Matç artıq başlayıb.",
       AlreadyEntered: "Oyunçu artıq meydançaya daxil olub.",
       ProfileNotFound: "Profil tapılmadı.",
+      InviteNotFound: "Kod səhvdir və ya kapitan onu dəyişib.",
     },
     Players: {
       ProfileNotFound: "Profil tapılmadı.",

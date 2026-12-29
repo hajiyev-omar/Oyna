@@ -20,6 +20,7 @@ import {
   formatDay,
   formatPrice,
   formatTimer,
+  pricePerPlayer,
 } from "@/shared/lib/format";
 import { useSecondsLeft } from "@/shared/lib/useSecondsLeft";
 import { ConditionsForm, emptyConditions, toConditions } from "@/shared/matches/ConditionsForm";
@@ -107,7 +108,6 @@ function NewMatch({ hold, field, receivedAt }: Props) {
   const day = bakuDay(hold.startsAt);
   // Two teams: "5x5" is 10 players.
   const players = parseInt(field.format) * 2;
-  const share = Math.round(hold.priceMinor / players / 10) * 10;
 
   return (
     <Screen
@@ -150,7 +150,7 @@ function NewMatch({ hold, field, receivedAt }: Props) {
             </Text>
           </View>
           <Text className="max-w-[45%] text-right font-body-bold text-sm text-brand">
-            {t("newMatch.perPlayer", { price: formatPrice(share, share) })}
+            {t("newMatch.perPlayer", { price: pricePerPlayer(hold.priceMinor, players) })}
           </Text>
         </View>
 

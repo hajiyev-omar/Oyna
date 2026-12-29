@@ -49,6 +49,13 @@ export default function MainLayout() {
         }}
       />
       <Tabs.Screen
+        name="games"
+        options={{
+          title: t("tabs.games"),
+          tabBarIcon: ({ color }) => <Icon name="ball" size={24} color={String(color)} />,
+        }}
+      />
+      <Tabs.Screen
         name="account"
         options={{
           title: t("tabs.profile"),

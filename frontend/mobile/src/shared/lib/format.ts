@@ -37,6 +37,20 @@ export const formatPrice = (from: number, to: number) =>
 // 1540 → "1 540"
 export const formatRating = (rating: number) => String(rating).replace(/(?=\d{3}$)/, "\u00a0");
 
+// 1200, 1500 → "1200–1500". The server uses 0 and 5000 for an end without a limit.
+export function formatRange(min: number | null, max: number | null) {
+  const hasMin = min !== null && min > 0;
+  const hasMax = max !== null && max < 5000;
+  if (hasMin) return hasMax ? `${min}–${max}` : `${min}+`;
+  return hasMax ? `≤ ${max}` : "";
+}
+
+// The price of the field for one player: 8000, 14 → "5.7"
+export function pricePerPlayer(priceMinor: number, players: number) {
+  const price = Math.round(priceMinor / players / 10) * 10;
+  return formatPrice(price, price);
+}
+
 // 1240 → "1,2"
 export function formatKm(meters: number, language: string) {
   const km = (meters / 1000).toFixed(1);

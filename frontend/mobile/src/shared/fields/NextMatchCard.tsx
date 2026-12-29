@@ -3,14 +3,13 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useGetMyMatchesQuery } from "@/shared/api/matchesApi";
 import { useAuth } from "@/shared/auth/authSlice";
-import { bakuDay, bakuTime, formatDay } from "@/shared/lib/format";
-import { useToday } from "@/shared/lib/useToday";
+import { useDayLabel } from "@/shared/lib/useDayLabel";
 import { Icon } from "@/shared/ui/Icon";
 
 export function NextMatchCard() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const today = useToday();
+  const dayLabel = useDayLabel();
   const { data } = useGetMyMatchesQuery(user?.id ?? "", {
     skip: !user,
     refetchOnMountOrArgChange: true,
@@ -18,11 +17,6 @@ export function NextMatchCard() {
 
   const match = data?.upcoming[0];
   if (!match) return null;
-
-  const day = bakuDay(match.startsAt);
-  const daysLeft = (Date.parse(day) - Date.parse(today)) / 86_400_000;
-  const dayName =
-    daysLeft === 0 ? t("fields.today") : daysLeft === 1 ? t("fields.tomorrow") : formatDay(day);
 
   return (
     <Pressable
@@ -35,9 +29,7 @@ export function NextMatchCard() {
       </View>
       <View className="flex-1 gap-0.5">
         <Text className="font-body-bold text-xs uppercase text-lime">{t("fields.nextMatch")}</Text>
-        <Text className="font-body-bold text-base text-surface">
-          {dayName} · {bakuTime(match.startsAt)}
-        </Text>
+        <Text className="font-body-bold text-base text-surface">{dayLabel(match.startsAt)}</Text>
         <Text className="font-body text-[13px] text-[#c9d3cc]">
           {match.field.complexName} · {match.field.name}
         </Text>

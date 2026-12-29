@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Switch, Text, View } from "react-native";
 import type { Conditions } from "@/shared/api/matchesApi";
 import { positions } from "@/shared/api/profileApi";
+import { formatRange } from "@/shared/lib/format";
 import { Chip } from "@/shared/ui/Chip";
 import { RangeSlider } from "@/shared/ui/RangeSlider";
 import { Segments } from "@/shared/ui/Segments";
@@ -67,16 +68,8 @@ export function ConditionsForm({ value, onChange }: Props) {
 
   const change = (changes: Partial<ConditionsState>) => onChange({ ...value, ...changes });
 
-  const hasFrom = ratingFrom > MIN_RATING;
-  const hasTo = ratingTo < MAX_RATING;
-  const rating =
-    hasFrom && hasTo
-      ? `${ratingFrom} – ${ratingTo}`
-      : hasFrom
-        ? `${ratingFrom}+`
-        : hasTo
-          ? `≤ ${ratingTo}`
-          : t("newMatch.anyRating");
+  const { ratingMin, ratingMax } = toConditions(value);
+  const rating = formatRange(ratingMin, ratingMax) || t("newMatch.anyRating");
 
   return (
     <>
