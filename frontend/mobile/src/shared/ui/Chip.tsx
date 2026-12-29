@@ -3,7 +3,7 @@ import { Icon } from "./Icon";
 
 interface Props {
   title: string;
-  icon?: "calendar" | "filter";
+  icon?: "calendar" | "filter" | "down";
   selected: boolean;
   onPress: () => void;
 }

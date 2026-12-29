@@ -56,3 +56,10 @@ export function formatKm(meters: number, language: string) {
   const km = (meters / 1000).toFixed(1);
   return language === "en" ? km : km.replace(".", ",");
 }
+
+// 46 → "+46"
+export function formatChange(change?: number | null) {
+  if (change === null || change === undefined) return "—";
+  if (change === 0) return "0";
+  return change > 0 ? `+${change}` : `−${-change}`;
+}

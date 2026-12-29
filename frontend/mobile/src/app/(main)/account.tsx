@@ -7,7 +7,7 @@ import { useGetMyMatchesQuery, useGetPastMatchesInfiniteQuery } from "@/shared/a
 import { useGetMyRatingQuery, useGetProfileQuery } from "@/shared/api/profileApi";
 import type { User } from "@/shared/api/types";
 import { useAuth } from "@/shared/auth/authSlice";
-import { formatRating } from "@/shared/lib/format";
+import { formatChange, formatRating } from "@/shared/lib/format";
 import { maskPhone } from "@/shared/lib/phone";
 import { Menu, MenuRow } from "@/shared/profile/MenuRow";
 import { Icon } from "@/shared/ui/Icon";
@@ -111,6 +111,7 @@ function Account({ user }: { user: User }) {
             value={String(profile.friendCount)}
             onPress={() => router.push("/friends")}
           />
+          <MenuRow icon="chart" title={t("rating.title")} onPress={() => router.push("/ratings")} />
           {user.roles.includes("Staff") && (
             <MenuRow
               icon="scan"
@@ -123,13 +124,6 @@ function Account({ user }: { user: User }) {
       </View>
     </ScrollView>
   );
-}
-
-// 46 → "+46"
-function formatChange(change?: number | null) {
-  if (change === null || change === undefined) return "—";
-  if (change === 0) return "0";
-  return change > 0 ? `+${change}` : `−${-change}`;
 }
 
 const Stat = ({ title, value }: { title: string; value: string }) => (
