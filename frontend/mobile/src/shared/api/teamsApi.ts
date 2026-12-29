@@ -8,6 +8,8 @@ export interface MyTeam {
 }
 
 export const teamsApi = baseApi.injectEndpoints({
+  // Without this every hot reload shows a red error.
+  overrideExisting: __DEV__,
   endpoints: (build) => ({
     // The user id is only for the cache: another user must not see these teams.
     getMyTeams: build.query<MyTeam[], string>({

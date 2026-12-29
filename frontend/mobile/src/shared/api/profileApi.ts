@@ -22,6 +22,8 @@ export interface Profile extends ProfileForm {
 }
 
 export const profileApi = baseApi.injectEndpoints({
+  // Without this every hot reload shows a red error.
+  overrideExisting: __DEV__,
   endpoints: (build) => ({
     // The user id is only for the cache: another user must not see an old profile.
     getProfile: build.query<Profile, string>({

@@ -12,6 +12,8 @@ import {
 import type { CodeSent, Session } from "./types";
 
 export const authApi = baseApi.injectEndpoints({
+  // Without this every hot reload shows a red error.
+  overrideExisting: __DEV__,
   endpoints: (build) => ({
     requestCode: build.mutation<CodeSent, string>({
       query: (phone) => ({ url: "/auth/otp", method: "POST", body: { phone } }),

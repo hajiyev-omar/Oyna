@@ -85,6 +85,8 @@ export interface MapPoint {
 export const fieldPhotoUrl = (photoId: string) => `${API_URL}/api/v1/fields/photos/${photoId}`;
 
 export const fieldsApi = baseApi.injectEndpoints({
+  // Without this every hot reload shows a red error.
+  overrideExisting: __DEV__,
   endpoints: (build) => ({
     findFields: build.infiniteQuery<FieldPage, FieldFilters, number>({
       query: ({ queryArg, pageParam }) => ({

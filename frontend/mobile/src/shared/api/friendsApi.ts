@@ -15,6 +15,8 @@ interface FriendPage {
 }
 
 export const friendsApi = baseApi.injectEndpoints({
+  // Without this every hot reload shows a red error.
+  overrideExisting: __DEV__,
   endpoints: (build) => ({
     // The user id is only for the cache: another user must not see these friends.
     getFriends: build.infiniteQuery<FriendPage, string, string | undefined>({

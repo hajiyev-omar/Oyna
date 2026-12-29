@@ -99,6 +99,8 @@ interface NewMatch extends Conditions {
 }
 
 export const matchesApi = baseApi.injectEndpoints({
+  // Without this every hot reload shows a red error.
+  overrideExisting: __DEV__,
   endpoints: (build) => ({
     // The user id is only for the cache: another user must not see old matches.
     getMyMatches: build.query<MyMatches, string>({

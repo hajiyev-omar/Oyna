@@ -23,6 +23,8 @@ interface Slot {
 const getCode = (error?: FetchBaseQueryError) => (error?.data as Problem | undefined)?.code;
 
 export const bookingsApi = baseApi.injectEndpoints({
+  // Without this every hot reload shows a red error.
+  overrideExisting: __DEV__,
   endpoints: (build) => ({
     holdSlot: build.mutation<Hold, Slot>({
       queryFn: async (slot, _api, _options, send) => {
