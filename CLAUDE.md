@@ -11,7 +11,7 @@ If code and that document disagree, stop and ask. The API contracts are
 `docs/api/settings.yaml`, `docs/api/players.yaml`, `docs/api/teams.yaml`, `docs/api/matches.yaml` (with `/bookings/holds`),
 `docs/api/results.yaml` (score, disputes), `docs/api/access.yaml` (staff, tickets, scanner),
 `docs/api/dashboard.yaml` (A-02), `docs/api/championships.yaml`, `docs/api/community.yaml` (the forum, A-14) and
-`docs/api/owner.yaml` (the owner panel: calendar, own bookings, cancelling, closing time, prices).
+`docs/api/owner.yaml` (the owner panel: calendar, own bookings, cancelling, closing time, prices, settings, analytics).
 Clients are built on them: an existing answer only gets new fields, nothing is renamed or removed, and no enum gets a new value.
 
 **No online payment.** The price is information only and is paid at the field. There is no Payments module,
@@ -50,7 +50,7 @@ frontend/                      Clients. Has its own CLAUDE.md; backend rules do 
 | Module | Owns | Schema | Depth |
 |---|---|---|---|
 | Identity | Users by phone, SMS codes, roles, refresh tokens. Issues JWTs | `identity` | core |
-| Fields | Complexes, fields, opening hours, price grid (information only) and its log, geo location (PostGIS), search and free hours: busy periods come from `IBookingsQueries`. Hours are a hint, the hold decides | `fields` | core |
+| Fields | Complexes, fields, opening hours, price grid (information only), the logs of all of them, changes that wait for an admin, geo location (PostGIS), search and free hours: busy periods come from `IBookingsQueries`. Hours are a hint, the hold decides | `fields` | core |
 | Bookings | Slots and **the booking process and its timers**: hold, booking end; the calendar of the owner, own bookings, closed time, cancelling by the owner or an admin | `bookings` | core |
 | Matches | Matches, seats, captains, requests, invitations, team split, gathering deadline, the limit of active matches, the score and disputes. Every change of a match runs in `MatchStore.ChangeAsync`, under the lock of its row, and every rule about places is in `Lobby`. The result goes through `ResultStore.ChangeAsync` (the same lock), its rules are in `ResultSheet` | `matches` | core |
 | Players | Profile, Elo rating log (`MatchResultConsumer` is the only writer after the start), friends. Others read names, ratings and rating changes through `IPlayersQueries` | `players` | thin |
@@ -183,6 +183,19 @@ Players read the reason in `cancelNote` or `closingReason`; the comment of a clo
 Every cancellation, closing and undo is a line in `bookings.actions`.
 Prices are a grid per field and day, cut at 12:00, 17:00 and 20:00. `prices_version` guards the form. A booking keeps its price. An hour without
 a price is not for sale, only an own booking can take it. Every save is a line in `fields.price_changes`.
+Shorter hours forget no price: what lies outside the hours stays in `hour_prices`, is not for sale and not in the form of O-10, and comes back with
+the hours. Whoever shows or sells by a price reads it through `PriceGrid.InHours`.
+
+Settings (`Fields/Features/Settings`) are only for the role Owner; another complex or field is 404. Amenities and hours apply at once. Name,
+address, district, point and photos are one `ComplexChange` that waits for an admin: at most one per complex, never edited, a new save replaces
+it under a new id, so an admin approves only what they have seen. `settings_version` and `fields.version` guard the forms.
+Lock order: the row of the complex (`ComplexLock`), then its fields by id. Whoever holds a field never waits for a complex.
+Shorter hours and a switched-off field (`is_active`) cancel nothing. Whoever takes an hour asks Fields again under the lock of the field,
+because hours, switch and format change under it. Format and roof cannot change while there are coming holds, matches or games.
+A new name or address reaches coming matches and games by `FieldDetailsChangedV1`; what is over keeps its names.
+Every save and decision is a line in `fields.owner_actions` or `fields.admin_actions`. These logs with `price_changes` are also the history
+(`ComplexHistory`): a past day is counted with its own hours, prices and switch, a day before `history_from` with the oldest known ones, and
+`exactSince` says so. `UsedTime` is the one definition of occupancy and income for O-04 and O-14.
 
 ## Championships
 
@@ -219,7 +232,7 @@ Only admins pin, at most 3 per section. Every decision and every undo is a line 
 ## Files
 
 `IFileStorage` (`Common/Files`) over S3: SeaweedFS in docker-compose and in tests. The bucket is private; bytes leave
-only through an endpoint that checks the caller's rights. The type is read from the content, never from the name.
+only through an endpoint that checks the caller's rights. A photo of a complex is public only after the approval (`photo_uploads` before it). The type is read from the content, never from the name.
 Order: put the object, save the row under the lock, delete the object if the row was not saved. A replaced or removed
 file is deleted from the storage **after** the commit. Keys: `Files:AccessKey`, `Files:SecretKey` (rule 12); the values
 in `appsettings.Development.json` are refused outside Development.
@@ -257,6 +270,8 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
 - Both captains at once, a score or a dispute against its timer, two admins → one outcome; the final event twice → one rating line.
 - Own bookings, holds and closings at once → an hour has one owner; captain, timer, owner and admin cancel at once → one reason;
   the customer of an own booking is in no answer for players or admins.
+- Two admins with one change, an approval against a save of the owner; a hold, an own booking and a game against switching off and shorter hours;
+  the format against a hold. Shorten the hours, save prices, lengthen: the old prices are back.
 - Race for the last seat of a match, and for the last place of a championship; one player in two squads at once.
 - Forum: parallel likes, complaints, repeats and daily limits; two admins with one decision, one undo, one lifted ban; no call of a player
   returns a hidden text; after showing again every answer is as before.
@@ -279,7 +294,7 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
 - Each module has its own `__EFMigrationsHistory` table in its schema. Extensions (`btree_gist`, `postgis`)
   come from a bootstrap migration in Api. Apply with `dotnet run --project src/Api -- --migrate`
   (a separate step, never on app start in production).
-- Test data: `dotnet run --project src/Api -- --seed` (Development only, safe to repeat): 3 complexes, 6 fields,
+- Test data: `dotnet run --project src/Api -- --seed` (Development only, safe to repeat): 3 complexes, 7 fields,
   owner `+994500000100`; a company application to review, applicant `+994500000200`; two complete field applications,
   applicants `…0201` and `…0202`;
   20 players with ratings and friends, `+994500000300` to `…0319`; 6 teams of these players; 64 more players
@@ -295,8 +310,10 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
   another `--seed` adds five new ones. `…0316` has a writing ban, `…0300` can review Nəsimi Park only, `…0319` nothing.
   Tomorrow at Yasamal Arena (`…0100`) the calendar has every state: gathering, full, held (again with every `--seed`, for 10 minutes), a game,
   a weekly own booking of four dates at 18:00 on `…0101`, and `…0103` closed from 13:00 to 16:00.
+  `…0203` (№3 of Nəsimi Park) is switched off and has one coming own booking. Two changes wait on A-03: the address of Nəsimi Park, the name and
+  photo of Xətai Sport; when one is decided, another `--seed` sends the next. 28 old matches on `…0102` with entries and 8 no-shows change no rating.
   Before its host starts, `--seed` settles old demo matches that nobody scanned, so that they block no players.
-  Also ordinary bookings without matches for the chart of A-02, from the 1st of the last month to 6 days ahead; on the coming days
+  Also ordinary bookings without matches for A-02 and O-14, from 180 days back to 6 days ahead; on the coming days
   18:00 to 23:00 stays free on `…0102` and `…0201`, for a booking shown live.
 - Local secrets: `dotnet user-secrets set ... --project src/Api` (see `docs/devlog.md` for the list).
 

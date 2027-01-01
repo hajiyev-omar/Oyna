@@ -1,6 +1,10 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 using IntegrationTests.Bookings;
+using Microsoft.AspNetCore.OpenApi;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
 namespace IntegrationTests.Api;
@@ -84,6 +88,38 @@ public sealed class ApiDocsTests(PostgresFixture postgres)
         {
             actual.Count.ShouldBe(fields.Split(',').Length, $"{path} {part}: {string.Join(", ", actual)}");
         }
+    }
+
+    /// <summary>Older ones, still wrong in the document. Rename a type and take its line away; add none.</summary>
+    private static readonly string[] KnownClashes = ["MembershipResponse", "MyPart", "ResultView", "DecisionDto", "RejectApplicationRequest"];
+
+    /// <summary>Two types with one name become one schema, and the document shows the fields of one of them for both.</summary>
+    [Fact]
+    public async Task No_two_types_should_share_a_schema()
+    {
+        var names = new ConcurrentDictionary<string, ConcurrentDictionary<Type, bool>>();
+        await using var development = new DevelopmentFactory(postgres);
+        await using var factory = development.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.PostConfigure<OpenApiOptions>("v1", options =>
+            {
+                var create = options.CreateSchemaReferenceId;
+                options.CreateSchemaReferenceId = type =>
+                {
+                    var id = create(type);
+                    if (id is not null)
+                    {
+                        names.GetOrAdd(id, _ => new())[Nullable.GetUnderlyingType(type.Type) ?? type.Type] = true;
+                    }
+
+                    return id;
+                };
+            })));
+
+        (await factory.CreateClient().GetAsync("/openapi/v1.json")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        names.Count.ShouldBeGreaterThan(200);
+        names.Where(n => n.Value.Count > 1 && !KnownClashes.Contains(n.Key))
+            .Select(n => $"{n.Key}: {string.Join(", ", n.Value.Keys)}").ShouldBeEmpty();
     }
 
     /// <summary>Two features return PagedList of their own Item: the generic schemas must not collapse into one.</summary>

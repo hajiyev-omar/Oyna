@@ -39,7 +39,7 @@ internal sealed class FieldLookValidator : AbstractValidator<FieldLook>
 {
     public FieldLookValidator()
     {
-        RuleFor(f => f.Name).Must(n => SaveSettings.Validator.IsText(n, 60)).WithMessage("1 to 60 characters.");
+        RuleFor(f => f.Name).Must(n => SaveComplexSettings.Validator.IsText(n, 60)).WithMessage("1 to 60 characters.");
         RuleFor(f => f.Format).Must(FieldValues.Formats.Contains).WithMessage($"The format is one of: {string.Join(", ", FieldValues.Formats)}.");
         RuleFor(f => f.Surface).Must(FieldValues.Surfaces.Contains)
             .WithMessage($"The surface is one of: {string.Join(", ", FieldValues.Surfaces)}.");

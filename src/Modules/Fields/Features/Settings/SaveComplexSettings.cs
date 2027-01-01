@@ -18,7 +18,7 @@ namespace Fields.Features.Settings;
 /// PUT /owner/complexes/{complexId}/settings: the whole form of O-08. Amenities and hours apply at once, the rest waits for an admin as one
 /// change. Shorter hours cancel nothing and forget no price.
 /// </summary>
-internal static class SaveSettings
+internal static class SaveComplexSettings
 {
     internal sealed record Request(
         int Version,
@@ -31,7 +31,7 @@ internal static class SaveSettings
         IReadOnlyList<string>? Amenities,
         IReadOnlyList<OpenDay>? Hours);
 
-    internal sealed record Command(Guid OwnerId, Guid ComplexId, Request Form) : ICommand<SettingsResponse>;
+    internal sealed record Command(Guid OwnerId, Guid ComplexId, Request Form) : ICommand<ComplexSettingsResponse>;
 
     internal sealed class Validator : AbstractValidator<Command>
     {
@@ -59,9 +59,9 @@ internal static class SaveSettings
     }
 
     internal sealed class Handler(FieldsDbContext db, SettingsView view, PhotoFiles files, TimeProvider clock)
-        : ICommandHandler<Command, SettingsResponse>
+        : ICommandHandler<Command, ComplexSettingsResponse>
     {
-        public async Task<Result<SettingsResponse>> Handle(Command command, CancellationToken cancellationToken)
+        public async Task<Result<ComplexSettingsResponse>> Handle(Command command, CancellationToken cancellationToken)
         {
             if (OpenDay.Parse(command.ComplexId, command.Form.Hours ?? []) is not { } hours)
             {
@@ -208,14 +208,14 @@ internal static class SaveSettings
                     Guid complexId,
                     Request request,
                     IUserContext user,
-                    ICommandHandler<Command, SettingsResponse> handler,
+                    ICommandHandler<Command, ComplexSettingsResponse> handler,
                     CancellationToken cancellationToken) =>
                 {
                     var result = await handler.Handle(new Command(user.UserId, complexId, request), cancellationToken);
                     return result.Match(Results.Ok, CustomResults.Problem);
                 })
                 .ForOwnerSettings()
-                .Produces<SettingsResponse>()
+                .Produces<ComplexSettingsResponse>()
                 .ProducesProblem(StatusCodes.Status400BadRequest)
                 .ProducesProblem(StatusCodes.Status409Conflict);
     }

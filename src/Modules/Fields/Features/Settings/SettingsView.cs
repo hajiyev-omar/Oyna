@@ -44,7 +44,7 @@ internal sealed record OutsideBooking(
     Guid BookingId, Guid FieldId, [property: Description("Held, Match, Own or Game")] string Kind, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
 
 /// <summary>The body of O-08.</summary>
-internal sealed record SettingsResponse(
+internal sealed record ComplexSettingsResponse(
     Guid Id,
     int Version,
     string CompanyName,
@@ -64,7 +64,7 @@ internal sealed record SettingsResponse(
 internal sealed class SettingsView(FieldsDbContext db, IBookingsQueries bookings, ISettingsQueries settings, TimeProvider clock)
 {
     /// <summary>Null for a complex of somebody else, as if it did not exist.</summary>
-    public async Task<SettingsResponse?> LoadAsync(Guid complexId, Guid ownerId, CancellationToken cancellationToken)
+    public async Task<ComplexSettingsResponse?> LoadAsync(Guid complexId, Guid ownerId, CancellationToken cancellationToken)
     {
         var complex = await db.Complexes.AsNoTracking()
             .Include(c => c.Hours).Include(c => c.Photos).Include(c => c.Fields).ThenInclude(f => f.Prices)
@@ -80,7 +80,7 @@ internal sealed class SettingsView(FieldsDbContext db, IBookingsQueries bookings
         var zone = TimeZoneInfo.FindSystemTimeZoneById(complex.TimeZone);
         var coming = await bookings.GetComingAsync([.. complex.Fields.Select(f => f.Id)], cancellationToken);
 
-        return new SettingsResponse(
+        return new ComplexSettingsResponse(
             complex.Id,
             complex.SettingsVersion,
             complex.CompanyName,
