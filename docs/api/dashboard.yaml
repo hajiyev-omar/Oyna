@@ -31,6 +31,8 @@ info:
     route again after a decision. The numbers are the totals of the lists A-03 (`fields.yaml`), A-06 (`companies.yaml`) and A-09
     (`results.yaml`), and `openComplaints` of A-14 (`community.yaml`): complaints, not messages, so one decision can take several off.
 
+    Changes of complexes are not in the badge, as on the screen: their number is `fields.waitingChanges`.
+
     **Not available**, the API does not send placeholders:
     - the cost of SMS and its budget, and whether an SMS arrived: there is no real provider;
     - money that was really paid: players pay at the field, so the turnover is only expected;
@@ -118,9 +120,10 @@ components:
       type: object
       required: [active, activeChange, waitingApplications]
       properties:
-        active: { type: integer, description: 'Aktiv meydança: fields of complexes that are not hidden. `fieldTotal` of A-05 with the status Active.' }
+        active: { type: integer, description: 'Aktiv meydança: fields of complexes that are not hidden, also those an owner has switched off. `fieldTotal` of A-05 with the status Active.' }
         activeChange: { type: integer, description: Can be negative. }
         waitingApplications: { type: integer, description: Meydança sorğuları. }
+        waitingChanges: { type: integer, description: '"Dəyişikliklər" of A-03: changes of complexes that wait for an admin. Not in `waitingApplications`.' }
     Companies:
       type: object
       required: [waitingApplications]

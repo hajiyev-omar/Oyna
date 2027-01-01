@@ -3,8 +3,9 @@ info:
   title: Oyna — owner panel
   version: 1.0.0
   description: |
-    The calendar of a complex, own bookings, cancelling, closing time and prices (O-04, O-04b, O-05, O-05b, O-06, O-10).
-    Staff of a complex (O-11) is in `access.yaml`, the field application in `fields.yaml`.
+    The calendar of a complex, own bookings, cancelling, closing time and prices (O-04, O-04b, O-05, O-05b, O-06, O-10), settings of a
+    complex and its fields (O-08, O-09) and analytics (O-14). The list of O-07 is `GET /owner/complexes` in `fields.yaml`, as is the
+    application for a new complex (O-02) and the review of changes (A-03). Staff of a complex (O-11) is in `access.yaml`.
 
     **Who may do what.** Start with `GET /owner/workplaces`: it lists the complexes of the caller with `myRole`.
 
@@ -13,10 +14,12 @@ info:
     | calendar, numbers, a booking | yes | yes | no |
     | create and cancel own bookings | yes | yes | no |
     | cancel the booking of players, close time, prices | yes | no | no |
+    | settings of a complex and a field, analytics | yes | no | no |
 
     The rights of staff are read on every request, not from the token. For another complex, field, booking or closing the answer is
     404, the same as for an id that does not exist. What the role does not allow at the own complex is 403 `Bookings.OwnerOnly`.
-    Without the role `Owner` or `Staff` it is 403 without a body.
+    Without the role `Owner` or `Staff` it is 403 without a body. Prices, settings and analytics need the role `Owner`, so a manager gets
+    403 without a body there.
 
     **Working days.** A day is the working day of the complex: at Nəsimi Park (10:00–02:00) the hour 01:00 belongs to the evening before.
     Times are with an offset; draw them in `timeZone`. Bookings start on the hour or the half hour and last 60 minutes or longer, so
@@ -37,7 +40,19 @@ info:
     the admin moves the game out of a closed period, the hour is closed too.
 
     **Hours without a price** are not for sale: players do not find them and cannot hold them, a game cannot be planned there. The
-    owner can still put an own booking there.
+    owner can still put an own booking there. A field without any price in its opening hours is not shown to players at all.
+
+    **A change of a complex.** Amenities and opening hours apply at once. Name, address, district, point and photos are one change that an
+    admin approves or rejects as a whole; until then players see the old data. There is at most one waiting change: saving others replaces it,
+    saving the visible data again takes it back.
+
+    **Opening hours.** Shorter hours cancel nothing: matches, held slots, own bookings, games and closings stay, and the calendar still shows
+    them, so an entry can lie outside `opensAt`–`closesAt`. Nothing new can be booked there. Prices of hours that are closed now are
+    kept and hidden: when the hours come back, they are for sale at the old price. Hours that never had a price are not for sale until they
+    get one in O-10.
+
+    **A switched-off field** (`isActive: false`) is not in the search and takes no new bookings: no holds, no own bookings, no games. What exists
+    stays, also a slot that is held at this moment. It stays in the calendar, with all its hours in `notForSale`.
 
     **Money** is in qəpik and is information only: it is paid at the field.
 
@@ -48,6 +63,10 @@ info:
     - corporate teams ("AzTech FC"), challenges ("Çağırış") and the team of a match;
     - the rating of a complex: "Sizin reytinqinizdə" has nothing behind it, but every cancellation is recorded;
     - whether anybody paid, and "Ödəniş" of O-04b: everything is paid at the field;
+    - "Reytinq" and "126 rəy" of O-14;
+    - "Oyunçulara bildiriş gedir" of O-08: there are no notifications;
+    - "Gecə işıqlandırması" of a field (O-09): lighting is the amenity `Lighting` of the complex, the search uses that one;
+    - "Minimum bron" and "Bron addımı" of O-09 are the same for the whole platform: show `minBookingMinutes` and `slotStepMinutes`, read only;
     - "Başqa vaxt təklif et", "Kapitana platformada yazın", the bell.
 
     **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
@@ -62,6 +81,10 @@ tags:
   - name: owner-cancelling
     description: Only the owner.
   - name: owner-prices
+    description: Only the owner.
+  - name: owner-settings
+    description: Only the owner.
+  - name: owner-analytics
     description: Only the owner.
   - name: admin-bookings
     description: Role `Admin`. There is no screen for it.
@@ -136,7 +159,7 @@ paths:
         - **Bu gün bron**: matches, own bookings and championship games that start today. Held slots, cancelled bookings and closed time
           do not count. `before` is the same for yesterday, only what was booked by this time yesterday.
         - **Doluluq**: minutes of these bookings out of the minutes that are for sale or booked, without closed time. `before` by the
-          same rule. Show the difference in percentage points.
+          same rule, with the opening hours, prices and switched-on fields of yesterday. Show the difference in percentage points.
         - **Gözlənilən gəlir**: prices of the matches and own bookings of today, also those that are over. Not of championship games: nobody
           told us who pays for them. Nobody knows what was really paid.
         - **Gəlməmə**: no-shows at this complex in matches since Monday. They are known 6 hours after a match.
@@ -258,7 +281,7 @@ paths:
         '404': { $ref: '#/components/responses/FieldNotFound' }
         '409':
           description: |
-            - `Bookings.SlotTaken` — the first date is not free
+            - `Bookings.SlotTaken` — the first date is not free, or the field is switched off
             - `Bookings.DatesChanged` — with `dates`
             - `Bookings.RequestPayloadMismatch`
           content: &problem
@@ -383,7 +406,8 @@ paths:
       summary: The prices of all fields of a complex (O-10)
       description: |
         Every field is a full grid, all days with the same columns. The columns are cut at 12:00, 17:00 and 20:00 as on the screen, at the
-        opening hours and wherever a price changes.
+        opening hours and wherever a price changes. Only opening hours are here; prices kept from longer hours are not shown. A new field has
+        no prices yet: fill its grid or copy another one with `CopyToAll`.
       responses:
         '200': { $ref: '#/components/responses/Prices' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -395,7 +419,7 @@ paths:
       summary: Save the prices of one or several fields ("Yadda saxla")
       description: |
         All fields together or none. `cells` is the whole grid of the field: an open hour that is missing or null is not for sale.
-        Bookings that exist keep their price.
+        Bookings that exist keep their price. Prices kept from longer opening hours are not touched.
       requestBody:
         required: true
         content:
@@ -473,6 +497,241 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/PricesForbidden' }
         '404': { $ref: '#/components/responses/PricesNotFound' }
+  /api/v1/owner/complexes/{complexId}/settings:
+    parameters:
+      - $ref: '#/components/parameters/ComplexId'
+    get:
+      tags: [owner-settings]
+      operationId: getComplexSettings
+      summary: The form of O-08
+      description: |
+        Fill the fields under review from `waitingChange` when there is one, otherwise from `visible`. After a rejection show
+        `rejection.reason`; its data is there to start from.
+      responses:
+        '200': { $ref: '#/components/responses/ComplexSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PricesForbidden' }
+        '404': { $ref: '#/components/responses/OwnNotFound' }
+    put:
+      tags: [owner-settings]
+      operationId: saveComplexSettings
+      summary: '"Yadda saxla" of O-08, all tabs together'
+      description: |
+        Send the whole form. Amenities and hours apply at once. What needs the admin is compared with what players see: different — it waits
+        for the admin, the same — a waiting change is taken back. Upload new photos first.
+
+        Uploaded photos that are not in `photoIds` are deleted. Saving the same form twice changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ComplexLook'
+                - type: object
+                  required: [version, amenities, hours]
+                  properties:
+                    version: { type: integer, description: From the last answer. }
+                    amenities: { type: array, uniqueItems: true, items: { $ref: '#/components/schemas/Amenity' } }
+                    hours:
+                      type: array
+                      minItems: 1
+                      maxItems: 7
+                      description: A day that is missing is closed.
+                      items: { $ref: '#/components/schemas/OpenDay' }
+      responses:
+        '200': { $ref: '#/components/responses/ComplexSettings' }
+        '400':
+          description: |
+            `Validation.{Property}`, and:
+            - `Fields.HoursInvalid` — no open day, a day twice, a time not on the half hour, or a night that runs into the next day
+            - `Fields.PhotoNotFound` — an id in `photoIds` that is neither a photo of this complex nor an uploaded one
+          content: *problem
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PricesForbidden' }
+        '404': { $ref: '#/components/responses/OwnNotFound' }
+        '409':
+          description: '`Fields.SettingsChanged` — saved in another tab, or an admin has decided in between. Load the form again.'
+          content: *problem
+  /api/v1/owner/complexes/{complexId}/photos:
+    parameters:
+      - $ref: '#/components/parameters/ComplexId'
+    post:
+      tags: [owner-settings]
+      operationId: uploadComplexPhoto
+      summary: Upload a photo for the form
+      description: JPG or PNG up to 10 MB. Nobody else sees it until the form with its id is saved.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, contentMediaType: application/octet-stream }
+      responses:
+        '201':
+          description: Stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid, description: For `photoIds`. }
+        '400':
+          description: '`Fields.FileTooLarge`, `Fields.FileTypeNotAllowed`'
+          content: *problem
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PricesForbidden' }
+        '404': { $ref: '#/components/responses/OwnNotFound' }
+        '409':
+          description: '`Fields.TooManyPhotos` — 20 uploaded ones are not used yet. Saving the form removes those that are not in it.'
+          content: *problem
+        '413': { description: The request is over 20 MB (no `code`). }
+        '429': { description: Over 30 uploads per minute (no body). Wait `Retry-After` seconds. }
+  /api/v1/owner/complexes/{complexId}/photos/{photoId}:
+    parameters:
+      - $ref: '#/components/parameters/ComplexId'
+      - name: photoId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [owner-settings]
+      operationId: getComplexPhoto
+      summary: A photo of the own complex
+      description: |
+        Visible and uploaded ones, also while the complex is hidden. Needs the `Authorization` header: load it with `fetch` and show a blob
+        URL. The public address `/fields/photos/{photoId}` has only photos that players see.
+      responses:
+        '200':
+          description: The file.
+          content:
+            image/jpeg: {}
+            image/png: {}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PricesForbidden' }
+        '404':
+          description: '`Fields.FileNotFound`'
+          content: *problem
+  /api/v1/owner/complexes/{complexId}/fields:
+    parameters:
+      - $ref: '#/components/parameters/ComplexId'
+    post:
+      tags: [owner-settings]
+      operationId: addField
+      summary: '"Meydança əlavə et" (O-07, O-09)'
+      description: |
+        No admin is needed. The field has no prices yet (`hasPrices: false`), so players see it only after its prices are saved in O-10: send
+        the owner there.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/FieldForm'
+                - type: object
+                  required: [requestId]
+                  properties:
+                    requestId: { type: string, format: uuid }
+      responses:
+        '201': { $ref: '#/components/responses/FieldSettings' }
+        '200': { $ref: '#/components/responses/FieldSettings' }
+        '400': { $ref: '#/components/responses/SettingsInvalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PricesForbidden' }
+        '404': { $ref: '#/components/responses/OwnNotFound' }
+        '409':
+          description: |
+            - `Fields.TooManyFields` — 20 per complex
+            - `Fields.RequestPayloadMismatch`
+          content: *problem
+  /api/v1/owner/fields/{fieldId}:
+    parameters:
+      - name: fieldId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [owner-settings]
+      operationId: getFieldSettings
+      summary: The form of O-09
+      responses:
+        '200': { $ref: '#/components/responses/FieldSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PricesForbidden' }
+        '404': { $ref: '#/components/responses/OwnNotFound' }
+    put:
+      tags: [owner-settings]
+      operationId: saveFieldSettings
+      summary: '"Yadda saxla" of O-09'
+      description: |
+        Applies at once. Name, size, surface and `isActive` can always change. `format` and `indoor` cannot while there are coming matches,
+        held slots or championship games: players have chosen by them. Own bookings do not matter. A field cannot be deleted, only switched off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/FieldForm'
+                - type: object
+                  required: [version, isActive]
+                  properties:
+                    version: { type: integer, description: From the last answer. }
+                    isActive: { type: boolean, description: '"Meydança aktivdir".' }
+      responses:
+        '200': { $ref: '#/components/responses/FieldSettings' }
+        '400': { $ref: '#/components/responses/SettingsInvalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PricesForbidden' }
+        '404': { $ref: '#/components/responses/OwnNotFound' }
+        '409':
+          description: |
+            - `Fields.FieldHasBookings` — another `format` or `indoor` while players have booked; nothing is saved
+            - `Fields.FieldChanged` — somebody saved in between, load the form again
+          content: *problem
+  /api/v1/owner/analytics:
+    get:
+      tags: [owner-analytics]
+      operationId: getAnalytics
+      summary: The numbers of O-14
+      description: |
+        The last `days` working days, today among them, compared with the same number of days before. As on O-04, the earlier period counts what
+        was booked and closed by this time so many days ago, so a day that is not over does not look worse.
+
+        - **Doluluq** and **Gözlənilən gəlir** are counted as on O-04 (`getNumbers`): matches, own bookings and games take time; income has
+          no games. Held slots and cancelled bookings do not count.
+        - **Closed time** is not for sale: it does not lower the occupancy. A booking that stayed inside counts.
+        - **Every past day** is counted with the opening hours, the prices and the switched-on fields of that day; a change counts from the day
+          it was made. This is known from `exactSince` on. For days before that the oldest known hours, prices and switch are used, so their
+          occupancy is an estimate. Bookings, income and no-shows are exact on every day.
+        - **Gəlməmə** is the share of the players who did not come among those who came or did not. Only matches where staff let players in; a
+          no-show is known 6 hours after the match.
+        - Time when an admin had hidden the complex counts as for sale, as on O-04.
+
+        The change of the income is a percentage, `(value - before) / before`; the changes of the two others are percentage points.
+      parameters:
+        - name: days
+          in: query
+          schema: { type: integer, enum: [7, 30, 90], default: 30 }
+        - name: complexId
+          in: query
+          description: 'Only this complex. Without it all complexes of the owner together ("bütün meydançalar").'
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The numbers.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Analytics' }
+        '400': { description: '`Validation.Days`', content: *problem }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PricesForbidden' }
+        '404': { $ref: '#/components/responses/ComplexNotFound' }
   /api/v1/admin/bookings/{id}/cancel:
     parameters:
       - $ref: '#/components/parameters/BookingId'
@@ -550,6 +809,22 @@ components:
     PricesNotFound:
       description: '`Fields.ComplexNotFound` or `Fields.FieldNotFound` — nothing like that of the caller.'
       content: *problem
+    OwnNotFound:
+      description: '`Fields.ComplexNotFound` or `Fields.FieldNotFound` — nothing like that of the caller.'
+      content: *problem
+    SettingsInvalid:
+      description: '`Validation.{Property}`'
+      content: *problem
+    ComplexSettings:
+      description: The form as it is now.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ComplexSettings' }
+    FieldSettings:
+      description: The field as it is now. For a new one 201, for a repeat of the same `requestId` 200.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/FieldSettings' }
     OwnSeries:
       description: 201 for a new booking, 200 for a repeat of the same `requestId`.
       content:
@@ -615,11 +890,12 @@ components:
   schemas:
     Field:
       type: object
-      required: [id, name, format]
+      required: [id, name, format, isActive]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, examples: ['Meydança №1'] }
         format: { type: string, enum: [5x5, 6x6, 7x7, 8x8, 11x11] }
+        isActive: { type: boolean, description: False while the owner has switched the field off. }
     Period:
       type: object
       required: [startsAt, endsAt]
@@ -845,7 +1121,7 @@ components:
         problem:
           type: [string, 'null']
           enum: [Taken, Closed, OutsideOpeningHours, null]
-          description: 'Null: free.'
+          description: 'Null: free. On a switched-off field every date is `Closed`.'
     ClosingPeriod:
       type: object
       required: [fieldId, startsAt, endsAt]
@@ -880,6 +1156,190 @@ components:
         from: { type: string, examples: ['20:00'], description: On the clock of the field. }
         to: { type: string, examples: ['24:00'], description: Up to 06:00 is the next day. }
         pricePerHourMinor: { type: [integer, 'null'], minimum: 100, maximum: 100000, multipleOf: 100, description: Whole AZN in qəpik. Null is not for sale. }
+    Amenity:
+      type: string
+      enum: [Shower, Parking, Lighting, ChangingRoom, Cafe, Stands]
+    OpenDay:
+      type: object
+      required: [day, opensAt, closesAt]
+      properties:
+        day: { type: string, enum: [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday] }
+        opensAt: { type: string, examples: ['08:00'], description: On the half hour. }
+        closesAt: { type: string, examples: ['24:00'], description: '`24:00` is midnight. A time up to `06:00` is the next day, and not later than that day opens.' }
+    ComplexLook:
+      type: object
+      description: What an admin reviews.
+      required: [name, address, district, latitude, longitude, photoIds]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        address: { type: string, minLength: 1, maxLength: 300, description: Without the district. }
+        district: { type: string, minLength: 1, maxLength: 60 }
+        latitude: { type: number, minimum: 38, maximum: 42 }
+        longitude: { type: number, minimum: 44, maximum: 51.5 }
+        photoIds: { type: array, maxItems: 10, uniqueItems: true, items: { type: string, format: uuid }, description: In this order; the first one is the cover. }
+    LookPart:
+      type: string
+      enum: [Name, Address, District, Location, Photos]
+    WaitingChange:
+      allOf:
+        - $ref: '#/components/schemas/ComplexLook'
+        - type: object
+          required: [id, sentAt, changed]
+          properties:
+            id: { type: string, format: uuid }
+            sentAt: { type: string, format: date-time }
+            changed: { type: array, items: { $ref: '#/components/schemas/LookPart' }, description: What differs from `visible`. }
+    ComplexSettings:
+      type: object
+      required: [id, version, companyName, status, hiddenUntil, hideReason, visible, waitingChange, rejection, amenities, hours, fields, outsideHours, freeCancellationHours]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer, description: Send it back when saving. }
+        companyName: { type: string }
+        status: { type: string, enum: [Active, Hidden], description: '`Hidden`: an admin has hidden the complex.' }
+        hiddenUntil: { type: [string, 'null'], format: date-time }
+        hideReason: { type: [string, 'null'] }
+        visible: { $ref: '#/components/schemas/ComplexLook' }
+        waitingChange:
+          description: '"Yenidən yoxlanılır".'
+          oneOf:
+            - $ref: '#/components/schemas/WaitingChange'
+            - type: 'null'
+        rejection:
+          description: The last change, when an admin has rejected it. Null again after the next change.
+          oneOf:
+            - allOf:
+                - $ref: '#/components/schemas/WaitingChange'
+                - type: object
+                  required: [reason, rejectedAt]
+                  properties:
+                    reason: { type: string }
+                    rejectedAt: { type: string, format: date-time }
+            - type: 'null'
+        amenities: { type: array, items: { $ref: '#/components/schemas/Amenity' } }
+        hours: { type: array, items: { $ref: '#/components/schemas/OpenDay' }, description: Monday first. A closed day is absent. }
+        fields:
+          type: array
+          description: In the order of the complex.
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Field'
+              - type: object
+                required: [hasPrices, hasHoursWithoutPrice]
+                properties:
+                  hasPrices: { type: boolean, description: 'False: players do not see the field. Send the owner to O-10.' }
+                  hasHoursWithoutPrice: { type: boolean, description: 'Some opening hours are not for sale, for example new ones.' }
+        outsideHours:
+          type: array
+          description: |
+            Coming bookings that do not fit into the opening hours, by time. They stay. Show them after the hours were shortened; the owner
+            can cancel a match or an own booking in the calendar.
+          items:
+            type: object
+            required: [bookingId, fieldId, kind, startsAt, endsAt]
+            properties:
+              bookingId: { type: string, format: uuid }
+              fieldId: { type: string, format: uuid }
+              kind: { type: string, enum: [Held, Match, Own, Game] }
+              startsAt: { type: string, format: date-time }
+              endsAt: { type: string, format: date-time }
+        freeCancellationHours: { type: integer, description: '"24 saat" of "Ləğv qaydası". The same for the whole platform.' }
+    FieldForm:
+      type: object
+      required: [name, format, surface, indoor]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        format: { type: string, enum: [5x5, 6x6, 7x7, 8x8, 11x11] }
+        surface: { type: string, enum: [ArtificialGrass, NaturalGrass, Parquet, Rubber] }
+        indoor: { type: boolean }
+        lengthMeters: { type: [integer, 'null'], minimum: 10, maximum: 150 }
+        widthMeters: { type: [integer, 'null'], minimum: 10, maximum: 150 }
+    FieldSettings:
+      allOf:
+        - $ref: '#/components/schemas/FieldForm'
+        - type: object
+          required: [id, complexId, complexName, version, isActive, canChangeFormat, hasPrices, priceFromMinor, priceToMinor, minBookingMinutes, slotStepMinutes]
+          properties:
+            id: { type: string, format: uuid }
+            complexId: { type: string, format: uuid }
+            complexName: { type: string }
+            version: { type: integer, description: Send it back when saving. }
+            isActive: { type: boolean }
+            canChangeFormat: { type: boolean, description: 'False while players have booked: disable `format` and `indoor`.' }
+            hasPrices: { type: boolean }
+            priceFromMinor: { type: [integer, 'null'], format: int64, description: '"30 – 65 AZN / saat". Null without prices.' }
+            priceToMinor: { type: [integer, 'null'], format: int64 }
+            minBookingMinutes: { type: integer, description: Read only. }
+            slotStepMinutes: { type: integer, description: Read only. }
+    Analytics:
+      type: object
+      required: [from, to, exactSince, occupancyPercent, expectedIncomeMinor, noShows, heatMap, weeks, serverTime]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date, description: Today. }
+        exactSince:
+          type: [string, 'null']
+          format: date
+          description: |
+            From this day on the occupancy uses the hours, prices and switch that were really in force. Earlier days use the oldest known
+            ones. With several complexes the latest day. Null without complexes. Compare it with `from` and show a note when it is later.
+        occupancyPercent:
+          type: object
+          required: [value, before]
+          properties:
+            value: { type: [integer, 'null'], description: Null when nothing was for sale. }
+            before: { type: [integer, 'null'] }
+        expectedIncomeMinor:
+          type: object
+          required: [value, before]
+          properties:
+            value: { type: integer, format: int64 }
+            before: { type: integer, format: int64, description: 'With 0 show no change.' }
+        noShows:
+          type: object
+          required: [percent, percentBefore, count, players]
+          properties:
+            percent: { type: [number, 'null'], description: 'One decimal, "1,8%". Null without players.' }
+            percentBefore: { type: [number, 'null'] }
+            count: { type: integer, description: Players who did not come. }
+            players: { type: integer, description: Players who came or did not. }
+        heatMap:
+          type: object
+          required: [columns, rows]
+          description: Occupancy by weekday and two hours.
+          properties:
+            columns:
+              type: array
+              description: From the first opening to the last closing, also after midnight. Those hours belong to the evening before.
+              items:
+                type: object
+                required: [from, to]
+                properties:
+                  from: { type: string, examples: ['22:00', '00:00'] }
+                  to: { type: string, examples: ['24:00', '02:00'] }
+            rows:
+              type: array
+              description: Monday first, always seven.
+              items:
+                type: object
+                required: [day, percents]
+                properties:
+                  day: { type: string, enum: [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday] }
+                  percents: { type: array, items: { type: [integer, 'null'] }, description: One per column. Null when nothing was for sale or booked. }
+        weeks:
+          type: array
+          description: |
+            Expected income of whole weeks, Monday to Sunday, that touch the period. The first one can begin before `from` and the last one
+            ends after today, so their sum can be more than the card.
+          items:
+            type: object
+            required: [from, to, incomeMinor, isCurrent]
+            properties:
+              from: { type: string, format: date, description: '"12 okt".' }
+              to: { type: string, format: date }
+              incomeMinor: { type: integer, format: int64 }
+              isCurrent: { type: boolean, description: '"Davam edən həftə": with the bookings of its coming days.' }
+        serverTime: { type: string, format: date-time }
     Problem:
       type: object
       required: [title, status, code]

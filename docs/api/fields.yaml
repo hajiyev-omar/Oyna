@@ -3,14 +3,24 @@ info:
   title: Oyna — fields
   version: 1.0.0
   description: |
-    Field applications (O-02, O-03), their review (A-03, A-04), all complexes (A-05) and the fields players can book.
+    Field applications (O-02, O-03), their review (A-03, A-04), changes of complexes for the admin (A-03), all complexes (A-05), the complexes
+    of an owner (O-07) and the fields players can book. The forms of O-08 and O-09 are in `owner.yaml`.
 
     **Application**: `Draft` → `Submitted` → `Approved` or `Rejected`. A rejected one can be edited and submitted again
     under the same number. While it is `Submitted` or `Approved` nothing in it changes. One open application per user;
-    after an approval the next `PUT /mine` starts a new one, for another complex.
+    after an approval the next `PUT /mine` starts a new one, for another complex ("Yeni kompleks" of O-07). Company data and documents are
+    asked again.
 
     **Approval** creates the complex and its fields and gives the applicant the role `Owner`. The role arrives a moment
     later: the client gets one 401, refreshes and has it (see `auth.yaml`).
+
+    **A change of a complex** (name, address, district, point, photos) waits for an admin; players see the old data until it is approved.
+    `GET /admin/complex-changes` is the tab "Dəyişikliklər". It is approved or rejected as a whole. When the owner saves another one meanwhile,
+    the old id is over: deciding it is 409 `Fields.ChangeNotWaiting`, as for the second of two admins. Coming matches and games get the
+    new name and address a moment after the approval.
+
+    **What players find**: fields of complexes that are not hidden, switched on and with a price in the opening hours. All others are
+    404 `Fields.FieldNotFound`.
 
     **Files**: PDF, JPG or PNG up to 10 MB for documents, JPG or PNG for photos. The type is read from the content, not
     from the name. Documents are for the applicant and the admin only; they need the `Authorization` header, so load
@@ -21,7 +31,6 @@ info:
     **Not available yet**, the API does not send placeholders:
     - the tax-office check of the VÖEN, a push or SMS about the decision;
     - rating, reviews and complaints of a complex ("★ 4,8", "126 rəy");
-    - changes of an approved complex (the tab "Dəyişikliklər" of A-03, screens O-07 to O-09; prices are in `owner.yaml`);
     - the card "Növbəti oyununuz" of M-11 (module Matches).
 
     **Finding a field** (M-11 to M-14). `GET /fields` is the list, `GET /fields/map` the points with the same filters,
@@ -251,6 +260,107 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/ApplicationNotFound' }
         '409': { $ref: '#/components/responses/NotSubmitted' }
+  /api/v1/admin/complex-changes:
+    get:
+      tags: [admin-fields]
+      operationId: listComplexChanges
+      summary: Changes of complexes, "Dəyişikliklər" of A-03
+      description: '`total` of `Waiting` is the number on the tab. It is `fields.waitingChanges` of the dashboard.'
+      parameters:
+        - name: tab
+          in: query
+          description: '`Waiting` — oldest first. `Archive` — approved and rejected, newest first. Replaced and withdrawn ones are in no list.'
+          schema: { type: string, enum: [Waiting, Archive], default: Waiting }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, pageSize, total]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ChangeItem' } }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/admin/complex-changes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [admin-fields]
+      operationId: getComplexChange
+      summary: Old and new side by side
+      responses:
+        '200':
+          description: The change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Change' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ChangeNotFound' }
+  /api/v1/admin/complex-changes/{id}/photos/{photoId}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - name: photoId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [admin-fields]
+      operationId: getComplexChangePhoto
+      summary: An old or a new photo of the change
+      description: |
+        Needs the `Authorization` header: load it with `fetch` and show a blob URL. Photos that are not used any more are deleted, so in the
+        archive this can be 404.
+      responses:
+        '200': { $ref: '#/components/responses/Bytes' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/FileNotFound' }
+  /api/v1/admin/complex-changes/{id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-fields]
+      operationId: approveComplexChange
+      summary: Approve the whole change
+      description: No body. Players see the new data at once.
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ChangeNotFound' }
+        '409': { $ref: '#/components/responses/ChangeNotWaiting' }
+  /api/v1/admin/complex-changes/{id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [admin-fields]
+      operationId: rejectComplexChange
+      summary: Reject the whole change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 500, description: Shown to the owner as is. }
+      responses:
+        '204': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ChangeNotFound' }
+        '409': { $ref: '#/components/responses/ChangeNotWaiting' }
   /api/v1/admin/complexes:
     get:
       tags: [admin-fields]
@@ -411,7 +521,7 @@ paths:
               schema: { $ref: '#/components/schemas/FieldHours' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '404':
-          description: '`Fields.FieldNotFound` — no such field, or it is hidden.'
+          description: '`Fields.FieldNotFound` — no such field, or players cannot see it.'
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -430,7 +540,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/FieldCard' }
         '404':
-          description: '`Fields.FieldNotFound` — no such field, or it is hidden.'
+          description: '`Fields.FieldNotFound` — no such field, or players cannot see it.'
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -438,8 +548,11 @@ paths:
     get:
       tags: [owner-complexes]
       operationId: listMyComplexes
-      summary: The complexes of the caller, by name (the selector of O-11)
-      description: Hidden ones too.
+      summary: The complexes of the caller, by name (O-07 and the selector of O-11)
+      description: |
+        Hidden ones too. A new complex that an admin has not approved yet is not here: see `GET /field-applications/mine`.
+
+        The chip of O-07: `Hidden` — hidden by an admin; otherwise with `waitingChange` "Yenidən yoxlanılır"; otherwise "Təsdiqlənib".
       responses:
         '200':
           description: All of them.
@@ -459,6 +572,43 @@ paths:
                         name: { type: string }
                         address: { type: string }
                         fieldCount: { type: integer }
+                        district: { type: string }
+                        status: { $ref: '#/components/schemas/ComplexStatus' }
+                        hiddenUntil: { type: [string, 'null'], format: date-time, description: 'With `Hidden`: null means until shown again.' }
+                        hideReason: { type: [string, 'null'] }
+                        photoId: { type: [string, 'null'], format: uuid, description: 'The cover: `/owner/complexes/{id}/photos/{photoId}` of `owner.yaml`.' }
+                        fields:
+                          type: array
+                          description: In the order of the complex, switched-off ones too.
+                          items:
+                            type: object
+                            required: [id, name, format, indoor, isActive, hasPrices]
+                            properties:
+                              id: { type: string, format: uuid }
+                              name: { type: string }
+                              format: { $ref: '#/components/schemas/Format' }
+                              indoor: { type: boolean }
+                              isActive: { type: boolean }
+                              hasPrices: { type: boolean, description: 'False: players do not see it until O-10 is saved.' }
+                        waitingChange:
+                          oneOf:
+                            - type: object
+                              required: [id, sentAt, changed]
+                              properties:
+                                id: { type: string, format: uuid }
+                                sentAt: { type: string, format: date-time }
+                                changed: { type: array, items: { $ref: '#/components/schemas/LookPart' }, description: '"Ünvan dəyişikliyi moderatorda".' }
+                            - type: 'null'
+                        rejection:
+                          description: The last change, when it was rejected.
+                          oneOf:
+                            - type: object
+                              required: [rejectedAt, reason, changed]
+                              properties:
+                                rejectedAt: { type: string, format: date-time }
+                                reason: { type: string }
+                                changed: { type: array, items: { $ref: '#/components/schemas/LookPart' } }
+                            - type: 'null'
         '401': { description: 'No, expired or ended access token (no body). Refresh once and retry.' }
         '403': { description: The caller does not have the role `Owner` (no body). }
   /api/v1/fields/photos/{photoId}:
@@ -630,6 +780,17 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    ChangeNotFound:
+      description: '`Fields.ChangeNotFound`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ChangeNotWaiting:
+      description: |
+        `Fields.ChangeNotWaiting` — decided by another admin, or the owner has replaced or withdrawn it. Read the list again.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     FileNotFound:
       description: '`Fields.FileNotFound` — no such file, or it is not for the caller.'
       content:
@@ -649,6 +810,46 @@ components:
     ComplexStatus:
       type: string
       enum: [Active, Hidden]
+    LookPart:
+      type: string
+      enum: [Name, Address, District, Location, Photos]
+    ComplexLook:
+      type: object
+      required: [name, address, district, latitude, longitude, photoIds]
+      properties:
+        name: { type: string }
+        address: { type: string }
+        district: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+        photoIds: { type: array, items: { type: string, format: uuid }, description: 'In order. Bytes: `/admin/complex-changes/{id}/photos/{photoId}`.' }
+    ChangeItem:
+      type: object
+      required: [id, complexId, complexName, companyName, district, changed, status, sentAt, decidedAt]
+      properties:
+        id: { type: string, format: uuid }
+        complexId: { type: string, format: uuid }
+        complexName: { type: string, description: As players saw it when the change was sent. }
+        companyName: { type: string }
+        district: { type: string }
+        changed: { type: array, items: { $ref: '#/components/schemas/LookPart' } }
+        status: { $ref: '#/components/schemas/ChangeStatus' }
+        sentAt: { type: string, format: date-time }
+        decidedAt: { type: [string, 'null'], format: date-time }
+    ChangeStatus:
+      type: string
+      enum: [Waiting, Approved, Rejected, Replaced, Withdrawn]
+      description: '`Replaced` — the owner has sent another one. `Withdrawn` — the owner has taken it back.'
+    Change:
+      allOf:
+        - $ref: '#/components/schemas/ChangeItem'
+        - type: object
+          required: [ownerId, old, new, reason]
+          properties:
+            ownerId: { type: string, format: uuid, description: 'The user card of `admin-users.yaml`.' }
+            old: { $ref: '#/components/schemas/ComplexLook' }
+            new: { $ref: '#/components/schemas/ComplexLook' }
+            reason: { type: [string, 'null'], description: Of a rejection. }
     Format:
       type: string
       enum: [5x5, 6x6, 7x7, 8x8, 11x11]
@@ -795,6 +996,7 @@ components:
               status: { $ref: '#/components/schemas/ComplexStatus' }
               hiddenUntil: { type: [string, 'null'], format: date-time, description: 'With `Hidden`: null means until shown again.' }
               hideReason: { type: [string, 'null'] }
+              waitingChangeId: { type: [string, 'null'], format: uuid, description: '"Dəyişiklik yoxlanılır": show it instead of "Aktiv". With `Hidden` show "Gizlədilib".' }
         page: { type: integer }
         pageSize: { type: integer }
         total: { type: integer, description: Complexes that match. }
@@ -940,7 +1142,8 @@ components:
           description: |
             Fields.ApplicationNotFound, Fields.ApplicationLocked, Fields.ApplicationIncomplete,
             Fields.ApplicationNotSubmitted, Fields.FileTooLarge, Fields.FileTypeNotAllowed, Fields.TooManyPhotos,
-            Fields.FileNotFound, Fields.ComplexNotFound, Fields.FieldNotFound, Validation.{Property}.
+            Fields.FileNotFound, Fields.ComplexNotFound, Fields.FieldNotFound, Fields.ChangeNotFound, Fields.ChangeNotWaiting,
+            Validation.{Property}.
         detail: { type: string, description: 'English text for logs. Do not show it; localise by code.' }
         missing:
           type: array
