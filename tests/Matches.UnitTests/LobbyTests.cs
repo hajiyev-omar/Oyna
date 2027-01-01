@@ -33,6 +33,11 @@ public sealed class LobbyTests
         return lobby;
     }
 
+    /// <summary>The apps have a text for each of these. A new reason of a cancellation goes to a new field, not in here.</summary>
+    [Fact]
+    public void The_reasons_should_be_the_ones_that_the_apps_know() =>
+        Enum.GetNames<CancelReason>().ShouldBe(["ByCaptain", "NotGathered", "ByOwner", "ByAdmin", "HoldExpired"]);
+
     [Fact]
     public void Places_should_be_given_from_the_lowest_and_never_more_than_there_are()
     {

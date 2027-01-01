@@ -122,6 +122,16 @@ public static class AccessModule
             cancellationToken);
     }
 
+    /// <summary>Before the host of the --seed step starts: the seeded matches that are over give nobody a no-show any more.</summary>
+    public static async Task SettleSeededMatchesAsync(this IServiceProvider services, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        await DevelopmentSeed.SettleAsync(
+            scope.ServiceProvider.GetRequiredService<AccessDbContext>(),
+            scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
+            cancellationToken);
+    }
+
     /// <summary>Applies pending migrations of this module. Called only from the separate --migrate step.</summary>
     public static async Task MigrateAccessAsync(this IServiceProvider services, CancellationToken cancellationToken)
     {

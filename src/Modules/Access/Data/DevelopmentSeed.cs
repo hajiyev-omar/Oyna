@@ -38,8 +38,8 @@ internal static class DevelopmentSeed
         await StaffAsync(db, complexes[0].Id, ManagerPhone, "Aynur", StaffRole.Manager, ownerId, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
-        // The players of a demo that nobody scanned should not be blocked by the next one.
-        await db.NoShows.Where(n => playerIds.Contains(n.PlayerId)).ExecuteDeleteAsync(cancellationToken);
+        // The players of a demo that nobody scanned should not be blocked by the next one. See also SettleAsync.
+        await db.NoShows.Where(n => playerIds.Contains(n.PlayerId) && n.VoidedAt == null).ExecuteDeleteAsync(cancellationToken);
 
         var fieldIds = complexes.SelectMany(c => c.Fields).Select(f => f.Id).ToList();
         foreach (var match in await matches.FindRostersAsync(fieldIds, now.AddDays(-1), now.AddDays(90), cancellationToken))
@@ -68,6 +68,23 @@ internal static class DevelopmentSeed
             }));
             await db.SaveChangesAsync(cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// Before the seed step starts its host: that runs every check that is overdue, and the matches of a few demos together would block their
+    /// players. A no-show that was taken back already is not written again and does not count.
+    /// </summary>
+    public static Task SettleAsync(AccessDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        now = now.ToUniversalTime();
+        return db.Database.ExecuteSqlAsync($"""
+            INSERT INTO access.no_shows (match_id, player_id, starts_at, recorded_at, voided_at)
+            SELECT DISTINCT t.match_id, t.player_id, t.starts_at, {now}, {now} FROM access.tickets t
+            WHERE t.booking_id::text LIKE {"5eed0000-0000-4000-c000-00%"} AND t.starts_at < {now.AddHours(-1)}
+              AND NOT EXISTS (SELECT 1 FROM access.check_ins c
+                              WHERE c.booking_id = t.booking_id AND c.player_id = t.player_id AND c.status = 'Confirmed')
+            ON CONFLICT DO NOTHING
+            """, cancellationToken);
     }
 
     private static async Task TicketsAsync(

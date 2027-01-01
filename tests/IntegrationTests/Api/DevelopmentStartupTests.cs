@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
+using Access;
+using Access.Data;
 using Api.Database;
 using Bookings.Contracts;
 using Bookings.Features.Owner;
@@ -11,6 +13,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Shouldly;
+using Wolverine;
 
 namespace IntegrationTests.Api;
 
@@ -224,6 +227,32 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
         {
             await using var command = postgres.DataSource.CreateCommand(sql);
             return await command.ExecuteScalarAsync();
+        }
+    }
+
+    /// <summary>Demos of several evenings: their checks are all overdue when the next seed starts the host.</summary>
+    [Fact]
+    public async Task A_seeded_match_that_is_over_should_give_nobody_a_no_show()
+    {
+        await using var factory = new DevelopmentFactory(postgres, files.Settings);
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var booking = await ScalarAsync<Guid>("""
+            SELECT booking_id FROM matches.matches WHERE booking_id::text LIKE '5eed0000-0000-4000-c000-0050%' ORDER BY starts_at DESC LIMIT 1
+            """);
+
+        await DevelopmentSeed.SettleAsync(
+            scope.ServiceProvider.GetRequiredService<AccessDbContext>(), DateTimeOffset.UtcNow.AddHours(3), CancellationToken.None);
+        await scope.ServiceProvider.GetRequiredService<IMessageBus>().InvokeAsync(new AccessModule.NoShowCheck(booking));
+
+        var noShows = $"access.no_shows n JOIN matches.matches m ON m.id = n.match_id WHERE m.booking_id = '{booking}'";
+        (await ScalarAsync<long>($"SELECT count(*) FROM {noShows}")).ShouldBe(7, "three of ten are in");
+        (await ScalarAsync<long>($"SELECT count(*) FROM {noShows} AND n.voided_at IS NULL")).ShouldBe(0);
+
+        async Task<T> ScalarAsync<T>(string sql)
+        {
+            await using var command = postgres.DataSource.CreateCommand(sql);
+            return (T)(await command.ExecuteScalarAsync())!;
         }
     }
 

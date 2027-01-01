@@ -84,6 +84,23 @@ public sealed class GameSlotTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_game_should_not_get_an_hour_that_the_owner_has_closed()
+    {
+        var (game, field, at) = (Guid.NewGuid(), Guid.NewGuid(), Now.AddDays(2));
+        await ScalarAsync($"""
+            INSERT INTO bookings.closings (id, field_id, period, reason, created_by, created_at)
+            VALUES (gen_random_uuid(), '{field}', tstzrange('{at.AddMinutes(30):O}', '{at.AddHours(5):O}'),
+                'Repair', gen_random_uuid(), now()) RETURNING 1
+            """);
+
+        await RequestAsync(game, 1, field, at);
+        await RequestAsync(game, 2, field, at.AddMinutes(-30));
+
+        (await GameSlotEventsHandler.WaitForAsync(game, 2)).ShouldBe(["1 SlotTaken", "2 Taken"], ignoreOrder: true);
+        (await BookingsAsync(field)).ShouldBe("Championship Confirmed");
+    }
+
+    [Fact]
     public async Task Repeated_and_late_messages_should_do_nothing()
     {
         var (game, field, at) = (Guid.NewGuid(), Guid.NewGuid(), Now.AddDays(2));
