@@ -22,7 +22,9 @@ internal sealed record TestMatch(Guid Id, Guid BookingId, Guid FieldId, TestPlay
 /// The real Api with all modules on a fake clock; only Fields is a stand-in, so every slot is open. Timers never fire by
 /// themselves: Wolverine waits for the real clock, and tests send the messages.
 /// </summary>
-internal sealed class MatchHarness(PostgresFixture postgres, Dictionary<string, string?>? moreSettings = null) : IAsyncDisposable
+/// <param name="realFields">For complexes with hours and prices in the database.</param>
+internal sealed class MatchHarness(
+    PostgresFixture postgres, Dictionary<string, string?>? moreSettings = null, bool realFields = false) : IAsyncDisposable
 {
     public const string MatchesUrl = "/api/v1/matches";
     public const string Holds = "/api/v1/bookings/holds";
@@ -41,7 +43,8 @@ internal sealed class MatchHarness(PostgresFixture postgres, Dictionary<string, 
             ["RateLimiting:SlotHoldsPerMinute"] = "100000",
             ["RateLimiting:ScansPerMinute"] = "100000",
         },
-        clock: Clock);
+        clock: Clock,
+        realFields: realFields);
 
     public DateTimeOffset Now => Clock.GetUtcNow();
 

@@ -155,6 +155,29 @@ public sealed class GamesTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_owner_should_see_whose_game_it_is_and_not_cancel_it()
+    {
+        var teams = await _harness.TeamsAsync(4);
+        var id = await _harness.RunningAsync(teams, PlayOff);
+        var field = await _harness.PlannedAsync(id, 1, At(2));
+        var (owner, complex) = (Guid.NewGuid(), new ComplexCard(Guid.NewGuid(), "Arena", "Küç. 1", [new ComplexField(field, "№1", "5x5", 1)]));
+        _harness.Api.Fields.Owned[owner] = [complex];
+        var client = _harness.Api.ClientFor(owner, Roles.Owner);
+        var booking = await _harness.ScalarAsync<Guid>($"SELECT id FROM bookings.bookings WHERE field_id = '{field}'");
+
+        var view = await JsonOf(await client.GetAsync($"/api/v1/owner/bookings/{booking}"));
+
+        (TextOf(view, "kind"), TextOf(view, "canCancel")).ShouldBe(("Game", "False"));
+        TextOf(view.GetProperty("game"), "championshipName").ShouldBe(
+            await _harness.ScalarAsync<string>($"SELECT name_az FROM championships.championships WHERE id = '{id}'"));
+        new[] { TextOf(view.GetProperty("game"), "teamA"), TextOf(view.GetProperty("game"), "teamB") }
+            .ShouldAllBe(name => name.Length > 0);
+        await ShouldFailAsync(
+            await client.PostAsJsonAsync($"/api/v1/owner/bookings/{booking}/cancel", new { reason = "Closed for repair" }),
+            HttpStatusCode.Conflict, "Bookings.ChampionshipGame");
+    }
+
+    [Fact]
     public async Task A_wrong_field_or_time_should_be_refused_at_once()
     {
         var id = await _harness.RunningAsync(await _harness.TeamsAsync(4), PlayOff);

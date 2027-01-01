@@ -2,6 +2,7 @@ using Bookings.Consumers;
 using Bookings.Contracts;
 using Bookings.Data;
 using Bookings.Facade;
+using Bookings.Features.Owner;
 using Bookings.Timers;
 using Championships.Contracts;
 using Common.Endpoints;
@@ -44,6 +45,10 @@ public static class BookingsModule
         services.AddScoped<IBookingsQueries, BookingsQueries>();
         services.AddScoped<HoldExpiry>();
         services.AddScoped<BookingTransitions>();
+        services.AddScoped<BookingCancellation>();
+        services.AddScoped<OwnerGate>();
+        services.AddScoped<OccupiedTime>();
+        services.AddScoped<OwnDates>();
         services.AddScoped<HoldExpiredTimer>();
         services.AddScoped<BookingEndedTimer>();
         services.AddScoped<MatchEventsConsumer>();
