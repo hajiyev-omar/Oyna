@@ -14,11 +14,12 @@ namespace IntegrationTests.Owner;
 /// A real complex, open from 10:00 to 02:00, with two fields of 60 and 90 AZN an hour, its owner, manager and scanner, and the owner and the
 /// manager of another complex. It is noon in Baku.
 /// </summary>
-internal sealed class OwnerHarness(PostgresFixture postgres) : IAsyncDisposable
+/// <param name="settings">With those of <c>FilesFixture</c> for photos.</param>
+internal sealed partial class OwnerHarness(PostgresFixture postgres, Dictionary<string, string?>? settings = null) : IAsyncDisposable
 {
     public const string Panel = "/api/v1/owner";
 
-    public MatchHarness Matches { get; } = new(postgres, realFields: true);
+    public MatchHarness Matches { get; } = new(postgres, settings, realFields: true);
 
     public Complex Complex { get; private set; } = null!;
 

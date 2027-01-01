@@ -1,13 +1,14 @@
 using Bookings.Contracts;
 using Bookings.Data;
 using Bookings.Domain;
+using Bookings.Features.Owner;
 using Common.Text;
 using Microsoft.EntityFrameworkCore;
 using NpgsqlTypes;
 
 namespace Bookings.Facade;
 
-internal sealed class BookingsQueries(BookingsDbContext db, TimeProvider clock) : IBookingsQueries
+internal sealed class BookingsQueries(BookingsDbContext db, OccupiedTime occupied, TimeProvider clock) : IBookingsQueries
 {
     public async Task<IReadOnlyList<BusyPeriod>> GetBusyPeriodsAsync(
         IReadOnlyCollection<Guid> fieldIds, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
@@ -45,6 +46,14 @@ internal sealed class BookingsQueries(BookingsDbContext db, TimeProvider clock) 
         var now = clock.GetUtcNow();
         return ToHold(await db.Bookings.AsNoTracking().SingleOrDefaultAsync(
             b => b.HeldBy == playerId && b.Status == BookingStatus.Held && b.HoldExpiresAt > now, cancellationToken));
+    }
+
+    public async Task<IReadOnlyList<ComingBooking>> GetComingAsync(
+        IReadOnlyCollection<Guid> fieldIds, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var live = await occupied.ReadAsync(fieldIds, new Span(now, now.AddYears(5)), now, cancellationToken);
+        return [.. live.Select(b => new ComingBooking(b.Booking.Id, b.Booking.FieldId, b.Kind, b.Booking.StartsAt, b.Booking.EndsAt))];
     }
 
     public async Task<BookingStats> GetStatsAsync(DateTimeOffset now, CancellationToken cancellationToken)

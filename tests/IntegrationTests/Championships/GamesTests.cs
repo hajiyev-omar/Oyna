@@ -115,6 +115,31 @@ public sealed class GamesTests(PostgresFixture postgres) : IAsyncLifetime
                 $"SELECT count(*) FROM championships.admin_actions WHERE game_id = '{game}' AND admin_id = '{_harness.AdminId}'")).ShouldBe(3);
     }
 
+    /// <summary>The complexes of a championship are its own, so one that is renamed is found by the complex.</summary>
+    [Fact]
+    public async Task Coming_games_should_follow_a_new_name_of_their_field_and_played_ones_should_not()
+    {
+        var id = await _harness.RunningAsync(await _harness.TeamsAsync(4), PlayOff);
+        var field = await _harness.PlannedAsync(id, 1, At(2));
+        await JsonOf(await _harness.PlanAsync(id, 2, field, At(30)));
+        await _harness.SettledAsync(id, 2);
+        _harness.Clock.Advance(TimeSpan.FromHours(4));
+        var card = (await _harness.Api.Fields.GetFieldCardAsync(field, CancellationToken.None))!;
+        _harness.Api.Fields.Cards[field] = card with { Name = "Meydança №7", ComplexName = "Yeni Arena" };
+        var renamed = new FieldDetailsChangedV1(Guid.NewGuid(), _harness.Clock.GetUtcNow(), 1, card.ComplexId, field);
+
+        await _harness.Api.Services.GetRequiredService<IMessageBus>().InvokeAsync(renamed);
+        await _harness.Api.Services.GetRequiredService<IMessageBus>().InvokeAsync(renamed);   // a repeat
+
+        (await NamesAsync(1), await NamesAsync(2)).ShouldBe(("Test Arena, Meydança №1", "Yeni Arena, Meydança №7"));
+
+        async Task<string> NamesAsync(int number)
+        {
+            var slot = (await _harness.GameAsync(id, number)).GetProperty("slot");
+            return $"{TextOf(slot, "complexName")}, {TextOf(slot, "fieldName")}";
+        }
+    }
+
     [Fact]
     public async Task An_hour_of_a_player_should_be_refused_and_the_old_one_kept()
     {

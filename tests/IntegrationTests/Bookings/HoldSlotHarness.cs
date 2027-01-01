@@ -3,6 +3,7 @@ using Access;
 using Api.Messaging;
 using Bookings;
 using Bookings.Features;
+using Championships.Contracts;
 using Common.Messaging;
 using Fields.Contracts;
 using Matches;
@@ -77,8 +78,11 @@ internal sealed class FakeFieldsQueries : IFieldsQueries
         return new FieldSlotQuote(Status, OwnerId, PriceMinor);
     }
 
+    /// <summary>Fields with names of their own.</summary>
+    public ConcurrentDictionary<Guid, FieldCard> Cards { get; } = new();
+
     public Task<FieldCard?> GetFieldCardAsync(Guid fieldId, CancellationToken cancellationToken) =>
-        Task.FromResult<FieldCard?>(new FieldCard(
+        Task.FromResult<FieldCard?>(Cards.GetValueOrDefault(fieldId) ?? new FieldCard(
             ComplexOf(fieldId).Id, "Meydança №1", "Test Arena", "Test küç. 1", "Yasamal", Latitude, Longitude, Format, Indoor: true));
 
     /// <summary>Every field belongs to it, unless a test says otherwise.</summary>
@@ -176,6 +180,14 @@ internal sealed class FakeMatchesQueries : IMatchesQueries
     public Task<int> CountOpenDisputesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 }
 
+/// <summary>Stands in for the Championships module: there are no games.</summary>
+internal sealed class NoChampionships : IChampionshipsQueries
+{
+    public Task<IReadOnlyDictionary<Guid, GameCard>> GetGamesAsync(
+        IReadOnlyCollection<Guid> gameIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, GameCard>>(new Dictionary<Guid, GameCard>());
+}
+
 /// <summary>
 /// The real handler pipeline (validation and logging decorators included) over real PostgreSQL, with a fake clock and a
 /// fake Fields, Settings and Matches, inside a started Wolverine host configured exactly like Api. The test assembly's
@@ -204,6 +216,7 @@ internal sealed class HoldSlotHarness : IAsyncDisposable
             .AddAccess(builder.Configuration)   // Matches asks it who has entered
             .AddMatches(builder.Configuration)   // Api's handlers of booking events belong to it
             .AddSingleton<IMatchesQueries>(Matches)
+            .AddSingleton<IChampionshipsQueries>(new NoChampionships())
             .AddHandlerDecorators();
         builder.UseWolverine(options =>
         {

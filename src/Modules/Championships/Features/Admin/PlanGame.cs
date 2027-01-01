@@ -60,7 +60,13 @@ internal static class PlanGame
 
             var result = await store.ChangeAsync(
                 command.Id,
-                (tournament, now) => tournament.Plan(tournament.Find(command.GameId)!, slot, command.AdminId, now),
+                async (tournament, now) =>
+                {
+                    // The names are copied under the lock, where FieldDetailsConsumer also writes them: a new one cannot pass between the two.
+                    var named = (await fields.GetFieldCardAsync(command.FieldId, cancellationToken))!;
+                    return tournament.Plan(
+                        tournament.Find(command.GameId)!, slot with { FieldName = named.Name, ComplexName = named.ComplexName }, command.AdminId, now);
+                },
                 cancellationToken);
             return result.IsFailure ? result.Error : await views.AdminOneAsync(command.Id, command.GameId, cancellationToken);
         }

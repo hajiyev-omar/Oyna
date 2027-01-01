@@ -14,6 +14,14 @@ internal sealed record LiveBooking(Booking Booking, BookedMatch? Match)
 
     /// <summary>A hold without a match. With one it is only waiting for the event that confirms it.</summary>
     public bool IsHold => Booking.Status == BookingStatus.Held && Match is null;
+
+    /// <summary>Held, Match, Own or Game.</summary>
+    public string Kind => Booking.Kind switch
+    {
+        BookingKind.Own => "Own",
+        BookingKind.Championship => "Game",
+        _ => IsHold ? "Held" : "Match",
+    };
 }
 
 /// <summary>The bookings of fields as they are now, also when an event or a timer is still on its way.</summary>

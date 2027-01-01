@@ -81,8 +81,6 @@ internal static class CreateMatch
                 return MatchesErrors.HoldNotFound;
             }
 
-            var card = await fields.GetFieldCardAsync(hold.FieldId, cancellationToken)
-                       ?? throw new InvalidOperationException($"Booking {hold.BookingId} has no field.");
             var platform = await settings.GetCurrentAsync(cancellationToken);
 
             // The locks of HoldSlot and of the HoldExpired timer: nobody expires the hold between the check and the commit,
@@ -107,6 +105,10 @@ internal static class CreateMatch
             {
                 return MatchesErrors.HoldExpired;
             }
+
+            // Copied under the lock of the field, where FieldDetailsConsumer also writes: a new name cannot pass between the two.
+            var card = await fields.GetFieldCardAsync(hold.FieldId, cancellationToken)
+                       ?? throw new InvalidOperationException($"Booking {hold.BookingId} has no field.");
 
             // No limits here: the hold has already been counted as a match of this player.
             var match = Match.Create(

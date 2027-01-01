@@ -269,6 +269,13 @@ namespace Fields.Data.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("new");
 
+                    b.Property<long>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("number");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Number"));
+
                     b.Property<string>("Old")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -296,7 +303,7 @@ namespace Fields.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_complex_changes");
 
-                    b.HasIndex(new[] { "ComplexId", "SentAt" }, "ix_complex_changes_complex")
+                    b.HasIndex(new[] { "ComplexId", "Number" }, "ix_complex_changes_complex")
                         .HasDatabaseName("ix_complex_changes_complex");
 
                     b.HasIndex(new[] { "Status", "SentAt" }, "ix_complex_changes_status")

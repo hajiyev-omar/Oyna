@@ -61,7 +61,9 @@ internal static class GetFile
         }
     }
 
-    private static IResult Send(HttpContext http, Response file, string cacheControl)
+    public const string Private = "private, no-store";
+
+    public static IResult Send(HttpContext http, Response file, string cacheControl)
     {
         http.Response.Headers.XContentTypeOptions = "nosniff";
         http.Response.Headers.CacheControl = cacheControl;
@@ -81,7 +83,7 @@ internal static class GetFile
                 {
                     var query = new ApplicationFileQuery(user.UserId, http.User.IsInRole(Roles.Admin), id, fileId);
                     var result = await handler.Handle(query, cancellationToken);
-                    return result.Match(file => Send(http, file, "private, no-store"), CustomResults.Problem);
+                    return result.Match(file => Send(http, file, Private), CustomResults.Problem);
                 })
                 .ForApplicants()
                 .Produces(StatusCodes.Status200OK, contentType: FileType.Pdf, additionalContentTypes: [FileType.Jpeg, FileType.Png])

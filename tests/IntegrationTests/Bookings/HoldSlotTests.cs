@@ -71,7 +71,7 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
         retry.Value.HoldExpiresAt.ShouldBe(first.HoldExpiresAt);
         retry.Value.Replayed.ShouldBeTrue();
         retry.Value.ServerTime.ShouldBe(_harness.Now);      // fresh clock, so the client countdown stays right
-        _harness.Fields.Calls.ShouldBe(1);
+        _harness.Fields.Calls.ShouldBe(2);   // one hold: before the lock and under it
         (await ScalarAsync("SELECT count(*) FROM bookings.bookings WHERE field_id = @a", field)).ShouldBe(1);
     }
 
@@ -150,7 +150,7 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
         retry.IsSuccess.ShouldBeTrue();
         retry.Value.BookingId.ShouldBe(first.BookingId);
         retry.Value.Replayed.ShouldBeTrue();
-        _harness.Fields.Calls.ShouldBe(1);
+        _harness.Fields.Calls.ShouldBe(2);   // one hold: before the lock and under it
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public sealed class HoldSlotTests(PostgresFixture postgres) : IAsyncLifetime
         var fresh = await _harness.HoldAsync(user, NewId(), field, start);
 
         fresh.Error.ShouldBe(BookingErrors.TooCloseToStart);
-        _harness.Fields.Calls.ShouldBe(1);
+        _harness.Fields.Calls.ShouldBe(2);   // one hold: before the lock and under it
     }
 
     [Fact]

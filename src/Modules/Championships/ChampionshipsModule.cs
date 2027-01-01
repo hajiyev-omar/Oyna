@@ -50,6 +50,7 @@ public static class ChampionshipsModule
         services.AddScoped<AdminApplications>();
         services.AddScoped<DateReachedTimer>();
         services.AddScoped<GameSlotAnswerConsumer>();
+        services.AddScoped<FieldDetailsConsumer>();
 
         services.AddModuleHandlers(typeof(ChampionshipsModule).Assembly);
         services.AddValidatorsFromAssembly(typeof(ChampionshipsModule).Assembly, includeInternalTypes: true);
@@ -82,6 +83,14 @@ public static class ChampionshipsModule
     {
         await using var scope = scopes.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<GameSlotAnswerConsumer>().HandleAsync(message, cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleFieldDetailsChangedAsync(
+        IServiceScopeFactory scopes, FieldDetailsChangedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<FieldDetailsConsumer>().HandleAsync(message, cancellationToken);
     }
 
     /// <summary>Applies pending migrations of this module. Called only from the separate --migrate step.</summary>

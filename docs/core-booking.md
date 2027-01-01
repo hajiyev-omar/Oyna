@@ -287,7 +287,7 @@ sequenceDiagram
 | `GameSlotReleasedV1` | Championships | `GameId` | Bookings: T13 |
 | `GameSlotTakenV1` | Bookings | `GameId`, `BookingId` | Championships: время игры новое |
 | `GameSlotRefusedV1` | Bookings | `GameId`, `Reason` (SlotTaken, FieldNotSuitable, OutsideOpeningHours, TooFarAhead) | Championships: время игры прежнее |
-| `FieldDetailsChangedV1` | Fields | `ComplexId`, `FieldId`, `Version` — номер настроек комплекса | Matches: предстоящие матчи получают новые название, адрес и точку. Championships: названия в предстоящих играх. Данные берут из `IFieldsQueries` под блокировкой поля, поэтому порядок событий не важен |
+| `FieldDetailsChangedV1` | Fields | `ComplexId`, `FieldId`, `Version` — номер настроек комплекса или поля | Matches: предстоящие матчи получают новые название, адрес и точку. Championships: названия в предстоящих играх. Данные берут из `IFieldsQueries` под блокировкой, под которой их копируют: Matches — поля, Championships — чемпионата. Поэтому порядок событий не важен |
 | `GameResultChangedV1` | Championships | `GameId`, `TeamA`, `TeamB`, `ScoreA`, `ScoreB` (`null` — игра не считается); `Version` — номер результата | Teams: рейтинг команд |
 
 **Билет и селфи (F20).** Access выпускает билет по `SeatTakenV1`, только если у игрока статус селфи `AutoChecked` или `ManualReview`. Иначе билет `Pending` и становится `Issued` по `PlayerSelfieAcceptedV1`.

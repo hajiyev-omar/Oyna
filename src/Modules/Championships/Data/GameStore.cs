@@ -16,6 +16,10 @@ internal sealed class GameStore(
 {
     public Task<Result> ChangeAsync(
         Guid championshipId, Func<Tournament, DateTimeOffset, Result> change, CancellationToken cancellationToken) =>
+        ChangeAsync(championshipId, (tournament, now) => Task.FromResult(change(tournament, now)), cancellationToken);
+
+    public Task<Result> ChangeAsync(
+        Guid championshipId, Func<Tournament, DateTimeOffset, Task<Result>> change, CancellationToken cancellationToken) =>
         store.ChangeAsync(championshipId, async (championship, now) =>
         {
             var tournament = new Tournament(
@@ -26,7 +30,7 @@ internal sealed class GameStore(
                 await db.Games.Include(g => g.Goals).Where(g => g.ChampionshipId == championshipId).ToListAsync(cancellationToken));
             var before = tournament.Games.ToDictionary(g => g.Id, g => new State(g.RequestNo, g.ResultNo, TimesOf(tournament, g)));
 
-            var result = change(tournament, now);
+            var result = await change(tournament, now);
             if (result.IsSuccess)
             {
                 result = await KeepTeamTimesAsync(tournament, before, cancellationToken);

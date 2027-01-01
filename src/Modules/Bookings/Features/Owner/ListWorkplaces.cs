@@ -10,9 +10,9 @@ using SharedKernel;
 
 namespace Bookings.Features.Owner;
 
-internal sealed record FieldDto(Guid Id, string Name, [property: Description("5x5, 6x6, 7x7, 8x8 or 11x11")] string Format)
+internal sealed record FieldDto(Guid Id, string Name, [property: Description("5x5, 6x6, 7x7, 8x8 or 11x11")] string Format, bool IsActive)
 {
-    public static FieldDto Of(ComplexField field) => new(field.Id, field.Name, field.Format);
+    public static FieldDto Of(ComplexField field) => new(field.Id, field.Name, field.Format, field.IsActive);
 }
 
 /// <summary>GET /owner/workplaces: the selector of the owner panel, for owners and managers.</summary>

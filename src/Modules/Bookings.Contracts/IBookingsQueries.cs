@@ -25,6 +25,11 @@ public interface IBookingsQueries
     Task<SlotHold?> GetLiveHoldOfAsync(Guid playerId, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Everything that takes time of these fields and is not over, by time. Under the lock of a field the answer about it is final.
+    /// </summary>
+    Task<IReadOnlyList<ComingBooking>> GetComingAsync(IReadOnlyCollection<Guid> fieldIds, CancellationToken cancellationToken);
+
+    /// <summary>
     /// The numbers of the admin dashboard. Only confirmed and played bookings of matches, each on the Baku day when play starts.
     /// </summary>
     Task<BookingStats> GetStatsAsync(DateTimeOffset now, CancellationToken cancellationToken);
@@ -38,6 +43,9 @@ public sealed record BookingStats(
     int TodayBefore, long TurnoverMinor, long TurnoverBefore, IReadOnlyList<DayBookings> Days);
 
 public sealed record DayBookings(DateOnly Date, int Count);
+
+/// <param name="Kind">Held, Match, Own or Game. Who it is stays inside Bookings.</param>
+public sealed record ComingBooking(Guid BookingId, Guid FieldId, string Kind, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
 
 /// <param name="IsHeld">Still waiting for its match. Compare <paramref name="HoldExpiresAt"/> with the clock too.</param>
 public sealed record SlotHold(

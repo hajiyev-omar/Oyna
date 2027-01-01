@@ -28,7 +28,8 @@ internal static class ListComplexes
         int FieldCount,
         string Status,
         DateTimeOffset? HiddenUntil,
-        string? HideReason);
+        string? HideReason,
+        Guid? WaitingChangeId);
 
     internal sealed record Response(IReadOnlyList<Item> Items, int Page, int PageSize, int Total, int FieldTotal);
 
@@ -77,7 +78,13 @@ internal static class ListComplexes
                 .OrderBy(c => c.Name).ThenBy(c => c.Id)
                 .Skip((query.Page - 1) * query.PageSize)
                 .Take(query.PageSize)
-                .Select(c => new { Complex = c, FieldCount = c.Fields.Count })
+                .Select(c => new
+                {
+                    Complex = c,
+                    FieldCount = c.Fields.Count,
+                    WaitingChangeId = db.ComplexChanges.Where(x => x.ComplexId == c.Id && x.Status == ChangeStatus.Waiting)
+                        .Select(x => (Guid?)x.Id).FirstOrDefault(),
+                })
                 .ToListAsync(cancellationToken);
 
             var items = rows.Select(r =>
@@ -92,7 +99,8 @@ internal static class ListComplexes
                     r.FieldCount,
                     hidden ? Hidden : Active,
                     hidden ? r.Complex.HiddenUntil : null,
-                    hidden ? r.Complex.HideReason : null);
+                    hidden ? r.Complex.HideReason : null,
+                    r.WaitingChangeId);
             }).ToList();
             return new Response(items, query.Page, query.PageSize, total, fieldTotal);
         }

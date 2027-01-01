@@ -65,6 +65,7 @@ public static class MatchesModule
         services.AddScoped<ResultTimers>();
         services.AddScoped<BookingEventsConsumer>();
         services.AddScoped<UserBlockedConsumer>();
+        services.AddScoped<FieldDetailsConsumer>();
 
         services.AddModuleHandlers(typeof(MatchesModule).Assembly);
         services.AddValidatorsFromAssembly(typeof(MatchesModule).Assembly, includeInternalTypes: true);
@@ -134,6 +135,14 @@ public static class MatchesModule
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<MatchesDbContext>();
         await db.Database.MigrateAsync(cancellationToken);
+    }
+
+    /// <summary>Entry point for the Wolverine handler in Api.</summary>
+    public static async Task HandleFieldDetailsChangedAsync(
+        IServiceScopeFactory scopes, FieldDetailsChangedV1 message, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<FieldDetailsConsumer>().HandleAsync(message, cancellationToken);
     }
 
     /// <summary>Entry point for the Wolverine handler in Api.</summary>

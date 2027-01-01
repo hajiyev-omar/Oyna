@@ -107,6 +107,8 @@ namespace Fields.Data.Migrations
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
+                    number = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityAlwaysColumn),
                     complex_id = table.Column<Guid>(type: "uuid", nullable: false),
                     status = table.Column<string>(type: "text", nullable: false),
                     old = table.Column<string>(type: "jsonb", nullable: false),
@@ -244,7 +246,7 @@ namespace Fields.Data.Migrations
                 name: "ix_complex_changes_complex",
                 schema: "fields",
                 table: "complex_changes",
-                columns: new[] { "complex_id", "sent_at" });
+                columns: new[] { "complex_id", "number" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_complex_changes_status",

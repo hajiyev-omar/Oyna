@@ -97,25 +97,26 @@ internal static class HoldSlot
                 return tooLate;
             }
 
-            // 3. Price and rules of the field come from its owner module, never from a copy.
-            var quote = await fields.GetSlotQuoteAsync(command.FieldId, command.StartsAt, command.EndsAt, cancellationToken);
-            if (quote.Status != SlotQuoteStatus.Available)
-            {
-                return quote.Status switch
-                {
-                    SlotQuoteStatus.FieldNotFound => BookingErrors.FieldNotFound,
-                    SlotQuoteStatus.OutsideOpeningHours => BookingErrors.OutsideOpeningHours,
-                    SlotQuoteStatus.TooFarAhead => BookingErrors.TooFarAhead,
-                    _ => BookingErrors.InvalidPeriod,
-                };
-            }
+            // 3. Price and rules of the field come from its owner module, never from a copy. A refusal here costs no lock.
+            var quote = await QuoteAsync(command, cancellationToken);
+            return quote.IsFailure ? quote.Error : await HoldInTransactionAsync(command, hash, platform, cancellationToken);   // 4-9
+        }
 
-            // 4-9. The transaction.
-            return await HoldInTransactionAsync(command, hash, quote, platform, cancellationToken);
+        private async Task<Result<FieldSlotQuote>> QuoteAsync(Command command, CancellationToken cancellationToken)
+        {
+            var quote = await fields.GetSlotQuoteAsync(command.FieldId, command.StartsAt, command.EndsAt, cancellationToken);
+            return quote.Status switch
+            {
+                SlotQuoteStatus.Available => quote,
+                SlotQuoteStatus.FieldNotFound => BookingErrors.FieldNotFound,
+                SlotQuoteStatus.OutsideOpeningHours => BookingErrors.OutsideOpeningHours,
+                SlotQuoteStatus.TooFarAhead => BookingErrors.TooFarAhead,
+                _ => BookingErrors.InvalidPeriod,
+            };
         }
 
         private async Task<Result<Response>> HoldInTransactionAsync(
-            Command command, byte[] hash, FieldSlotQuote quote, PlatformSettings platform, CancellationToken cancellationToken)
+            Command command, byte[] hash, PlatformSettings platform, CancellationToken cancellationToken)
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
@@ -136,6 +137,15 @@ internal static class HoldSlot
             //     loser instead meets the committed booking and gets a plain SlotTaken. Taken after the player's lock,
             //     in the same order by everyone, so the two locks cannot form a cycle.
             await db.Database.LockFieldAsync(command.FieldId, cancellationToken);
+
+            // 5c. Asked again: the owner changes hours, prices and the switch of a field under the same lock.
+            var quoted = await QuoteAsync(command, cancellationToken);
+            if (quoted.IsFailure)
+            {
+                return quoted.Error;
+            }
+
+            var quote = quoted.Value;
 
             // 6. Expired holds of this field and of this player step aside (conditional UPDATE, 0 rows = nothing to do).
             //    Each one publishes BookingExpiredV1 into this transaction's outbox: an early return below rolls back

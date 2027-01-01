@@ -20,6 +20,7 @@ internal sealed class ComplexChangeConfiguration : IEntityTypeConfiguration<Comp
 
         builder.HasKey(c => c.Id);
         builder.Property(c => c.Id).ValueGeneratedNever();
+        builder.Property(c => c.Number).UseIdentityAlwaysColumn();
         builder.Property(c => c.Status).HasConversion<string>().IsRequired();
         builder.Ignore(c => c.Changed);
         IsLook(builder.Property(c => c.Old));
@@ -31,7 +32,7 @@ internal sealed class ComplexChangeConfiguration : IEntityTypeConfiguration<Comp
             .HasDatabaseName("ux_complex_changes_one_waiting")
             .IsUnique()
             .HasFilter("status = 'Waiting'");
-        builder.HasIndex(c => new { c.ComplexId, c.SentAt }, "ix_complex_changes_complex").HasDatabaseName("ix_complex_changes_complex");
+        builder.HasIndex(c => new { c.ComplexId, c.Number }, "ix_complex_changes_complex").HasDatabaseName("ix_complex_changes_complex");
         builder.HasIndex(c => new { c.Status, c.SentAt }, "ix_complex_changes_status").HasDatabaseName("ix_complex_changes_status");
     }
 

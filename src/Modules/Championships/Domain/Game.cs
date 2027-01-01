@@ -178,6 +178,17 @@ internal sealed class Game
 
     public void Ask(GameSlot slot, Guid adminId) => (Pending, PendingBy, RequestNo, SlotProblem) = (slot, adminId, RequestNo + 1, null);
 
+    /// <summary>A game that is over keeps the name it was played under.</summary>
+    public void RenameField(Guid fieldId, string fieldName, string complexName, DateTimeOffset now)
+    {
+        Slot = Renamed(Slot);
+        Pending = Renamed(Pending);
+
+        GameSlot? Renamed(GameSlot? slot) => slot?.FieldId == fieldId && slot.EndsAt > now
+            ? slot with { FieldName = fieldName, ComplexName = complexName }
+            : slot;
+    }
+
     public void Take() => (Slot, Pending, PendingBy) = (Pending, null, null);
 
     public void Refuse(SlotProblem problem) => (Pending, PendingBy, SlotProblem) = (null, null, problem);

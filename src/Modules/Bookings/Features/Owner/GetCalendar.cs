@@ -30,7 +30,7 @@ internal static class GetCalendar
     internal sealed record Response(
         Guid ComplexId, string TimeZone, DateOnly From, DateOnly To, IReadOnlyList<FieldColumn> Fields, DateTimeOffset ServerTime);
 
-    internal sealed record FieldColumn(Guid Id, string Name, string Format, IReadOnlyList<Day> Days);
+    internal sealed record FieldColumn(Guid Id, string Name, string Format, IReadOnlyList<Day> Days, bool IsActive);
 
     internal sealed record Day(
         DateOnly Date, DateTimeOffset? OpensAt, DateTimeOffset? ClosesAt, IReadOnlyList<Period> NotForSale, IReadOnlyList<Entry> Entries);
@@ -100,7 +100,7 @@ internal static class GetCalendar
                             day.Date, day.OpensAt, day.ClosesAt,
                             [.. f.NotForSale.Where(p => p.Day == day.Date).Select(p => new Period(p.StartsAt, p.EndsAt))],
                             EntriesOf(day, [.. live[f.Id]], closings[f.Id], details, now))),
-                    ])),
+                    ], f.IsActive)),
                 ],
                 now);
         }

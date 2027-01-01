@@ -5,6 +5,7 @@ using Fields.Contracts;
 using Fields.Data;
 using Fields.Facade;
 using Fields.Features;
+using Fields.Features.Settings;
 using FluentValidation;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +29,8 @@ public static class FieldsModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IFieldsQueries, FieldsQueries>();
         services.AddScoped<FieldSearch>();
+        services.AddScoped<SettingsView>();
+        services.AddScoped<PhotoFiles>();
 
         services.AddModuleHandlers(typeof(FieldsModule).Assembly);
         services.AddValidatorsFromAssembly(typeof(FieldsModule).Assembly, includeInternalTypes: true);

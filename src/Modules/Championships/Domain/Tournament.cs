@@ -95,6 +95,9 @@ internal sealed class Tournament(Championship championship, IReadOnlyCollection<
         return Result.Success();
     }
 
+    public void RenameField(Guid fieldId, string fieldName, string complexName, DateTimeOffset now) =>
+        Array.ForEach(_games, g => g.RenameField(fieldId, fieldName, complexName, now));
+
     public Result Clear(Game game, Guid adminId)
     {
         if (CheckPlannable(game) is { } error)

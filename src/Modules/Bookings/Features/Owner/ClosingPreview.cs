@@ -66,12 +66,7 @@ internal sealed class ClosingPreview(BookingsDbContext db, OccupiedTime occupied
                 var can = CanBeCancelled(b, now);
                 return new Affected(
                     b.Booking.Id,
-                    b.Booking.Kind switch
-                    {
-                        BookingKind.Own => "Own",
-                        BookingKind.Championship => "Game",
-                        _ => b.IsHold ? "Held" : "Match",
-                    },
+                    b.Kind,
                     b.Booking.StartsAt,
                     b.Booking.EndsAt,
                     can,

@@ -60,6 +60,9 @@ internal sealed class ComplexChange
 
     public Guid Id { get; private set; }
 
+    /// <summary>The order.</summary>
+    public long Number { get; private set; }
+
     public Guid ComplexId { get; private set; }
 
     public ChangeStatus Status { get; private set; }

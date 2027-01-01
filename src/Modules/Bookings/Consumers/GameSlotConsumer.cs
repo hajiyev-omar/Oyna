@@ -24,20 +24,17 @@ internal sealed class GameSlotConsumer(
     IFieldsQueries fields,
     TimeProvider clock)
 {
-    public async Task HandleAsync(GameSlotRequestedV1 message, CancellationToken cancellationToken)
-    {
-        var quote = await fields.GetSlotQuoteAsync(message.FieldId, message.StartsAt, message.EndsAt, cancellationToken);
-        await ChangeAsync(message.GameId, message.Version, async (slot, now) =>
+    public Task HandleAsync(GameSlotRequestedV1 message, CancellationToken cancellationToken) =>
+        ChangeAsync(message.GameId, message.Version, async (slot, now) =>
         {
             var old = slot.BookingId;
-            var reason = await TakeAsync(slot, message, quote, now, cancellationToken);
+            var reason = await TakeAsync(slot, message, now, cancellationToken);
             if (reason is not null)
             {
                 slot.Answer(message.Version, old);
                 await outbox.PublishAsync(new GameSlotRefusedV1(Guid.NewGuid(), now, message.Version, message.GameId, reason));
             }
         }, cancellationToken);
-    }
 
     public Task HandleAsync(GameSlotReleasedV1 message, CancellationToken cancellationToken) =>
         ChangeAsync(message.GameId, message.Version, async (slot, now) =>
@@ -52,8 +49,11 @@ internal sealed class GameSlotConsumer(
 
     /// <summary>The new hour and the end of the old one, both or none. Returns why not.</summary>
     private async Task<string?> TakeAsync(
-        GameSlot slot, GameSlotRequestedV1 message, FieldSlotQuote quote, DateTimeOffset now, CancellationToken cancellationToken)
+        GameSlot slot, GameSlotRequestedV1 message, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // Freeing the old hour needs no lock of its field: a player who comes a moment earlier finds it taken.
+        await db.Database.LockFieldAsync(message.FieldId, cancellationToken);
+        var quote = await fields.GetSlotQuoteAsync(message.FieldId, message.StartsAt, message.EndsAt, cancellationToken);
         if (quote.Status != SlotQuoteStatus.Available)
         {
             return quote.Status switch
@@ -64,8 +64,6 @@ internal sealed class GameSlotConsumer(
             };
         }
 
-        // Freeing the old hour needs no lock of its field: a player who comes a moment earlier finds it taken.
-        await db.Database.LockFieldAsync(message.FieldId, cancellationToken);
         await expiry.ExpireOverdueAsync(message.FieldId, now, cancellationToken);
         var period = new NpgsqlRange<DateTime>(message.StartsAt.UtcDateTime, true, message.EndsAt.UtcDateTime, false);
         if (await db.Bookings.AnyAsync(
