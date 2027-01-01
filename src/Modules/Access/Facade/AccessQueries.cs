@@ -42,12 +42,13 @@ internal sealed class AccessQueries(AccessDbContext db) : IAccessQueries
             .Select(n => new { n.MatchId, n.PlayerId })
             .ToListAsync(cancellationToken);
 
+        var (entriesOf, noShowsOf) = (entries.ToLookup(e => e.MatchId), noShows.ToLookup(n => n.MatchId, n => n.PlayerId));
         return matchIds.Distinct().ToDictionary(id => id, id => new MatchAttendance(
             [
-                .. entries.Where(e => e.MatchId == id).Select(e => new MatchEntry(
+                .. entriesOf[id].Select(e => new MatchEntry(
                     e.PlayerId, e.EnteredAt, e.Method.ToString(), e.ManualReason?.ToString(), e.IsOffline, e.StaffName)),
             ],
-            [.. noShows.Where(n => n.MatchId == id).Select(n => n.PlayerId)]));
+            [.. noShowsOf[id]]));
     }
 
     public async Task<IReadOnlyList<PlayerNoShow>> GetNoShowsOfAsync(Guid playerId, CancellationToken cancellationToken) =>

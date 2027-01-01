@@ -1,6 +1,5 @@
 using Access.Contracts;
 using Bookings.Data;
-using Bookings.Domain;
 using Common.Endpoints;
 using Common.Identity;
 using Common.Messaging;
@@ -9,7 +8,6 @@ using Matches.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
 namespace Bookings.Features.Owner;
@@ -51,8 +49,8 @@ internal static class GetNumbers
             var schedule = (await fields.GetScheduleAsync(
                 query.ComplexId, monday < date ? monday : date.AddDays(-1), date, cancellationToken))!;
 
-            var today = await CountAsync(schedule, date, now, cancellationToken);
-            var yesterday = await CountAsync(schedule, date.AddDays(-1), now.AddDays(-1), cancellationToken);
+            var time = await UsedTime.ReadAsync(db, schedule, cancellationToken);
+            var (today, yesterday) = (time.On(date, now), time.On(date.AddDays(-1), now.AddDays(-1)));
 
             var week = await matches.FindRostersAsync(
                 [.. schedule.Fields.Select(f => f.Id)], schedule.Days.Single(d => d.Date == monday).From, now, cancellationToken);
@@ -60,45 +58,14 @@ internal static class GetNumbers
 
             return new Response(
                 date,
-                new Change(today.Bookings, yesterday.Bookings),
-                new Change(today.Occupancy, yesterday.Occupancy),
+                new Change(today.Bookings.Count, yesterday.Bookings.Count),
+                new Change(OccupancyOf(today), OccupancyOf(yesterday)),
                 today.IncomeMinor,
                 new NoShowPart(attendance.Values.Sum(a => a.NoShows.Count), monday),
                 now);
         }
 
-        private sealed record DayNumbers(int Bookings, int? Occupancy, long IncomeMinor);
-
-        /// <param name="madeBy">What was booked and closed until then.</param>
-        private async Task<DayNumbers> CountAsync(
-            ComplexSchedule schedule, DateOnly date, DateTimeOffset madeBy, CancellationToken cancellationToken)
-        {
-            var day = schedule.Days.Single(d => d.Date == date);
-            Guid[] fieldIds = [.. schedule.Fields.Select(f => f.Id)];
-            var time = new Span(day.From, day.To);
-            var period = time.ToRange();
-            var bookings = (await db.Bookings.AsNoTracking()
-                    .Where(b => fieldIds.Contains(b.FieldId) && b.Period.Overlaps(period) && b.CreatedAt <= madeBy
-                        && (b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.Completed))
-                    .ToListAsync(cancellationToken))
-                .Where(b => b.StartsAt >= day.From)
-                .ToList();
-            var closings = await db.Closings.ActiveIn(fieldIds, time).Where(c => c.CreatedAt <= madeBy).ToListAsync(cancellationToken);
-
-            var booked = bookings.SelectMany(b => Span.Of(b.Period).Steps().Select(at => (b.FieldId, at))).ToHashSet();
-            var forSale = day is { OpensAt: { } opensAt, ClosesAt: { } closesAt }
-                ? schedule.Fields.SelectMany(f => new Span(opensAt, closesAt).Steps()
-                    .Where(at => !f.NotForSale.Any(p => p.StartsAt <= at && at < p.EndsAt)
-                        && !closings.Any(c => c.FieldId == f.Id && c.Time.From <= at && at < c.Time.To))
-                    .Select(at => (f.Id, at)))
-                : [];
-            var all = booked.Union(forSale).Count();
-
-            return new DayNumbers(
-                bookings.Count,
-                all == 0 ? null : (int)Math.Round(100.0 * booked.Count / all, MidpointRounding.AwayFromZero),
-                bookings.Where(b => b.Kind != BookingKind.Championship).Sum(b => b.PriceMinor));
-        }
+        private static int? OccupancyOf(UsedDay day) => UsedDay.Percent(day.Booked.Count, day.All.Count());
     }
 
     internal sealed class Endpoint : IEndpoint

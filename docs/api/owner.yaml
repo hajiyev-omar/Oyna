@@ -712,6 +712,7 @@ paths:
         - **Gəlməmə** is the share of the players who did not come among those who came or did not. Only matches where staff let players in; a
           no-show is known 6 hours after the match.
         - Time when an admin had hidden the complex counts as for sale, as on O-04.
+        - A field counts from the day it was added, also before `exactSince`.
 
         The change of the income is a percentage, `(value - before) / before`; the changes of the two others are percentage points.
       parameters:

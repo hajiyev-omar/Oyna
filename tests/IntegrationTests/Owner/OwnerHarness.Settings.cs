@@ -97,13 +97,15 @@ internal sealed partial class OwnerHarness
             .Select(c => $"{TextOf(c, "day")} {TextOf(c, "from")}-{TextOf(c, "to")} {TextOf(c, "pricePerHourMinor")}")];
 
     /// <summary>Saves what the form shows, every price changed by <paramref name="change"/>.</summary>
-    public async Task SavePricesAsync(Func<long?, long?> change, Guid? field = null)
+    public Task SavePricesAsync(Func<long?, long?> change, Guid? field = null) => SavePricesAsync((_, price) => change(price), field);
+
+    public async Task SavePricesAsync(Func<string, long?, long?> change, Guid? field = null)
     {
         var grid = await PricesAsync(field);
         var cells = grid.GetProperty("cells").EnumerateArray().Where(c => c.GetProperty("isOpen").GetBoolean()).Select(c => new
         {
             day = TextOf(c, "day"), from = TextOf(c, "from"), to = TextOf(c, "to"),
-            pricePerHourMinor = change(c.GetProperty("pricePerHourMinor") is { ValueKind: JsonValueKind.Number } price ? price.GetInt64() : null),
+            pricePerHourMinor = change(TextOf(c, "from"), c.GetProperty("pricePerHourMinor") is { ValueKind: JsonValueKind.Number } price ? price.GetInt64() : null),
         });
         var version = grid.GetProperty("version").GetInt32();
         await JsonOf(await Owner.PutAsJsonAsync(PricesUrl, new { fields = new[] { new { fieldId = field ?? Field, version, cells } } }));
