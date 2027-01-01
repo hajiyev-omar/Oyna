@@ -10,7 +10,9 @@ If code and that document disagree, stop and ask. The API contracts are
 `docs/api/auth.yaml`, `docs/api/admin-users.yaml`, `docs/api/fields.yaml`, `docs/api/companies.yaml`,
 `docs/api/settings.yaml`, `docs/api/players.yaml`, `docs/api/teams.yaml`, `docs/api/matches.yaml` (with `/bookings/holds`),
 `docs/api/results.yaml` (score, disputes), `docs/api/access.yaml` (staff, tickets, scanner),
-`docs/api/dashboard.yaml` (A-02), `docs/api/championships.yaml` and `docs/api/community.yaml` (the forum, A-14).
+`docs/api/dashboard.yaml` (A-02), `docs/api/championships.yaml`, `docs/api/community.yaml` (the forum, A-14) and
+`docs/api/owner.yaml` (the owner panel: calendar, own bookings, cancelling, closing time, prices).
+Clients are built on them: an existing answer only gets new fields, nothing is renamed or removed, and no enum gets a new value.
 
 **No online payment.** The price is information only and is paid at the field. There is no Payments module,
 no ledger, no refunds and no group payment.
@@ -39,7 +41,7 @@ tests/
   {Module}.UnitTests/          Pure domain logic, validators.
 docs/
   core-booking.md              Core flow specification (source of truth for Bookings, Matches, Access).
-  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml, matches.yaml, results.yaml, access.yaml, dashboard.yaml, championships.yaml, community.yaml).
+  api/                         OpenAPI contracts shared with the frontend (auth.yaml, admin-users.yaml, fields.yaml, companies.yaml, settings.yaml, players.yaml, teams.yaml, matches.yaml, results.yaml, access.yaml, dashboard.yaml, championships.yaml, community.yaml, owner.yaml).
 frontend/                      Clients. Has its own CLAUDE.md; backend rules do not apply there.
 ```
 
@@ -48,8 +50,8 @@ frontend/                      Clients. Has its own CLAUDE.md; backend rules do 
 | Module | Owns | Schema | Depth |
 |---|---|---|---|
 | Identity | Users by phone, SMS codes, roles, refresh tokens. Issues JWTs | `identity` | core |
-| Fields | Complexes, fields, opening hours, price grid (information only), geo location (PostGIS), search and free hours: busy periods come from `IBookingsQueries`. Hours are a hint, the hold decides | `fields` | core |
-| Bookings | Slots and **the booking process and its timers**: hold, booking end, owner blocks | `bookings` | core |
+| Fields | Complexes, fields, opening hours, price grid (information only) and its log, geo location (PostGIS), search and free hours: busy periods come from `IBookingsQueries`. Hours are a hint, the hold decides | `fields` | core |
+| Bookings | Slots and **the booking process and its timers**: hold, booking end; the calendar of the owner, own bookings, closed time, cancelling by the owner or an admin | `bookings` | core |
 | Matches | Matches, seats, captains, requests, invitations, team split, gathering deadline, the limit of active matches, the score and disputes. Every change of a match runs in `MatchStore.ChangeAsync`, under the lock of its row, and every rule about places is in `Lobby`. The result goes through `ResultStore.ChangeAsync` (the same lock), its rules are in `ResultSheet` | `matches` | core |
 | Players | Profile, Elo rating log (`MatchResultConsumer` is the only writer after the start), friends. Others read names, ratings and rating changes through `IPlayersQueries` | `players` | thin |
 | Access | Staff of a complex, tickets with a TOTP code, check-ins (scan → staff confirm), manual and offline entry, no-shows. Others ask `IAccessQueries` | `access` | thin |
@@ -166,6 +168,22 @@ the like), `Api/Dashboard` only joins them. A module that fails or needs more th
 Days are Baku days of the start of play; `Confirmed` and `Completed` bookings of matches count. Changes compare with the earlier period as it
 was booked at the same moment. A new number goes to the module that owns the data, never into a query in Api.
 
+## Owner panel
+
+The calendar, own bookings, cancelling and closing time are `Bookings/Features/Owner`, prices are `Fields/Features/Prices`. Rights go through
+`OwnerGate` on every request: the owner does everything at their complexes, a manager only the calendar, the numbers and own bookings, a
+scanner nothing. Another complex is 404, a role that is not enough is 403 `Bookings.OwnerOnly`.
+`BookingKind`: `Match`, `Own`, `Championship`. The customer of an own booking (`bookings.own_bookings`) goes only to the owner side: never into
+an event, a log or a stored request.
+Closed time is a row of `bookings.closings`, not a booking: an hour that becomes free inside it later stays closed. Everything that takes an
+hour asks `Closings.ActiveIn` under the lock of the field; the trigger `tr_bookings_not_closed` is the guarantee.
+Cancelling (T10) is possible only before the start and never for a championship game (only the admin of the championship moves it). Its rules are
+in `CancellationRules`. The captain, the gathering timer, the owner and the admin all take the lock of the field first, so one of them decides.
+Players read the reason in `cancelNote` or `closingReason`; the comment of a closing is only for the owner.
+Every cancellation, closing and undo is a line in `bookings.actions`.
+Prices are a grid per field and day, cut at 12:00, 17:00 and 20:00. `prices_version` guards the form. A booking keeps its price. An hour without
+a price is not for sale, only an own booking can take it. Every save is a line in `fields.price_changes`.
+
 ## Championships
 
 `Draft` → `Registration` → `Closed` → `Running` → `Finished`, or `Cancelled`; `Closed` can go back to `Registration` until the groups are
@@ -237,6 +255,8 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
 
 - N parallel holds on one slot → exactly one succeeds.
 - Both captains at once, a score or a dispute against its timer, two admins → one outcome; the final event twice → one rating line.
+- Own bookings, holds and closings at once → an hour has one owner; captain, timer, owner and admin cancel at once → one reason;
+  the customer of an own booking is in no answer for players or admins.
 - Race for the last seat of a match, and for the last place of a championship; one player in two squads at once.
 - Forum: parallel likes, complaints, repeats and daily limits; two admins with one decision, one undo, one lifted ban; no call of a player
   returns a hidden text; after showing again every answer is as before.
@@ -273,6 +293,9 @@ Admin, owner and HR actions write an append-only audit log in the same transacti
   over, another `--seed` adds new ones; played ones that wait for something come again after some days. Needs the file storage running.
   The forum has topics in every section, a pinned official one and hidden replies, and five open complaints on three messages: when all are decided,
   another `--seed` adds five new ones. `…0316` has a writing ban, `…0300` can review Nəsimi Park only, `…0319` nothing.
+  Tomorrow at Yasamal Arena (`…0100`) the calendar has every state: gathering, full, held (again with every `--seed`, for 10 minutes), a game,
+  a weekly own booking of four dates at 18:00 on `…0101`, and `…0103` closed from 13:00 to 16:00.
+  Before its host starts, `--seed` settles old demo matches that nobody scanned, so that they block no players.
   Also ordinary bookings without matches for the chart of A-02, from the 1st of the last month to 6 days ahead; on the coming days
   18:00 to 23:00 stays free on `…0102` and `…0201`, for a booking shown live.
 - Local secrets: `dotnet user-secrets set ... --project src/Api` (see `docs/devlog.md` for the list).

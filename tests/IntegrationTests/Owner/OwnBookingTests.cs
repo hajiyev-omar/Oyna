@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Bookings.Contracts;
+using IntegrationTests.Bookings;
 using IntegrationTests.Matches;
 using Shouldly;
 using static IntegrationTests.Matches.MatchHarness;
@@ -219,7 +221,15 @@ public sealed class OwnBookingTests(PostgresFixture postgres) : IAsyncLifetime
         var start = _harness.Tomorrow;
         var id = (await JsonOf(await _harness.PostOwnAsync(_harness.Owner, start, name: Name, phone: Phone, note: Note)))
             .GetProperty("bookings")[0].GetProperty("id").GetGuid();
-        (await _harness.CancelAsAdminAsync(id)).EnsureSuccessStatusCode();
+        (await _harness.CancelAsAdminAsync(id, $"{Name} gəlmir")).EnsureSuccessStatusCode();
+
+        // The reason is for the log of the owner side only: it can name the customer, and there are no players to read it.
+        for (var i = 0; i < 400 && BookingEventsHandler.For(id).Count == 0; i++)
+        {
+            await Task.Delay(25);
+        }
+
+        BookingEventsHandler.For(id).ShouldHaveSingleItem().ShouldBeOfType<BookingCancelledV1>().Note.ShouldBeNull();
 
         var player = await _harness.Matches.PlayerAsync();
         foreach (var url in new[] { $"/api/v1/fields/{_harness.Field}/hours?date={DateOf(start)}", $"/api/v1/fields/{_harness.Field}", $"{MatchesUrl}/{id}" })
@@ -227,10 +237,11 @@ public sealed class OwnBookingTests(PostgresFixture postgres) : IAsyncLifetime
             (await (await player.Http.GetAsync(url)).Content.ReadAsStringAsync()).ShouldNotContain("Gizli");
         }
 
-        // Every table of every schema, except the one they are kept in.
+        // Every table of every schema, except the one they are kept in and the log with the reason.
         var tables = await _harness.Matches.ScalarAsync<string>("""
             SELECT string_agg(format('%I.%I', table_schema, table_name), ',') FROM information_schema.tables
             WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog', 'information_schema') AND table_name <> 'own_bookings'
+              AND NOT (table_schema = 'bookings' AND table_name = 'actions')
             """);
         foreach (var table in tables.Split(','))
         {

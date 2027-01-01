@@ -15,12 +15,15 @@ public static class BookingEventsHandler
 
     public static void Handle(BookingExpiredV1 message) => Received.Enqueue(message);
 
+    public static void Handle(BookingCancelledV1 message) => Received.Enqueue(message);
+
     /// <summary>Everything delivered so far for one booking.</summary>
     internal static IReadOnlyList<object> For(Guid bookingId) =>
         Received.Where(m => m switch
         {
             SlotHeldV1 e => e.BookingId == bookingId,
             BookingExpiredV1 e => e.BookingId == bookingId,
+            BookingCancelledV1 e => e.BookingId == bookingId,
             _ => false,
         }).ToList();
 
