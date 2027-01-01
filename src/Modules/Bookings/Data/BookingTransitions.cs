@@ -7,7 +7,7 @@ using Wolverine.EntityFrameworkCore;
 namespace Bookings.Data;
 
 /// <summary>
-/// The transitions after a hold: T2, T8, T9 and T11. Each is a conditional UPDATE, so a repeated or late message finds 0 rows
+/// The transitions after a hold: T2, T8 to T11 and T13. Each is a conditional UPDATE, so a repeated or late message finds 0 rows
 /// and does nothing. Runs inside the caller's transaction.
 /// </summary>
 internal sealed class BookingTransitions(BookingsDbContext db, IDbContextOutbox<BookingsDbContext> outbox)
@@ -32,13 +32,17 @@ internal sealed class BookingTransitions(BookingsDbContext db, IDbContextOutbox<
         }
     }
 
-    /// <summary>T9 and T11. From Held too: the cancellation of a match can overtake its creation, and it wins.</summary>
-    public async Task CancelAsync(Guid bookingId, CancelReason reason, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <summary>T9 to T11 and T13. From Held too: the cancellation of a match can overtake its creation, and it wins.</summary>
+    /// <param name="note">T10: what the owner or the admin tells the players.</param>
+    /// <param name="closing">T10 by closing the time: players see why instead of a note.</param>
+    public async Task CancelAsync(
+        Guid bookingId, CancelReason reason, DateTimeOffset now, CancellationToken cancellationToken,
+        string? note = null, ClosingReason? closing = null)
     {
         BookingStatus[] from = [BookingStatus.Held, BookingStatus.Confirmed];
         if (await MoveAsync(bookingId, from, BookingStatus.Cancelled, reason, now, cancellationToken) is { } booking)
         {
-            await outbox.PublishAsync(new BookingCancelledV1(Guid.NewGuid(), now, booking.Version, bookingId, reason.ToString()));
+            await outbox.PublishAsync(new BookingCancelledV1(Guid.NewGuid(), now, booking.Version, bookingId, reason.ToString(), note, closing?.ToString()));
         }
     }
 

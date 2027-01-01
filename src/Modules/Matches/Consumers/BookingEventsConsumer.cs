@@ -14,7 +14,10 @@ internal sealed class BookingEventsConsumer(MatchesDbContext db, MatchStore stor
 {
     public Task HandleAsync(BookingCancelledV1 message, CancellationToken cancellationToken) =>
         ChangeActiveAsync(
-            message.BookingId, lobby => lobby.Cancel(Enum.Parse<CancelReason>(message.Reason), clock.GetUtcNow()), cancellationToken);
+            message.BookingId,
+            lobby => lobby.Cancel(
+                Enum.Parse<CancelReason>(message.Reason), clock.GetUtcNow(), message.Note, message.ClosingReason),
+            cancellationToken);
 
     public Task HandleAsync(BookingExpiredV1 message, CancellationToken cancellationToken) =>
         ChangeActiveAsync(message.BookingId, lobby => lobby.Cancel(CancelReason.HoldExpired, clock.GetUtcNow()), cancellationToken);

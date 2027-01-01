@@ -12,7 +12,7 @@ public static class Roles
     public static readonly IReadOnlyList<string> All = [Player, Owner, Staff, CompanyHr, Admin];
 }
 
-/// <summary>Authorization policy names, one per role. Defined in Api.</summary>
+/// <summary>Authorization policy names, one per role and one for the owner panel. Defined in Api.</summary>
 public static class Policies
 {
     public const string Player = "player";
@@ -20,4 +20,7 @@ public static class Policies
     public const string Staff = "staff";
     public const string CompanyHr = "company-hr";
     public const string Admin = "admin";
+
+    /// <summary>The owner of a complex or its staff. What they may do there is decided by the module.</summary>
+    public const string OwnerSide = "owner-side";
 }

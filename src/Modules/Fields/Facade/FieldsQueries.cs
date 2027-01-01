@@ -95,6 +95,61 @@ internal sealed class FieldsQueries(FieldsDbContext db, IBookingsQueries booking
             ]);
     }
 
+    public async Task<ComplexSchedule?> GetScheduleAsync(
+        Guid complexId, DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var complex = await db.Complexes.AsNoTracking()
+            .Include(c => c.Hours).Include(c => c.Fields).ThenInclude(f => f.Prices)
+            .AsSplitQuery()
+            .SingleOrDefaultAsync(c => c.Id == complexId, cancellationToken);
+        if (complex is null)
+        {
+            return null;
+        }
+
+        var days = new WorkingDays(TimeZoneInfo.FindSystemTimeZoneById(complex.TimeZone), complex.Hours);
+        List<DateOnly> dates = [.. Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(from.AddDays)];
+        return new ComplexSchedule(
+            complex.Id, complex.Name, complex.TimeZone,
+            [.. dates.Select(days.Of)],
+            [
+                .. complex.Fields.OrderBy(f => f.Position).Select(f => new ScheduleField(
+                    f.Id, f.Name, f.Format, [.. dates.SelectMany(date => days.NotForSale(date, f.Prices))])),
+            ]);
+    }
+
+    public async Task<DateOnly> GetWorkingDayAsync(Guid complexId, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        var complex = await db.Complexes.AsNoTracking().Include(c => c.Hours).SingleAsync(c => c.Id == complexId, cancellationToken);
+        return new WorkingDays(TimeZoneInfo.FindSystemTimeZoneById(complex.TimeZone), complex.Hours).At(at);
+    }
+
+    public async Task<WeeklySlots?> GetWeeklySlotsAsync(
+        Guid fieldId, DateTimeOffset startsAt, int minutes, int weeks, CancellationToken cancellationToken)
+    {
+        var complex = await db.Complexes.AsNoTracking().Include(c => c.Hours)
+            .SingleOrDefaultAsync(c => c.Fields.Any(f => f.Id == fieldId), cancellationToken);
+        if (complex is null)
+        {
+            return null;
+        }
+
+        var prices = await db.HourPrices.AsNoTracking().Where(p => p.FieldId == fieldId).ToListAsync(cancellationToken);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(complex.TimeZone);
+        var first = TimeZoneInfo.ConvertTime(startsAt, zone).DateTime;
+        return new WeeklySlots(complex.OwnerId,
+        [
+            .. Enumerable.Range(0, weeks).Select(week =>
+            {
+                var local = first.AddDays(7 * week);
+                var start = new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
+                var end = start.AddMinutes(minutes);
+                var (isOpen, price) = SlotPricing.Look(zone, complex.Hours, prices, start, end);
+                return new WeeklySlot(start, end, isOpen, price);
+            }),
+        ]);
+    }
+
     public async Task<FieldStats> GetStatsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         now = now.ToUniversalTime();
@@ -121,6 +176,6 @@ internal sealed class FieldsQueries(FieldsDbContext db, IBookingsQueries booking
         await complexes.AsNoTracking()
             .OrderBy(c => c.Name).ThenBy(c => c.Id)
             .Select(c => new ComplexCard(
-                c.Id, c.Name, c.Address, c.Fields.OrderBy(f => f.Name).Select(f => new ComplexField(f.Id, f.Name)).ToList()))
+                c.Id, c.Name, c.Address, c.Fields.OrderBy(f => f.Name).Select(f => new ComplexField(f.Id, f.Name, f.Format, f.Position)).ToList()))
             .ToListAsync(cancellationToken);
 }

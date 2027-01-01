@@ -97,7 +97,7 @@ public sealed class BookingsConstraintTests(PostgresFixture postgres)
     public async Task An_owner_block_and_a_match_cannot_overlap()
     {
         var field = Guid.NewGuid();
-        await BookingSql.InsertAsync(Db, BookingRow.OwnerBlock(field, startHour: 10));
+        await BookingSql.InsertAsync(Db, BookingRow.Own(field, startHour: 10));
 
         await AssertViolation(ExclusionViolation, "ex_bookings_no_overlap",
             () => BookingSql.InsertAsync(Db, BookingRow.Match(field, Guid.NewGuid(), startHour: 10)));
@@ -159,7 +159,7 @@ public sealed class BookingsConstraintTests(PostgresFixture postgres)
     [Fact]
     public async Task An_owner_block_needs_no_timing_fields()
     {
-        await BookingSql.InsertAsync(Db, BookingRow.OwnerBlock(Guid.NewGuid(), startHour: 10));
+        await BookingSql.InsertAsync(Db, BookingRow.Own(Guid.NewGuid(), startHour: 10));
     }
 
     [Fact]

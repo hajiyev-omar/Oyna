@@ -62,9 +62,9 @@ internal sealed class UserBlockedConsumer(
 
             if (!await store.HasEnteredAsync(lobby, playerId, cancellationToken) && !lobby.Block(playerId, now))
             {
-                await store.CancelAsync(lobby, CancelReason.ByAdmin, now);
+                await store.TryCancelAsync(lobby, CancelReason.ByAdmin, now, cancellationToken);
             }
 
             return Result.Success();
-        }, cancellationToken);
+        }, cancellationToken, mayCancel: true);
 }

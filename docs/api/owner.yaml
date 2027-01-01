@@ -710,7 +710,7 @@ components:
         - type: object
           required: [championshipName, teamA, teamB]
           properties:
-            championshipName: { type: string }
+            championshipName: { type: string, description: In Azerbaijani. }
             teamA: { type: [string, 'null'], description: Null while it is not known. }
             teamB: { type: [string, 'null'] }
         - type: 'null'

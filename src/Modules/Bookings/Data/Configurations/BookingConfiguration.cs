@@ -10,7 +10,7 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
     {
         builder.ToTable("bookings", table =>
         {
-            table.HasCheckConstraint("ck_kind", "kind IN ('Match', 'OwnerBlock', 'Championship')");
+            table.HasCheckConstraint("ck_kind", "kind IN ('Match', 'Own', 'Championship')");
             table.HasCheckConstraint("ck_status",
                 "status IN ('Held', 'Confirmed', 'Completed', 'Expired', 'Cancelled')");
             table.HasCheckConstraint("ck_cancel_reason_value",
@@ -26,6 +26,7 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
 
         builder.HasKey(b => b.Id);
         builder.Property(b => b.Id).ValueGeneratedNever();
+        builder.Property(b => b.Number).UseIdentityAlwaysColumn().HasIdentityOptions(startValue: 80_001);
         builder.Property(b => b.Kind).HasConversion<string>().IsRequired();
         builder.Property(b => b.Status).HasConversion<string>().IsRequired();
         builder.Property(b => b.CancelReason).HasConversion<string>();

@@ -24,9 +24,17 @@ internal sealed class BookingsQueries(BookingsDbContext db, TimeProvider clock) 
             .Select(b => new { b.FieldId, b.Period })
             .ToListAsync(cancellationToken);
 
-        return [.. periods.Select(b => new BusyPeriod(
+        // Closed hours are not for sale, also where a booking was and is not any more.
+        var closed = await db.Closings.ActiveIn(fieldIds, new Span(from, to))
+            .Select(c => new { c.FieldId, c.Period })
+            .ToListAsync(cancellationToken);
+
+        return [.. periods.Concat(closed).Select(b => new BusyPeriod(
             b.FieldId, new DateTimeOffset(b.Period.LowerBound), new DateTimeOffset(b.Period.UpperBound)))];
     }
+
+    public Task<bool> IsCancelledAsync(Guid bookingId, CancellationToken cancellationToken) =>
+        db.Bookings.AnyAsync(b => b.Id == bookingId && b.Status == BookingStatus.Cancelled, cancellationToken);
 
     public async Task<SlotHold?> GetHoldAsync(Guid bookingId, CancellationToken cancellationToken) =>
         ToHold(await db.Bookings.AsNoTracking()

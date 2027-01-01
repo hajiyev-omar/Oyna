@@ -55,6 +55,14 @@ namespace Bookings.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("kind");
 
+                    b.Property<long>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("number");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Number"));
+                    NpgsqlPropertyBuilderExtensions.HasIdentityOptions(b.Property<long>("Number"), 80001L, null, null, null, null, null);
+
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uuid")
                         .HasColumnName("owner_id");
@@ -106,7 +114,7 @@ namespace Bookings.Data.Migrations
 
                             t.HasCheckConstraint("ck_cancel_reason_value", "cancel_reason IN ('ByCaptain', 'NotGathered', 'ByOwner', 'ByAdmin')");
 
-                            t.HasCheckConstraint("ck_kind", "kind IN ('Match', 'OwnerBlock', 'Championship')");
+                            t.HasCheckConstraint("ck_kind", "kind IN ('Match', 'Own', 'Championship')");
 
                             t.HasCheckConstraint("ck_match_fields", "kind <> 'Match' OR num_nonnulls(held_by, hold_expires_at) = 2");
 
@@ -117,6 +125,52 @@ namespace Bookings.Data.Migrations
                             t.HasCheckConstraint("ck_status", "status IN ('Held', 'Confirmed', 'Completed', 'Expired', 'Cancelled')");
 
                             t.HasCheckConstraint("ck_version", "version >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Bookings.Domain.Closing", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Comment")
+                        .HasColumnType("text")
+                        .HasColumnName("comment");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("FieldId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("field_id");
+
+                    b.Property<NpgsqlRange<DateTime>>("Period")
+                        .HasColumnType("tstzrange")
+                        .HasColumnName("period");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset?>("UndoneAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("undone_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_closings");
+
+                    b.ToTable("closings", "bookings", t =>
+                        {
+                            t.HasCheckConstraint("ck_period_shape", "NOT isempty(period) AND lower_inc(period) AND NOT upper_inc(period)");
+
+                            t.HasCheckConstraint("ck_reason", "reason IN ('Repair', 'OwnUse', 'Other')");
                         });
                 });
 
@@ -144,6 +198,103 @@ namespace Bookings.Data.Migrations
                     b.ToTable("game_slots", "bookings", t =>
                         {
                             t.HasCheckConstraint("ck_request_no", "request_no >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Bookings.Domain.OwnBooking", b =>
+                {
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("booking_id");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("customer_name");
+
+                    b.Property<string>("CustomerPhone")
+                        .HasColumnType("text")
+                        .HasColumnName("customer_phone");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("SeriesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("series_id");
+
+                    b.HasKey("BookingId")
+                        .HasName("pk_own_bookings");
+
+                    b.HasIndex("SeriesId")
+                        .HasDatabaseName("ix_own_bookings_series_id");
+
+                    b.ToTable("own_bookings", "bookings");
+                });
+
+            modelBuilder.Entity("Bookings.Domain.OwnerAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("action");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<Guid?>("BookingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("booking_id");
+
+                    b.Property<Guid?>("ClosingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closing_id");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("role");
+
+                    b.Property<string>("Target")
+                        .HasColumnType("text")
+                        .HasColumnName("target");
+
+                    b.HasKey("Id")
+                        .HasName("pk_actions");
+
+                    b.HasIndex("BookingId")
+                        .HasDatabaseName("ix_actions_booking_id");
+
+                    b.HasIndex("ClosingId")
+                        .HasDatabaseName("ix_actions_closing_id");
+
+                    b.ToTable("actions", "bookings", t =>
+                        {
+                            t.HasCheckConstraint("ck_action", "action IN ('OwnBookingCreated', 'BookingCancelled', 'TimeClosed', 'ClosingUndone')");
+
+                            t.HasCheckConstraint("ck_booking", "(action IN ('OwnBookingCreated', 'BookingCancelled')) = (booking_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_closing", "action NOT IN ('TimeClosed', 'ClosingUndone') OR closing_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_role", "role IN ('Owner', 'Manager', 'Admin')");
+
+                            t.HasCheckConstraint("ck_target", "(action = 'BookingCancelled') = (target IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_target_value", "target IN ('Match', 'Hold', 'Own')");
                         });
                 });
 
@@ -187,6 +338,31 @@ namespace Bookings.Data.Migrations
                         .HasForeignKey("BookingId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_game_slots_bookings_booking_id");
+                });
+
+            modelBuilder.Entity("Bookings.Domain.OwnBooking", b =>
+                {
+                    b.HasOne("Bookings.Domain.Booking", null)
+                        .WithOne()
+                        .HasForeignKey("Bookings.Domain.OwnBooking", "BookingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_own_bookings_bookings_booking_id");
+                });
+
+            modelBuilder.Entity("Bookings.Domain.OwnerAction", b =>
+                {
+                    b.HasOne("Bookings.Domain.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_actions_bookings_booking_id");
+
+                    b.HasOne("Bookings.Domain.Closing", null)
+                        .WithMany()
+                        .HasForeignKey("ClosingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_actions_closings_closing_id");
                 });
 #pragma warning restore 612, 618
         }

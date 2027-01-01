@@ -32,6 +32,22 @@ public interface IFieldsQueries
     Task<ComplexLoad> GetLoadAsync(
         IReadOnlyCollection<Guid> complexIds, string format, DateOnly from, DateOnly to, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The opening hours of a complex and its hours without a price, for the calendar of the owner. Hidden ones too. Null when there is
+    /// no such complex.
+    /// </summary>
+    Task<ComplexSchedule?> GetScheduleAsync(Guid complexId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+
+    /// <summary>The working day at this moment: the night after midnight belongs to the day before. The complex exists.</summary>
+    Task<DateOnly> GetWorkingDayAsync(Guid complexId, DateTimeOffset at, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The same time of <paramref name="weeks"/> weeks, for an own booking of the owner: an hour without a price is open too, and so is a
+    /// hidden complex. Null when there is no such field.
+    /// </summary>
+    Task<WeeklySlots?> GetWeeklySlotsAsync(
+        Guid fieldId, DateTimeOffset startsAt, int minutes, int weeks, CancellationToken cancellationToken);
+
     /// <summary>The numbers of the admin dashboard.</summary>
     Task<FieldStats> GetStatsAsync(DateTimeOffset now, CancellationToken cancellationToken);
 }
@@ -54,7 +70,29 @@ public sealed record FieldStats(int Active, int ActiveBefore, int WaitingApplica
 /// <param name="Fields">By name.</param>
 public sealed record ComplexCard(Guid Id, string Name, string Address, IReadOnlyList<ComplexField> Fields);
 
-public sealed record ComplexField(Guid Id, string Name);
+/// <param name="Format">5x5, 6x6, 7x7, 8x8 or 11x11.</param>
+/// <param name="Position">In the order the owner gave them.</param>
+public sealed record ComplexField(Guid Id, string Name, string Format, int Position);
+
+/// <param name="Days">One after another, without gaps between them.</param>
+/// <param name="Fields">In the order of the complex.</param>
+public sealed record ComplexSchedule(
+    Guid Id, string Name, string TimeZone, IReadOnlyList<ScheduleDay> Days, IReadOnlyList<ScheduleField> Fields);
+
+/// <summary>A working day. What starts from <paramref name="From"/> until before <paramref name="To"/> belongs to it.</summary>
+/// <param name="OpensAt">Null, as <paramref name="ClosesAt"/>, when the complex is closed on this day.</param>
+public sealed record ScheduleDay(
+    DateOnly Date, DateTimeOffset From, DateTimeOffset To, DateTimeOffset? OpensAt, DateTimeOffset? ClosesAt);
+
+/// <param name="NotForSale">Open hours without a price, by time.</param>
+public sealed record ScheduleField(Guid Id, string Name, string Format, IReadOnlyList<SchedulePeriod> NotForSale);
+
+public sealed record SchedulePeriod(DateOnly Day, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
+
+public sealed record WeeklySlots(Guid OwnerId, IReadOnlyList<WeeklySlot> Slots);
+
+/// <param name="PriceMinor">By the price grid; null when an hour of it has no price or the slot is not open.</param>
+public sealed record WeeklySlot(DateTimeOffset StartsAt, DateTimeOffset EndsAt, bool IsOpen, long? PriceMinor);
 
 /// <param name="Format">5x5, 6x6, 7x7, 8x8 or 11x11.</param>
 public sealed record FieldCard(

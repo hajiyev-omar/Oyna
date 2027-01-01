@@ -16,9 +16,9 @@ internal sealed class GatheringEndedTimer(MatchStore store, TimeProvider clock)
             var now = clock.GetUtcNow();
             if (lobby.MissedGathering(now))
             {
-                await store.CancelAsync(lobby, CancelReason.NotGathered, now);
+                await store.TryCancelAsync(lobby, CancelReason.NotGathered, now, cancellationToken);
             }
 
             return Result.Success();
-        }, cancellationToken);
+        }, cancellationToken, mayCancel: true);
 }

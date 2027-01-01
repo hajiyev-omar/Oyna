@@ -16,6 +16,9 @@ internal sealed class Booking
 
     public Guid Id { get; private set; }
 
+    /// <summary>For people: <c>#B-80001</c>.</summary>
+    public long Number { get; private set; }
+
     public Guid FieldId { get; private set; }
 
     public Guid OwnerId { get; private set; }
@@ -97,14 +100,25 @@ internal sealed class Booking
         };
     }
 
-    /// <summary>T12: the hour of a game. Nobody fills in a form, so it is confirmed at once.</summary>
+    /// <summary>T12: the hour of a game.</summary>
     public static Booking ForGame(
-        Guid id, Guid fieldId, Guid ownerId, DateTimeOffset startsAt, DateTimeOffset endsAt, long priceMinor, DateTimeOffset now) => new()
+        Guid id, Guid fieldId, Guid ownerId, DateTimeOffset startsAt, DateTimeOffset endsAt, long priceMinor, DateTimeOffset now) =>
+        Confirmed(BookingKind.Championship, id, fieldId, ownerId, startsAt, endsAt, priceMinor, now);
+
+    /// <summary>T14: one date of an own booking.</summary>
+    public static Booking ForOwner(
+        Guid id, Guid fieldId, Guid ownerId, DateTimeOffset startsAt, DateTimeOffset endsAt, long priceMinor, DateTimeOffset now) =>
+        Confirmed(BookingKind.Own, id, fieldId, ownerId, startsAt, endsAt, priceMinor, now);
+
+    /// <summary>Nobody fills in the form of a match, so it is not held first.</summary>
+    private static Booking Confirmed(
+        BookingKind kind, Guid id, Guid fieldId, Guid ownerId, DateTimeOffset startsAt, DateTimeOffset endsAt, long priceMinor,
+        DateTimeOffset now) => new()
     {
         Id = id,
         FieldId = fieldId,
         OwnerId = ownerId,
-        Kind = BookingKind.Championship,
+        Kind = kind,
         Period = new NpgsqlRange<DateTime>(startsAt.UtcDateTime, true, endsAt.UtcDateTime, false),
         Status = BookingStatus.Confirmed,
         PriceMinor = priceMinor,

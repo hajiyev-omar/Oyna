@@ -53,7 +53,7 @@ public sealed class BookingsMigrationTests(PostgresFixture postgres)
             tables.Add(reader.GetString(0));
         }
 
-        Assert.Equal(["__EFMigrationsHistory", "bookings", "game_slots", "requests"], tables);
+        Assert.Equal(["__EFMigrationsHistory", "actions", "bookings", "closings", "game_slots", "own_bookings", "requests"], tables);
     }
 
     [Fact]

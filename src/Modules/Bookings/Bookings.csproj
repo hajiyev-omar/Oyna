@@ -7,10 +7,13 @@
   <ItemGroup>
     <ProjectReference Include="..\..\SharedKernel\SharedKernel.csproj" />
     <ProjectReference Include="..\..\Common\Common.csproj" />
+    <ProjectReference Include="..\Access.Contracts\Access.Contracts.csproj" />
     <ProjectReference Include="..\Bookings.Contracts\Bookings.Contracts.csproj" />
     <ProjectReference Include="..\Championships.Contracts\Championships.Contracts.csproj" />
     <ProjectReference Include="..\Fields.Contracts\Fields.Contracts.csproj" />
+    <ProjectReference Include="..\Identity.Contracts\Identity.Contracts.csproj" />
     <ProjectReference Include="..\Matches.Contracts\Matches.Contracts.csproj" />
+    <ProjectReference Include="..\Players.Contracts\Players.Contracts.csproj" />
     <ProjectReference Include="..\Settings.Contracts\Settings.Contracts.csproj" />
   </ItemGroup>
 

@@ -23,7 +23,7 @@ internal static class CancelMatch
                 var now = clock.GetUtcNow();
                 if (lobby.CheckCaptain(command.UserId, now) is { } refused)
                 {
-                    var isRepeat = lobby.Match.CaptainId == command.UserId && lobby.Match.Status == MatchStatus.Cancelled;
+                    var isRepeat = lobby.Match.CaptainId == command.UserId && lobby.Match.CancelReason is CancelReason.ByCaptain or CancelReason.NotGathered;
                     return isRepeat ? Result.Success() : refused;
                 }
 
@@ -32,9 +32,10 @@ internal static class CancelMatch
                     return MatchesErrors.TooLateToCancel;
                 }
 
-                await store.CancelAsync(lobby, CancelReason.ByCaptain, now);
-                return Result.Success();
-            }, cancellationToken);
+                return await store.TryCancelAsync(lobby, CancelReason.ByCaptain, now, cancellationToken)
+                    ? Result.Success()
+                    : MatchesErrors.NotActive;
+            }, cancellationToken, mayCancel: true);
     }
 
     internal sealed class Endpoint : IEndpoint

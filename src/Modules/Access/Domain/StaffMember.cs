@@ -4,7 +4,7 @@ internal enum StaffRole
 {
     Scanner,
 
-    /// <summary>Can scan too; own screens come later.</summary>
+    /// <summary>Can scan too, and works with the calendar and own bookings in Bookings.</summary>
     Manager,
 }
 

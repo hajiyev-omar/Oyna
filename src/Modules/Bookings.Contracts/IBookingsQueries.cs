@@ -4,7 +4,7 @@ namespace Bookings.Contracts;
 public interface IBookingsQueries
 {
     /// <summary>
-    /// Periods nobody else can take now, overlapping the given one. A hint for showing free hours: only a hold decides.
+    /// Periods nobody else can take now, closed time too, overlapping the given one. A hint for showing free hours: only a hold decides.
     /// </summary>
     Task<IReadOnlyList<BusyPeriod>> GetBusyPeriodsAsync(
         IReadOnlyCollection<Guid> fieldIds,
@@ -14,6 +14,12 @@ public interface IBookingsQueries
 
     /// <summary>A slot somebody holds or held for a match. Null when there is no such booking.</summary>
     Task<SlotHold?> GetHoldAsync(Guid bookingId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether the owner, an admin or somebody else has cancelled it. Under the lock of the field the answer is final: whoever cancels a
+    /// booking holds the same lock.
+    /// </summary>
+    Task<bool> IsCancelledAsync(Guid bookingId, CancellationToken cancellationToken);
 
     /// <summary>The hold of this player that has not run out. Ask under the lock of the player: it counts as a match.</summary>
     Task<SlotHold?> GetLiveHoldOfAsync(Guid playerId, CancellationToken cancellationToken);

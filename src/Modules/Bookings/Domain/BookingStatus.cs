@@ -12,7 +12,9 @@ internal enum BookingStatus
 internal enum BookingKind
 {
     Match,
-    OwnerBlock,
+
+    /// <summary>T14: the owner's own booking for a customer by phone or at the desk.</summary>
+    Own,
 
     /// <summary>The hour of a game of a championship: nobody holds it, and it has no match.</summary>
     Championship,

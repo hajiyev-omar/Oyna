@@ -21,6 +21,9 @@ internal sealed class MatchConfiguration : IEntityTypeConfiguration<Match>
             table.HasCheckConstraint("ck_cancel_reason_value",
                 "cancel_reason IN ('ByCaptain', 'NotGathered', 'ByOwner', 'ByAdmin', 'HoldExpired')");
             table.HasCheckConstraint("ck_cancel_reason", "(status = 'Cancelled') = (cancel_reason IS NOT NULL)");
+            table.HasCheckConstraint("ck_cancel_note", "status = 'Cancelled' OR num_nonnulls(cancel_note, closing_reason) = 0");
+            table.HasCheckConstraint("ck_closing_reason",
+                "closing_reason IN ('Repair', 'OwnUse', 'Other') AND (closing_reason IS NULL OR cancel_reason = 'ByOwner')");
             table.HasCheckConstraint("ck_period", "starts_at < ends_at");
             table.HasCheckConstraint("ck_gather_deadline", "gather_deadline < starts_at");
             table.HasCheckConstraint("ck_price", "price_minor >= 0");

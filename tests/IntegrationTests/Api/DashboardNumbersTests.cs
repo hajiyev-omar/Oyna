@@ -31,7 +31,7 @@ public sealed class DashboardNumbersTests(PostgresFixture postgres)
         await postgres.BookAsync("2041-03-31 23:30", "Confirmed");
         await postgres.BookAsync("2041-03-30 23:30", "Completed");
         await postgres.BookAsync("2041-04-01 00:00", "Confirmed");
-        foreach (var status in new[] { "Held", "Expired", "Cancelled", "OwnerBlock" })
+        foreach (var status in new[] { "Held", "Expired", "Cancelled", "Own" })
         {
             await postgres.BookAsync("2041-03-31 20:00", status);
         }

@@ -24,8 +24,8 @@ internal sealed record BookingRow(
         HoldExpiresAt: Day.AddHours(startHour - 48),
         Version: null);
 
-    public static BookingRow OwnerBlock(Guid fieldId, int startHour) => new(
-        Guid.NewGuid(), fieldId, null, "OwnerBlock", "Confirmed", null,
+    public static BookingRow Own(Guid fieldId, int startHour) => new(
+        Guid.NewGuid(), fieldId, null, "Own", "Confirmed", null,
         Slot(startHour, startHour + 1), 0, null, null);
 
     public static string Slot(int startHour, int endHour) =>

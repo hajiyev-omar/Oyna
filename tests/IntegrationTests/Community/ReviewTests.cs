@@ -13,7 +13,7 @@ namespace IntegrationTests.Community;
 public sealed class ReviewTests(PostgresFixture postgres) : IAsyncLifetime
 {
     private readonly AccessHarness _access = new(postgres);
-    private readonly ComplexCard _other = new(Guid.NewGuid(), "Xətai Sport", "Küç. 3", [new ComplexField(Guid.NewGuid(), "Meydança №1")]);
+    private readonly ComplexCard _other = new(Guid.NewGuid(), "Xətai Sport", "Küç. 3", [new ComplexField(Guid.NewGuid(), "Meydança №1", "5x5", 1)]);
 
     public async Task InitializeAsync()
     {

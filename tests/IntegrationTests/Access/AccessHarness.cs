@@ -38,7 +38,7 @@ internal sealed class AccessHarness(PostgresFixture postgres, Dictionary<string,
 
     public async Task InitializeAsync()
     {
-        Complex = new ComplexCard(Guid.NewGuid(), "Yasamal Arena", "Küç. 1", [new ComplexField(FieldId, "Meydança №1")]);
+        Complex = new ComplexCard(Guid.NewGuid(), "Yasamal Arena", "Küç. 1", [new ComplexField(FieldId, "Meydança №1", "5x5", 1)]);
         (_ownerId, _) = await UserAsync();
         Matches.Api.Fields.Owned[_ownerId] = [Complex];
         Owner = Matches.Api.ClientFor(_ownerId, Roles.Owner);

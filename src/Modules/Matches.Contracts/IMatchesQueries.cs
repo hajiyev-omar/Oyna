@@ -20,6 +20,19 @@ public interface IMatchesQueries
     Task<IReadOnlyList<MatchRoster>> FindRostersAsync(
         IReadOnlyCollection<Guid> fieldIds, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The matches of these bookings by the id of the booking, cancelled ones too. Under the lock of the field the answer about a
+    /// cancellation is final: whoever cancels a match holds the same lock.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, BookedMatch>> GetOfBookingsAsync(
+        IReadOnlyCollection<Guid> bookingIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// How many finished matches each player has, as <see cref="PlayerHistory.FinishedMatches"/> counts them. Players without any are absent.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, int>> CountFinishedAsync(
+        IReadOnlyCollection<Guid> playerIds, CancellationToken cancellationToken);
+
     /// <summary>What an admin sees about a player on A-08. The lists begin at <paramref name="since"/>, the numbers do not.</summary>
     Task<PlayerHistory> GetHistoryAsync(Guid playerId, DateTimeOffset since, CancellationToken cancellationToken);
 
@@ -38,6 +51,18 @@ public sealed record PlayerMatch(Guid MatchId, DateTimeOffset StartsAt, string C
 /// <param name="Decision">Rejected or NoResult; null while it is open.</param>
 public sealed record PlayerComplaint(
     Guid DisputeId, DateTimeOffset OpenedAt, Guid MatchId, DateTimeOffset StartsAt, string ComplexName, string? Decision);
+
+/// <param name="CancelReason">ByCaptain, NotGathered, ByOwner, ByAdmin or HoldExpired; null while it is not cancelled.</param>
+/// <param name="Players">By place. Of a cancelled match those who were in it then.</param>
+public sealed record BookedMatch(
+    Guid MatchId,
+    Guid CaptainId,
+    int Capacity,
+    DateTimeOffset GatherDeadline,
+    DateTimeOffset EntryOpensAt,
+    string? CancelReason,
+    DateTimeOffset? CancelledAt,
+    IReadOnlyList<Guid> Players);
 
 public sealed record ActiveMatch(
     Guid MatchId,

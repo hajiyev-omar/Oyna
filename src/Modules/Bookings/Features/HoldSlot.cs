@@ -142,6 +142,12 @@ internal static class HoldSlot
             //    both the expiry and its events, and the timer expires those bookings later.
             await expiry.ExpireOverdueAsync(command.FieldId, command.UserId, now, cancellationToken);
 
+            // 6b. Time that the owner has closed looks like a taken slot. A closing is saved under the lock of the field.
+            if (await db.Closings.ActiveIn([command.FieldId], new Span(command.StartsAt, command.EndsAt)).AnyAsync(cancellationToken))
+            {
+                return BookingErrors.SlotTaken;
+            }
+
             // 7. Limits. The Held check is more specific than the total, so it goes first.
             if (await CheckLimitsAsync(command, platform, cancellationToken) is { } refused)
             {

@@ -7,6 +7,8 @@ namespace Common.Identity;
 public interface IUserContext
 {
     Guid UserId { get; }
+
+    bool IsInRole(string role);
 }
 
 internal sealed class UserContext(IHttpContextAccessor accessor) : IUserContext
@@ -24,6 +26,8 @@ internal sealed class UserContext(IHttpContextAccessor accessor) : IUserContext
                 : throw new InvalidOperationException("The user token has no valid subject.");
         }
     }
+
+    public bool IsInRole(string role) => accessor.HttpContext?.User.IsInRole(role) ?? false;
 }
 
 public static class IdentityRegistration

@@ -112,6 +112,16 @@ internal sealed class FakeFieldsQueries : IFieldsQueries
         IReadOnlyCollection<Guid> complexIds, string format, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
         Task.FromResult((Load ?? throw new NotSupportedException())(complexIds, format, from, to));
 
+    public Task<ComplexSchedule?> GetScheduleAsync(
+        Guid complexId, DateOnly from, DateOnly to, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<DateOnly> GetWorkingDayAsync(Guid complexId, DateTimeOffset at, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<WeeklySlots?> GetWeeklySlotsAsync(
+        Guid fieldId, DateTimeOffset startsAt, int minutes, int weeks, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
     public Task<FieldStats> GetStatsAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
 }
 
@@ -153,6 +163,12 @@ internal sealed class FakeMatchesQueries : IMatchesQueries
     public Task<IReadOnlyList<MatchRoster>> FindRostersAsync(
         IReadOnlyCollection<Guid> fieldIds, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
+
+    public Task<IReadOnlyDictionary<Guid, BookedMatch>> GetOfBookingsAsync(
+        IReadOnlyCollection<Guid> bookingIds, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<IReadOnlyDictionary<Guid, int>> CountFinishedAsync(
+        IReadOnlyCollection<Guid> playerIds, CancellationToken cancellationToken) => throw new NotSupportedException();
 
     public Task<PlayerHistory> GetHistoryAsync(Guid playerId, DateTimeOffset since, CancellationToken cancellationToken) =>
         throw new NotSupportedException();

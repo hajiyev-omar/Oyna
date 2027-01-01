@@ -335,6 +335,10 @@ namespace Matches.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("booking_id");
 
+                    b.Property<string>("CancelNote")
+                        .HasColumnType("text")
+                        .HasColumnName("cancel_note");
+
                     b.Property<string>("CancelReason")
                         .HasColumnType("text")
                         .HasColumnName("cancel_reason");
@@ -346,6 +350,10 @@ namespace Matches.Data.Migrations
                     b.Property<Guid>("CaptainId")
                         .HasColumnType("uuid")
                         .HasColumnName("captain_id");
+
+                    b.Property<string>("ClosingReason")
+                        .HasColumnType("text")
+                        .HasColumnName("closing_reason");
 
                     b.Property<string>("ComplexName")
                         .IsRequired()
@@ -482,6 +490,8 @@ namespace Matches.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_access", "access IN ('Closed', 'Open', 'OpenByRequest')");
 
+                            t.HasCheckConstraint("ck_cancel_note", "status = 'Cancelled' OR num_nonnulls(cancel_note, closing_reason) = 0");
+
                             t.HasCheckConstraint("ck_cancel_reason", "(status = 'Cancelled') = (cancel_reason IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_cancel_reason_value", "cancel_reason IN ('ByCaptain', 'NotGathered', 'ByOwner', 'ByAdmin', 'HoldExpired')");
@@ -489,6 +499,8 @@ namespace Matches.Data.Migrations
                             t.HasCheckConstraint("ck_capacity", "capacity BETWEEN 2 AND 30");
 
                             t.HasCheckConstraint("ck_closed", "access <> 'Closed' OR num_nonnulls(rating_min, needed_position) = 0");
+
+                            t.HasCheckConstraint("ck_closing_reason", "closing_reason IN ('Repair', 'OwnUse', 'Other') AND (closing_reason IS NULL OR cancel_reason = 'ByOwner')");
 
                             t.HasCheckConstraint("ck_gather_deadline", "gather_deadline < starts_at");
 

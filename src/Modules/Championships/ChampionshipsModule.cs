@@ -1,6 +1,8 @@
 using Bookings.Contracts;
+using Championships.Contracts;
 using Championships.Consumers;
 using Championships.Data;
+using Championships.Facade;
 using Championships.Features;
 using Championships.Features.Admin;
 using Championships.Timers;
@@ -40,6 +42,7 @@ public static class ChampionshipsModule
         services.AddDbContext<ChampionshipsDbContext>(options => ConfigureDbContext(options, connectionString));
         services.TryAddSingleton(TimeProvider.System);
 
+        services.AddScoped<IChampionshipsQueries, ChampionshipsQueries>();
         services.AddScoped<ChampionshipStore>();
         services.AddScoped<GameStore>();
         services.AddScoped<ChampionshipViews>();

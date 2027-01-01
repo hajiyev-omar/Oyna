@@ -228,9 +228,10 @@ internal sealed class Lobby(Match match, IReadOnlyCollection<Seat> seats)
     ];
 
     /// <summary>S4 for everyone who is in the match.</summary>
-    public void Cancel(CancelReason reason, DateTimeOffset now)
+    /// <param name="note">Only from the owner of the field or an admin, like <paramref name="closingReason"/>.</param>
+    public void Cancel(CancelReason reason, DateTimeOffset now, string? note = null, string? closingReason = null)
     {
-        Match.Cancel(reason);
+        Match.Cancel(reason, note, closingReason);
         foreach (var seat in _seats.Where(s => s.IsTaken))
         {
             seat.End(SeatStatus.Released, now);

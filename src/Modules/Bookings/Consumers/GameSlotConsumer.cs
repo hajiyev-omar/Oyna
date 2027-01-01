@@ -71,7 +71,8 @@ internal sealed class GameSlotConsumer(
         if (await db.Bookings.AnyAsync(
                 b => b.FieldId == message.FieldId && b.Period.Overlaps(period) && b.Id != slot.BookingId
                     && b.Status != BookingStatus.Cancelled && b.Status != BookingStatus.Expired,
-                cancellationToken))
+                cancellationToken)
+            || await db.Closings.ActiveIn([message.FieldId], new Span(message.StartsAt, message.EndsAt)).AnyAsync(cancellationToken))
         {
             return "SlotTaken";
         }

@@ -55,7 +55,8 @@ internal static class ApiSecurity
             .AddPolicy(Policies.Owner, policy => policy.RequireAuthenticatedUser().RequireRole(Roles.Owner))
             .AddPolicy(Policies.Staff, policy => policy.RequireAuthenticatedUser().RequireRole(Roles.Staff))
             .AddPolicy(Policies.CompanyHr, policy => policy.RequireAuthenticatedUser().RequireRole(Roles.CompanyHr))
-            .AddPolicy(Policies.Admin, policy => policy.RequireAuthenticatedUser().RequireRole(Roles.Admin));
+            .AddPolicy(Policies.Admin, policy => policy.RequireAuthenticatedUser().RequireRole(Roles.Admin))
+            .AddPolicy(Policies.OwnerSide, policy => policy.RequireAuthenticatedUser().RequireRole(Roles.Owner, Roles.Staff));
 
         services.AddRateLimiter(options =>
         {

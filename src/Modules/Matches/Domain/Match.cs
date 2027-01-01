@@ -105,6 +105,12 @@ internal sealed class Match
 
     public CancelReason? CancelReason { get; private set; }
 
+    /// <summary>What the owner of the field or an admin wrote for the players.</summary>
+    public string? CancelNote { get; private set; }
+
+    /// <summary>Repair, OwnUse or Other, when the owner has closed this time.</summary>
+    public string? ClosingReason { get; private set; }
+
     public DateTimeOffset StartsAt { get; private set; }
 
     public DateTimeOffset EndsAt { get; private set; }
@@ -204,10 +210,10 @@ internal sealed class Match
         (Access, RatingMin, RatingMax, NeededPosition) =
             (conditions.Access, conditions.RatingMin, conditions.RatingMax, conditions.NeededPosition);
 
-    public void Cancel(CancelReason reason)
+    public void Cancel(CancelReason reason, string? note, string? closingReason)
     {
         Status = MatchStatus.Cancelled;
-        CancelReason = reason;
+        (CancelReason, CancelNote, ClosingReason) = (reason, note, closingReason);
     }
 
     public void Finish() => Status = MatchStatus.Finished;

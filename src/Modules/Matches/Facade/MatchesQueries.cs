@@ -33,11 +33,45 @@ internal sealed class MatchesQueries(MatchesDbContext db, TimeProvider clock) : 
                 && m.Status != MatchStatus.Cancelled),
             cancellationToken);
 
+    public async Task<IReadOnlyDictionary<Guid, BookedMatch>> GetOfBookingsAsync(
+        IReadOnlyCollection<Guid> bookingIds, CancellationToken cancellationToken)
+    {
+        if (bookingIds.Count == 0)
+        {
+            return new Dictionary<Guid, BookedMatch>();
+        }
+
+        var rows = await db.Matches.AsNoTracking()
+            .Where(m => bookingIds.Contains(m.BookingId))
+            .Select(m => new
+            {
+                Match = m,
+                Seats = db.Seats
+                    .Where(s => s.MatchId == m.Id
+                        && s.Status == (m.Status == MatchStatus.Cancelled ? SeatStatus.Released : SeatStatus.Taken))
+                    .OrderBy(s => s.SeatNo)
+                    .Select(s => new { s.PlayerId, s.EndedAt })
+                    .ToList(),
+            })
+            .ToListAsync(cancellationToken);
+        return rows.ToDictionary(r => r.Match.BookingId, r => new BookedMatch(
+            r.Match.Id, r.Match.CaptainId, r.Match.Capacity, r.Match.GatherDeadline, r.Match.EntryOpensAt,
+            r.Match.CancelReason?.ToString(), r.Seats.Max(s => s.EndedAt), [.. r.Seats.Select(s => s.PlayerId)]));
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, int>> CountFinishedAsync(
+        IReadOnlyCollection<Guid> playerIds, CancellationToken cancellationToken) =>
+        await (from match in Over(clock.GetUtcNow())
+               join seat in db.Seats on match.Id equals seat.MatchId
+               where seat.Status == SeatStatus.Taken && playerIds.Contains(seat.PlayerId)
+               group seat by seat.PlayerId)
+            .Select(g => new { PlayerId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.PlayerId, g => g.Count, cancellationToken);
+
     public async Task<PlayerHistory> GetHistoryAsync(Guid playerId, DateTimeOffset since, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-        var over = db.Matches.AsNoTracking().Where(m => m.Status != MatchStatus.Cancelled && m.EndsAt <= now);
-        var finished = over.Where(m => db.Seats.Any(s => s.MatchId == m.Id && s.PlayerId == playerId && s.Status == SeatStatus.Taken));
+        var finished = Over(now).Where(m => db.Seats.Any(s => s.MatchId == m.Id && s.PlayerId == playerId && s.Status == SeatStatus.Taken));
         var complaints = db.Disputes.AsNoTracking().Where(d => d.Kind == DisputeKind.Person && d.SecondPlayerId == playerId);
 
         // A cancelled match counts against who left late only when it failed because of them (F43).
@@ -66,6 +100,9 @@ internal sealed class MatchesQueries(MatchesDbContext db, TimeProvider clock) : 
 
     public Task<int> CountOpenDisputesAsync(CancellationToken cancellationToken) =>
         db.Disputes.CountAsync(d => d.Decision == null, cancellationToken);
+
+    private IQueryable<Match> Over(DateTimeOffset now) =>
+        db.Matches.AsNoTracking().Where(m => m.Status != MatchStatus.Cancelled && m.EndsAt <= now);
 
     private async Task<IReadOnlyList<MatchRoster>> RostersAsync(IQueryable<Match> matches, CancellationToken cancellationToken)
     {

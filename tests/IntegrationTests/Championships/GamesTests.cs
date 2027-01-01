@@ -171,7 +171,7 @@ public sealed class GamesTests(PostgresFixture postgres) : IAsyncLifetime
         fields.Format = "7x7";
         await ShouldBeBadAsync(At(2), "FieldNotSuitable");
         fields.Format = "5x5";
-        fields.Owned[Guid.NewGuid()] = [new ComplexCard(Guid.NewGuid(), "Other", "Other", [new ComplexField(field, "1")])];
+        fields.Owned[Guid.NewGuid()] = [new ComplexCard(Guid.NewGuid(), "Other", "Other", [new ComplexField(field, "1", "5x5", 1)])];
         await ShouldBeBadAsync(At(2), "FieldNotSuitable");
 
         (await _harness.LogAsync(id)).ShouldEndWith("GroupsFormed");
