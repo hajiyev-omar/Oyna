@@ -126,6 +126,11 @@ public sealed class HistoryTests(PostgresFixture postgres) : IAsyncLifetime
         var history = (await JsonOf(await _admin.GetAsync($"/api/v1/admin/users/{player.Id}"))).GetProperty("history");
         var events = history.GetProperty("events").EnumerateArray()
             .Select(e => $"{TextOf(e, "kind")}:{TextOf(e, "ratingChange")}{TextOf(e, "decision")}");
+
+        // The columns of A-07 are the same numbers.
+        var phone = await _harness.Matches.ScalarAsync<string>($"SELECT phone FROM identity.users WHERE id = '{player.Id}'");
+        var row = (await JsonOf(await _admin.GetAsync($"/api/v1/admin/users?search={Uri.EscapeDataString(phone)}"))).GetProperty("items")[0];
+        (TextOf(row, "matches"), TextOf(row, "noShows")).ShouldBe((TextOf(history, "matches"), TextOf(history, "noShows")));
         return $"{TextOf(history, "matches")} {TextOf(history, "noShows")} {TextOf(history, "complaints")} | {string.Join(' ', events)}";
     }
 }

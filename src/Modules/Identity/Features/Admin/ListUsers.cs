@@ -1,10 +1,12 @@
 using System.ComponentModel;
+using Access.Contracts;
 using Common.Data;
 using Common.Endpoints;
 using Common.Identity;
 using Common.Messaging;
 using Identity.Data;
 using Identity.Domain;
+using Matches.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -25,11 +27,15 @@ internal static class ListUsers
         string Status,
         DateTimeOffset? BlockedUntil,
         DateTimeOffset CreatedAt,
-        AdminPlayer? Player);
+        AdminPlayer? Player,
+        [property: Description("Finished matches, no-shows included; null without a profile")] int? Matches,
+        int? NoShows);
 
     internal sealed record Query(string? Search, string? Role, string? Status, int Page, int PageSize) : IQuery<PagedList<Item>>;
 
-    internal sealed class Handler(IdentityDbContext db, IPlayersQueries players, TimeProvider clock) : IQueryHandler<Query, PagedList<Item>>
+    internal sealed class Handler(
+        IdentityDbContext db, IPlayersQueries players, IMatchesQueries matches, IAccessQueries access, TimeProvider clock)
+        : IQueryHandler<Query, PagedList<Item>>
     {
         public async Task<Result<PagedList<Item>>> Handle(Query query, CancellationToken cancellationToken)
         {
@@ -122,6 +128,8 @@ internal static class ListUsers
                 .ToListAsync(cancellationToken);
 
             var profiles = await players.GetSummariesAsync(rows.Select(r => r.User.Id).ToList(), cancellationToken);
+            var played = await matches.CountFinishedAsync([.. profiles.Keys], cancellationToken);
+            var missed = await access.CountNoShowsAsync([.. profiles.Keys], cancellationToken);
             var items = rows.Select(r => new Item(
                 r.User.Id,
                 r.User.Number,
@@ -130,7 +138,9 @@ internal static class ListUsers
                 AdminStatus.Of(r.User, now),
                 r.User.IsBlockedAt(now) ? r.User.BlockedUntil : null,
                 r.User.CreatedAt,
-                AdminPlayer.Of(profiles.GetValueOrDefault(r.User.Id)))).ToList();
+                AdminPlayer.Of(profiles.GetValueOrDefault(r.User.Id)),
+                profiles.ContainsKey(r.User.Id) ? played.GetValueOrDefault(r.User.Id) : null,
+                profiles.ContainsKey(r.User.Id) ? missed.GetValueOrDefault(r.User.Id) : null)).ToList();
             return new PagedList<Item>(items, query.Page, query.PageSize, total);
         }
 

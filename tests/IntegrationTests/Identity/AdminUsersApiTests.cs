@@ -146,6 +146,10 @@ public sealed class AdminUsersApiTests : IAsyncLifetime
         card.GetProperty("name").GetString().ShouldBe($"Tural {tag}");
         card.GetProperty("hasPhoto").GetBoolean().ShouldBeFalse();
         (await JsonOf(await GetAsync($"{Users}/{_admin.Id}"))).GetProperty("player").ValueKind.ShouldBe(JsonValueKind.Null);
+        list.GetProperty("items")[0].GetProperty("matches").GetInt32().ShouldBe(0);
+        var withoutProfile = (await JsonOf(await GetAsync($"{Users}?role=Admin&pageSize=100"))).GetProperty("items").EnumerateArray()
+            .Single(i => i.GetProperty("id").GetGuid() == _admin.Id);
+        (withoutProfile.GetProperty("matches").ValueKind, withoutProfile.GetProperty("noShows").ValueKind).ShouldBe((JsonValueKind.Null, JsonValueKind.Null));
     }
 
     [Fact]
