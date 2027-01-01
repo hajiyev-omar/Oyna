@@ -11,7 +11,8 @@ namespace Bookings.Data;
 
 /// <summary>
 /// Slots of the seeded matches. The coming ones are added again when all of the last time are over, so a demo never shows
-/// only the past; the past ones are added once, and those that wait for something (a score, a decision) again after some days. A slot that is busy is skipped. One more match is open for entry now, at any hour.
+/// only the past; the past ones are added once, and those that wait for something (a score, a decision) again after some days. A slot that is busy is skipped. Two are always tomorrow, for the calendar of the owner, and one more match
+/// is open for entry now, at any hour.
 /// </summary>
 internal static class DevelopmentSeed
 {
@@ -27,6 +28,9 @@ internal static class DevelopmentSeed
         "5eed0000-0000-4000-8000-000000000102", "5eed0000-0000-4000-8000-000000000103", "5eed0000-0000-4000-8000-000000000101",
     ];
 
+    /// <summary>Between this and the past ones: always tomorrow.</summary>
+    private const int FirstPlayed = 60;
+
     /// <summary>Past matches that are over in every sense. Those from 60 on still wait for something.</summary>
     private const int FirstPast = 100;
 
@@ -37,6 +41,11 @@ internal static class DevelopmentSeed
     {
         /// <summary>For a past match whose state ends by itself: added again so many days later. Null: once.</summary>
         public int? AgainAfterDays { get; init; }
+
+        /// <summary>When the hour is busy, in a database that was filled before.</summary>
+        public int[] OtherHours { get; init; } = [];
+
+        public bool IsAlwaysTomorrow => Index is > Now and < FirstPlayed;
     }
 
     private static readonly Spec[] Specs =
@@ -45,6 +54,9 @@ internal static class DevelopmentSeed
         new(1, "5eed0000-0000-4000-8000-000000000202", 6, 2, 19, BookingStatus.Confirmed),
         new(2, "5eed0000-0000-4000-8000-000000000103", 5, 5, 20, BookingStatus.Confirmed),
         new(3, "5eed0000-0000-4000-8000-000000000301", 1, 4, 20, BookingStatus.Confirmed),
+        // One that is gathering and a full one, of other players than those above.
+        new(51, "5eed0000-0000-4000-8000-000000000101", 24, 1, 21, BookingStatus.Confirmed) { OtherHours = [22, 17, 16, 15, 14, 13, 12] },
+        new(52, "5eed0000-0000-4000-8000-000000000103", 30, 1, 16, BookingStatus.Confirmed) { OtherHours = [17, 12, 11, 10, 9, 8] },
         new(60, "5eed0000-0000-4000-8000-000000000202", 0, -1, 12, BookingStatus.Completed) { AgainAfterDays = 2 },
         new(61, "5eed0000-0000-4000-8000-000000000202", 5, -1, 14, BookingStatus.Completed) { AgainAfterDays = 1 },
         new(62, "5eed0000-0000-4000-8000-000000000202", 0, -2, 18, BookingStatus.Completed) { AgainAfterDays = 6 },
@@ -78,7 +90,9 @@ internal static class DevelopmentSeed
         var today = DateOnly.FromDateTime(BakuTime.Local(now).DateTime);
 
         var seeded = present.Select(b => (IndexOf(b.Id), b.Id)).ToList();
-        foreach (var spec in Specs.Where(s => s.Days > 0
+        foreach (var spec in Specs.Where(s => s.IsAlwaysTomorrow
+                     ? !present.Any(b => IndexOf(b.Id) == s.Index && DayOf(b.Id) == today.AddDays(1))
+                     : s.Days > 0
                      ? !hasComing
                      : !present.Any(b => IndexOf(b.Id) == s.Index
                          && (s.AgainAfterDays is not { } days || DayOf(b.Id) > today.AddDays(s.Days - days)))))
@@ -119,6 +133,16 @@ internal static class DevelopmentSeed
         var fieldId = Guid.Parse(spec.FieldId);
         var day = DateOnly.FromDateTime(BakuTime.Local(now).DateTime).AddDays(spec.Days);
         var startsAt = BakuTime.DayStart(day).AddHours(spec.Hour);
+        foreach (var hour in spec.OtherHours)
+        {
+            if (!await IsBusyAsync(db, fieldId, startsAt, startsAt.AddHours(1), cancellationToken))
+            {
+                break;
+            }
+
+            startsAt = BakuTime.DayStart(day).AddHours(hour);
+        }
+
         var endsAt = startsAt.AddHours(1);
         var quote = await fields.GetSlotQuoteAsync(fieldId, startsAt, endsAt, cancellationToken);
         if (quote.Status != SlotQuoteStatus.Available || await IsBusyAsync(db, fieldId, startsAt, endsAt, cancellationToken))
@@ -165,14 +189,16 @@ internal static class DevelopmentSeed
         return null;
     }
 
-    private static Task<bool> IsBusyAsync(
+    /// <summary>Booked or closed by the owner.</summary>
+    public static async Task<bool> IsBusyAsync(
         BookingsDbContext db, Guid fieldId, DateTimeOffset startsAt, DateTimeOffset endsAt, CancellationToken cancellationToken)
     {
         var period = new NpgsqlRange<DateTime>(startsAt.UtcDateTime, true, endsAt.UtcDateTime, false);
-        return db.Bookings.AnyAsync(
-            b => b.FieldId == fieldId && b.Period.Overlaps(period)
-                && b.Status != BookingStatus.Cancelled && b.Status != BookingStatus.Expired,
-            cancellationToken);
+        return await db.Bookings.AnyAsync(
+                b => b.FieldId == fieldId && b.Period.Overlaps(period)
+                    && b.Status != BookingStatus.Cancelled && b.Status != BookingStatus.Expired,
+                cancellationToken)
+            || await db.Closings.ActiveIn([fieldId], new Span(startsAt, endsAt)).AnyAsync(cancellationToken);
     }
 
     private static async Task SaveAsync(

@@ -63,8 +63,8 @@ internal static class DatabaseBootstrap
         await services.SeedCompaniesAsync(companyApplicantId, cancellationToken);
         await services.SeedPlayersAsync(everybody, cancellationToken);
         var teamIds = await services.SeedTeamsAsync(everybody, cancellationToken);
-        var bookings = await services.SeedBookingsAsync(ownerId, playerIds, cancellationToken);
-        var scanned = await services.SeedMatchesAsync(bookings, playerIds, cancellationToken);
+        var bookings = await services.SeedBookingsAsync(ownerId, playerIds, squadPlayerIds, cancellationToken);
+        var scanned = await services.SeedMatchesAsync(bookings, everybody, cancellationToken);
         await services.SeedAccessAsync(ownerId, playerIds, scanned, cancellationToken);
         await services.SeedResultsAsync(bookings, playerIds, cancellationToken);
         var hours = await services.SeedChampionshipsAsync(teamIds, playerIds, cancellationToken);

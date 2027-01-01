@@ -11,7 +11,7 @@ namespace Bookings.Data;
 /// <summary>
 /// Ordinary bookings for the chart of the dashboard, from the 1st of the month before until some days ahead. They have no match, which
 /// the real flow never does: a match would change ratings and no-shows. The same slot always gets the same answer, so running it again
-/// adds only what is missing. The hours of the matches of <see cref="DevelopmentSeed"/> and of championship games stay free, and in the evenings to come so
+/// adds only what is missing. The hours of the matches of <see cref="DevelopmentSeed"/> and of championship games stay free, those of <see cref="OwnerSeed"/> too, and in the evenings to come so
 /// do two fields in two complexes, for a booking that is shown live.
 /// </summary>
 internal static class ScheduleSeed
@@ -57,7 +57,12 @@ internal static class ScheduleSeed
             .Select(b => new { b.Id, b.FieldId, b.Period, b.Status })
             .ToListAsync(cancellationToken);
         var ids = present.Select(b => b.Id).ToHashSet();
-        var busy = present.Where(b => b.Status is not (BookingStatus.Cancelled or BookingStatus.Expired)).ToLookup(b => b.FieldId, b => b.Period);
+        var closings = await db.Closings.ActiveIn(FieldIds, new Span(BakuTime.DayStart(first), BakuTime.DayStart(last.AddDays(1))))
+            .ToListAsync(cancellationToken);
+        var busy = present.Where(b => b.Status is not (BookingStatus.Cancelled or BookingStatus.Expired))
+            .Select(b => (b.FieldId, b.Period))
+            .Concat(closings.Select(c => (c.FieldId, c.Period)))
+            .ToLookup(b => b.FieldId, b => b.Period);
 
         var added = new List<Booking>();
         for (var day = first; day <= last; day = day.AddDays(1))
@@ -130,6 +135,7 @@ internal static class ScheduleSeed
 
     private static bool IsKeptFree(Slot slot, DateOnly day, DateOnly today) =>
         DevelopmentSeed.IsHourOfMatch(FieldIds[slot.Field], slot.Hour)
+        || (day >= today && OwnerSeed.IsHourOfOwner(FieldIds[slot.Field], slot.Hour))
         || (slot is { Field: 0, Hour: 19 or 20 } && day >= today)   // the semi-finals of Championships are always tomorrow
         || (slot.IsEvening && day >= today && FieldIds[slot.Field] == FreeInTheEvening);
 

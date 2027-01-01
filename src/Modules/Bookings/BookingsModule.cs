@@ -125,7 +125,11 @@ public static class BookingsModule
     /// Slots of the seeded matches, by the index of the match, and ordinary bookings around them. Called only from the separate --seed step.
     /// </summary>
     public static async Task<IReadOnlyList<(int Index, Guid BookingId)>> SeedBookingsAsync(
-        this IServiceProvider services, Guid ownerId, IReadOnlyList<Guid> playerIds, CancellationToken cancellationToken)
+        this IServiceProvider services,
+        Guid ownerId,
+        IReadOnlyList<Guid> playerIds,
+        IReadOnlyList<Guid> squadPlayerIds,
+        CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BookingsDbContext>();
@@ -135,7 +139,10 @@ public static class BookingsModule
         var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
 
         // The matches first: they choose their slots.
-        var ofMatches = await DevelopmentSeed.RunAsync(db, outbox, fields, platform, ownerId, playerIds, now, cancellationToken);
+        var ofMatches = await DevelopmentSeed.RunAsync(
+            db, outbox, fields, platform, ownerId, [.. playerIds, .. squadPlayerIds], now, cancellationToken);
+        await OwnerSeed.RunAsync(
+            db, outbox, scope.ServiceProvider.GetRequiredService<HoldExpiry>(), fields, platform, ownerId, squadPlayerIds[^1], now, cancellationToken);
         await ScheduleSeed.RunAsync(db, outbox, fields, platform, playerIds, now, cancellationToken);
         return ofMatches;
     }

@@ -1,6 +1,9 @@
+using System.Globalization;
 using System.Text.Json;
 using Api.Database;
 using Bookings.Contracts;
+using Bookings.Features.Owner;
+using Common.Messaging;
 using Common.Text;
 using IntegrationTests.Fields;
 using Microsoft.AspNetCore.Hosting;
@@ -104,6 +107,7 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
         const string coming =
             "Closed14Active/Confirmed:3+2 Open10Active/Confirmed:10+0split Open22Active/Confirmed:4+0 OpenByRequest10Active/Confirmed:3+3";
         const string open = "Open10Active/Confirmed:10+0split";
+        const string tomorrow = "Closed10Active/Confirmed:6+0 Closed14Active/Confirmed:14+0";
         const string played = "Open10Finished/Completed:10+0split=";
         const string past = $"Open10Cancelled/Cancelled:6+0 {played}Final/NoResult {played}Final/Agreed "
             + $"{played}AwaitingScores {played}OneSubmitted {played}Accepted/Agreed {played}Disputed!Score {played}Accepted/Agreed!Person";
@@ -135,8 +139,8 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
         await factory.Services.SeedAllAsync(CancellationToken.None);
         await factory.Services.SeedAllAsync(CancellationToken.None);
 
-        (await ScalarAsync(states)).ShouldBe(Sorted($"{coming} {open} {past}"));
-        (await ScalarAsync(timers)).ShouldBeOneOf(9L, 10L);   // the gathering of the open match is over and may have run
+        (await ScalarAsync(states)).ShouldBe(Sorted($"{coming} {tomorrow} {open} {past}"));
+        (await ScalarAsync(timers)).ShouldBeOneOf(13L, 14L);   // the gathering of the open match is over and may have run
 
         // The final one: eight played, one left late and one did not come.
         const string lines = """
@@ -170,7 +174,7 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
             """);
         await factory.Services.SeedAllAsync(CancellationToken.None);
 
-        (await ScalarAsync(states)).ShouldBe(Sorted($"{coming} {coming} {open} {past}"));
+        (await ScalarAsync(states)).ShouldBe(Sorted($"{coming} {coming} {tomorrow} {open} {past}"));
 
         static string Sorted(string lines) => string.Join(' ', lines.Split(' ').Order(StringComparer.Ordinal));
 
@@ -221,6 +225,27 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
             await using var command = postgres.DataSource.CreateCommand(sql);
             return await command.ExecuteScalarAsync();
         }
+    }
+
+    [Fact]
+    public async Task The_seed_step_should_show_the_owner_every_state_tomorrow()
+    {
+        await using var factory = new DevelopmentFactory(postgres, files.Settings);
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        await using var scope = factory.Services.CreateAsyncScope();
+        await using var command = postgres.DataSource.CreateCommand("SELECT id FROM identity.users WHERE phone = '+994500000100'");
+        var owner = new Caller((Guid)(await command.ExecuteScalarAsync())!, IsOwner: true);
+        var tomorrow = BakuTime.DateOf(DateTimeOffset.UtcNow).AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        var calendar = (await scope.ServiceProvider.GetRequiredService<IQueryHandler<GetCalendar.Query, GetCalendar.Response>>()
+            .Handle(new GetCalendar.Query(owner, Guid.Parse("5eed0000-0000-4000-8000-000000000001"), tomorrow, "Day"), CancellationToken.None)).Value;
+
+        var entries = calendar.Fields.SelectMany(f => f.Days.Single().Entries).ToList();
+        entries.Select(e => e.State).Distinct().Order().ShouldBe(["Closed", "Confirmed", "Game", "Gathering", "Held", "Own"]);
+        entries.Where(e => e.State == "Held").ShouldHaveSingleItem();
+        entries.Single(e => e.State == "Own").Own!.IsRepeated.ShouldBeTrue();
+        entries.Single(e => e.State == "Closed").Closing!.Reason.ShouldBe("Repair");
     }
 
     /// <summary>A booking is shown live in the evening: asked the way a player asks, for every day that the seed fills.</summary>
