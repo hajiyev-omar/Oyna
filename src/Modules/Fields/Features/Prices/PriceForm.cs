@@ -36,10 +36,7 @@ internal static class PriceRoutes
 internal sealed record CellDto(
     string? Day, string? From, string? To, [property: Description("Whole AZN in qəpik; null is not for sale")] long? PricePerHourMinor = null)
 {
-    public static CellDto Of(PriceCell cell) => new(cell.Day.ToString(), FromText(cell.FromMinute), LocalHours.Format(cell.ToMinute), cell.PricePerHourMinor);
-
-    /// <summary>A cell can begin at midnight: "00:00", while one that ends there says "24:00".</summary>
-    public static string FromText(int minute) => LocalHours.Format(minute >= LocalHours.Day ? minute - LocalHours.Day : minute);
+    public static CellDto Of(PriceCell cell) => new(cell.Day.ToString(), LocalHours.FormatStart(cell.FromMinute), LocalHours.Format(cell.ToMinute), cell.PricePerHourMinor);
 
     /// <summary>Null when a cell is not a day and a time of this complex, or the grid is wrong.</summary>
     public static IReadOnlyList<PriceCell>? Parse(IReadOnlyCollection<OpeningHours> hours, IReadOnlyCollection<CellDto> cells)
@@ -70,8 +67,8 @@ internal sealed record PricesResponse(IReadOnlyList<PricesResponse.FieldPrices> 
         .. complex.Fields.OrderBy(f => f.Position).Select(f => new FieldPrices(
             f.Id, f.Name, f.Format, CapacityOf(f.Format), f.PricesVersion,
             [
-                .. PriceGrid.Table(complex.Hours, f.Prices).Select(c => new Cell(
-                    c.Cell.Day.ToString(), CellDto.FromText(c.Cell.FromMinute), LocalHours.Format(c.Cell.ToMinute), c.Cell.PricePerHourMinor, c.IsOpen)),
+                .. PriceGrid.Table(complex.Hours, PriceGrid.InHours(complex.Hours, f.Prices)).Select(c => new Cell(
+                    c.Cell.Day.ToString(), LocalHours.FormatStart(c.Cell.FromMinute), LocalHours.Format(c.Cell.ToMinute), c.Cell.PricePerHourMinor, c.IsOpen)),
             ])),
     ]);
 

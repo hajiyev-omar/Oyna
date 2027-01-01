@@ -31,8 +31,7 @@ internal static class GetField
         public async Task<Result<Card>> Handle(Query query, CancellationToken cancellationToken)
         {
             var complex = await db.Complexes.AsNoTracking()
-                .Where(Complex.VisibleAt(clock.GetUtcNow()))
-                .Where(c => c.Fields.Any(f => f.Id == query.FieldId))
+                .Where(c => db.ForPlayers(clock.GetUtcNow()).Any(f => f.Id == query.FieldId && f.ComplexId == c.Id))
                 .Select(c => new { c.TimeZone, c.Hours })
                 .SingleOrDefaultAsync(cancellationToken);
             if (complex is null)
@@ -40,10 +39,12 @@ internal static class GetField
                 return FieldsErrors.FieldNotFound;
             }
 
-            var prices = await db.HourPrices.AsNoTracking()
-                .Where(p => p.FieldId == query.FieldId)
-                .OrderBy(p => p.FromMinute)
-                .ToListAsync(cancellationToken);
+            var prices = PriceGrid.InHours(
+                complex.Hours,
+                await db.HourPrices.AsNoTracking()
+                    .Where(p => p.FieldId == query.FieldId)
+                    .OrderBy(p => p.FromMinute)
+                    .ToListAsync(cancellationToken));
             var item = (await VisibleFields.LoadAsync(db, [query.FieldId], cancellationToken))[0];
 
             var week = complex.Hours

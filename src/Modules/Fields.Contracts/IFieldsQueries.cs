@@ -6,7 +6,10 @@ namespace Fields.Contracts;
 /// </summary>
 public interface IFieldsQueries
 {
-    /// <summary>Checks a period against the field's opening hours, price grid and the last day of the search, and prices it.</summary>
+    /// <summary>
+    /// Checks a period against the field's opening hours, price grid and the last day of the search, and prices it. A field that is switched
+    /// off looks like none. Final only under the lock of the field: whoever changes the hours or the switch holds it.
+    /// </summary>
     Task<FieldSlotQuote> GetSlotQuoteAsync(
         Guid fieldId,
         DateTimeOffset startsAt,
@@ -33,8 +36,8 @@ public interface IFieldsQueries
         IReadOnlyCollection<Guid> complexIds, string format, DateOnly from, DateOnly to, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The opening hours of a complex and its hours without a price, for the calendar of the owner. Hidden ones too. Null when there is
-    /// no such complex.
+    /// The opening hours of a complex and its hours that are not for sale, for the calendar and the numbers of the owner. Hidden ones too.
+    /// Past days as they were. Null when there is no such complex.
     /// </summary>
     Task<ComplexSchedule?> GetScheduleAsync(Guid complexId, DateOnly from, DateOnly to, CancellationToken cancellationToken);
 
@@ -65,31 +68,36 @@ public sealed record FullPeriod(DateOnly Day, DateTimeOffset StartsAt, DateTimeO
 /// <param name="Active">Fields of the complexes that are not hidden.</param>
 /// <param name="ActiveBefore">At the same day and time of the month before.</param>
 /// <param name="WaitingApplications">Sent and not decided.</param>
-public sealed record FieldStats(int Active, int ActiveBefore, int WaitingApplications);
+/// <param name="WaitingChanges">Changes of complexes that wait for an admin.</param>
+public sealed record FieldStats(int Active, int ActiveBefore, int WaitingApplications, int WaitingChanges = 0);
 
 /// <param name="Fields">By name.</param>
 public sealed record ComplexCard(Guid Id, string Name, string Address, IReadOnlyList<ComplexField> Fields);
 
 /// <param name="Format">5x5, 6x6, 7x7, 8x8 or 11x11.</param>
 /// <param name="Position">In the order the owner gave them.</param>
-public sealed record ComplexField(Guid Id, string Name, string Format, int Position);
+/// <param name="IsActive">False: the owner has switched it off.</param>
+public sealed record ComplexField(Guid Id, string Name, string Format, int Position, bool IsActive = true);
 
 /// <param name="Days">One after another, without gaps between them.</param>
 /// <param name="Fields">In the order of the complex.</param>
+/// <param name="ExactSince">Days before are counted with the oldest known hours, prices and switches.</param>
 public sealed record ComplexSchedule(
-    Guid Id, string Name, string TimeZone, IReadOnlyList<ScheduleDay> Days, IReadOnlyList<ScheduleField> Fields);
+    Guid Id, string Name, string TimeZone, IReadOnlyList<ScheduleDay> Days, IReadOnlyList<ScheduleField> Fields, DateOnly ExactSince);
 
 /// <summary>A working day. What starts from <paramref name="From"/> until before <paramref name="To"/> belongs to it.</summary>
 /// <param name="OpensAt">Null, as <paramref name="ClosesAt"/>, when the complex is closed on this day.</param>
 public sealed record ScheduleDay(
     DateOnly Date, DateTimeOffset From, DateTimeOffset To, DateTimeOffset? OpensAt, DateTimeOffset? ClosesAt);
 
-/// <param name="NotForSale">Open hours without a price, by time.</param>
-public sealed record ScheduleField(Guid Id, string Name, string Format, IReadOnlyList<SchedulePeriod> NotForSale);
+/// <param name="NotForSale">Open hours without a price, by time; all of them while the field is switched off or not there yet.</param>
+/// <param name="IsActive">Now.</param>
+public sealed record ScheduleField(Guid Id, string Name, string Format, IReadOnlyList<SchedulePeriod> NotForSale, bool IsActive);
 
 public sealed record SchedulePeriod(DateOnly Day, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
 
-public sealed record WeeklySlots(Guid OwnerId, IReadOnlyList<WeeklySlot> Slots);
+/// <param name="IsActive">False: the field is switched off and takes no booking at all.</param>
+public sealed record WeeklySlots(Guid OwnerId, IReadOnlyList<WeeklySlot> Slots, bool IsActive = true);
 
 /// <param name="PriceMinor">By the price grid; null when an hour of it has no price or the slot is not open.</param>
 public sealed record WeeklySlot(DateTimeOffset StartsAt, DateTimeOffset EndsAt, bool IsOpen, long? PriceMinor);

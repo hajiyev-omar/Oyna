@@ -42,6 +42,9 @@ internal static class LocalHours
         return closes <= LatestClose ? (opens, closes) : null;
     }
 
+    /// <summary>A start can be at midnight: "00:00", while an end there is "24:00".</summary>
+    public static string FormatStart(int minutes) => Format(minutes >= Day ? minutes - Day : minutes);
+
     public static string Format(int minutes)
     {
         var shown = minutes > Day ? minutes - Day : minutes;

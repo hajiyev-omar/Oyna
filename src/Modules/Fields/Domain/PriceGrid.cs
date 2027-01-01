@@ -1,7 +1,10 @@
 namespace Fields.Domain;
 
 /// <summary>A cell of the form of O-10. Null is not for sale.</summary>
-internal sealed record PriceCell(DayOfWeek Day, int FromMinute, int ToMinute, long? PricePerHourMinor);
+internal sealed record PriceCell(DayOfWeek Day, int FromMinute, int ToMinute, long? PricePerHourMinor)
+{
+    public static PriceCell Of(HourPrice price) => new(price.Day, price.FromMinute, price.ToMinute, price.PricePerHourMinor);
+}
 
 /// <summary>The prices of one field by day and hour. Hours after midnight belong to the day that opened.</summary>
 internal static class PriceGrid
@@ -19,7 +22,36 @@ internal static class PriceGrid
     /// <summary>Where the screen cuts the day.</summary>
     private static readonly int[] UsualCuts = [12 * 60, 17 * 60, 20 * 60];
 
+    /// <summary>
+    /// The prices of the opening hours. When the hours get shorter, the prices of the closed ones stay stored and work again when the hours
+    /// come back; until then nobody sees them.
+    /// </summary>
+    public static IReadOnlyList<HourPrice> InHours(IReadOnlyCollection<OpeningHours> hours, IEnumerable<HourPrice> prices) =>
+    [
+        .. from price in prices
+           let open = hours.FirstOrDefault(h => h.Day == price.Day)
+           where open is not null
+           from piece in Piece(price, Math.Max(price.FromMinute, open.OpensAt), Math.Min(price.ToMinute, open.ClosesAt))
+           select piece,
+    ];
+
+    /// <summary>The other prices: of hours that are closed now.</summary>
+    public static IReadOnlyList<HourPrice> OutsideHours(IReadOnlyCollection<OpeningHours> hours, IEnumerable<HourPrice> prices) =>
+    [
+        .. from price in prices
+           let open = hours.FirstOrDefault(h => h.Day == price.Day)
+           let opens = open?.OpensAt ?? price.ToMinute
+           from piece in Piece(price, price.FromMinute, Math.Min(price.ToMinute, opens))
+               .Concat(Piece(price, Math.Max(price.FromMinute, open?.ClosesAt ?? price.ToMinute), price.ToMinute))
+           select piece,
+    ];
+
+    /// <summary>Whether an opening hour is not for sale.</summary>
+    public static bool HasHoles(IReadOnlyCollection<OpeningHours> hours, IEnumerable<HourPrice> prices) =>
+        InHours(hours, prices).Sum(p => p.ToMinute - p.FromMinute) < hours.Sum(h => h.ClosesAt - h.OpensAt);
+
     /// <summary>All days with the same columns, cut wherever a price changes on any of them.</summary>
+    /// <param name="prices">Only of the opening hours.</param>
     public static IReadOnlyList<(PriceCell Cell, bool IsOpen)> Table(
         IReadOnlyCollection<OpeningHours> hours, IReadOnlyCollection<HourPrice> prices)
     {
@@ -72,7 +104,7 @@ internal static class PriceGrid
         });
 
     /// <summary>What is stored: only hours with a price, equal neighbours joined.</summary>
-    public static IReadOnlyList<HourPrice> ToPrices(Guid fieldId, IReadOnlyCollection<PriceCell> cells)
+    public static IReadOnlyList<HourPrice> ToPrices(Guid fieldId, IEnumerable<PriceCell> cells)
     {
         var prices = new List<HourPrice>();
         foreach (var cell in cells.Where(c => c.PricePerHourMinor is not null).OrderBy(c => Order(c.Day)).ThenBy(c => c.FromMinute))
@@ -107,8 +139,17 @@ internal static class PriceGrid
     ];
 
     private static IEnumerable<(DayOfWeek, int, int, long)> Cut(IReadOnlyCollection<HourPrice> prices) =>
-        ToPrices(Guid.Empty, [.. prices.Select(p => new PriceCell(p.Day, p.FromMinute, p.ToMinute, p.PricePerHourMinor))])
+        ToPrices(Guid.Empty, prices.Select(PriceCell.Of))
             .Select(p => (p.Day, p.FromMinute, p.ToMinute, p.PricePerHourMinor));
 
-    private static int Order(DayOfWeek day) => ((int)day + 6) % 7;
+    /// <summary>Monday first.</summary>
+    public static int Order(DayOfWeek day) => ((int)day + 6) % 7;
+
+    private static IEnumerable<HourPrice> Piece(HourPrice price, int from, int to) => from >= to ? [] :
+    [
+        new HourPrice
+        {
+            FieldId = price.FieldId, Day = price.Day, FromMinute = from, ToMinute = to, PricePerHourMinor = price.PricePerHourMinor,
+        },
+    ];
 }

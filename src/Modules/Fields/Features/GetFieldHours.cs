@@ -37,8 +37,7 @@ internal static class GetFieldHours
             }
 
             var complex = await db.Complexes.AsNoTracking()
-                .Where(Complex.VisibleAt(now))
-                .Where(c => c.Fields.Any(f => f.Id == query.FieldId))
+                .Where(c => db.ForPlayers(now).Any(f => f.Id == query.FieldId && f.ComplexId == c.Id))
                 .Select(c => new { c.TimeZone, c.Hours })
                 .SingleOrDefaultAsync(cancellationToken);
             if (complex is null)

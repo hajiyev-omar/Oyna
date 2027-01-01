@@ -44,6 +44,12 @@ internal sealed class Complex
 
     public string? HideReason { get; private set; }
 
+    /// <summary>Guards the form of O-08: grows with every save of it and with every decision of an admin.</summary>
+    public int SettingsVersion { get; private set; }
+
+    /// <summary>From here on every change of hours, prices and switches is in the logs. Later than the creation for the first complexes.</summary>
+    public DateTimeOffset HistoryFrom { get; private set; }
+
     public List<Field> Fields { get; private set; } = [];
 
     public List<OpeningHours> Hours { get; private set; } = [];
@@ -81,9 +87,20 @@ internal sealed class Complex
             Amenities = [.. form.Amenities ?? []],
             TimeZone = Baku,
             CreatedAt = now,
+            HistoryFrom = now,
             Hours = [.. days.Select(day => new OpeningHours { ComplexId = id, Day = day, OpensAt = opens, ClosesAt = closes })],
-            Fields = [.. form.Fields!.Select((f, i) => NewField(
-                fieldIds?[i] ?? Guid.NewGuid(), id, f, i, days, opens, closes))],
+            Fields =
+            [
+                .. form.Fields!.Select((f, i) =>
+                {
+                    var field = Field.Create(fieldIds?[i] ?? Guid.NewGuid(), id, i, FieldLook.Of(f), now);
+                    field.Prices.AddRange(days.Select(day => new HourPrice
+                    {
+                        FieldId = field.Id, Day = day, FromMinute = opens, ToMinute = closes, PricePerHourMinor = f.PricePerHourMinor,
+                    }));
+                    return field;
+                }),
+            ],
         };
     }
 
@@ -110,50 +127,23 @@ internal sealed class Complex
         HideReason = null;
     }
 
-    private static Field NewField(
-        Guid id, Guid complexId, FieldForm form, int position, DayOfWeek[] days, int opens, int closes) =>
-        new()
-        {
-            Id = id,
-            ComplexId = complexId,
-            Position = position,
-            Name = form.Name!,
-            Format = form.Format!,
-            Surface = form.Surface!,
-            Indoor = form.Indoor,
-            LengthMeters = form.LengthMeters,
-            WidthMeters = form.WidthMeters,
-            Prices = [.. days.Select(day => new HourPrice
-            {
-                FieldId = id, Day = day, FromMinute = opens, ToMinute = closes, PricePerHourMinor = form.PricePerHourMinor,
-            })],
-        };
-}
+    public void ChangeAmenities(IReadOnlyCollection<string> amenities) => Amenities = [.. amenities];
 
-internal sealed class Field
-{
-    public Guid Id { get; init; }
+    /// <summary>Every save of the form that changed something, and every decision about its change.</summary>
+    public void SettingsSaved() => SettingsVersion++;
 
-    public Guid ComplexId { get; init; }
+    public ComplexLook Look() => new(
+        Name, Address, District, Location.Y, Location.X, [.. Photos.OrderBy(p => p.Position).Select(p => p.Id)]);
 
-    public int Position { get; init; }
-
-    public string Name { get; init; } = null!;
-
-    public string Format { get; init; } = null!;
-
-    public string Surface { get; init; } = null!;
-
-    public bool Indoor { get; init; }
-
-    public int? LengthMeters { get; init; }
-
-    public int? WidthMeters { get; init; }
-
-    /// <summary>Grows with every saved change of the prices: a form that was opened before cannot overwrite it.</summary>
-    public int PricesVersion { get; init; }
-
-    public List<HourPrice> Prices { get; init; } = [];
+    /// <summary>An approved change. The caller has added the new photos and removes those that are not in it.</summary>
+    public void Show(ComplexLook look)
+    {
+        Name = look.Name;
+        Address = look.Address;
+        District = look.District;
+        Location = new Point(look.Longitude, look.Latitude) { SRID = 4326 };
+        SettingsSaved();
+    }
 }
 
 /// <summary>Working hours of one day, in <see cref="LocalHours"/> minutes. No row: closed.</summary>
@@ -189,7 +179,7 @@ internal sealed class ComplexPhoto
 
     public Guid ComplexId { get; init; }
 
-    public int Position { get; init; }
+    public int Position { get; set; }
 
     public string StorageKey { get; init; } = null!;
 

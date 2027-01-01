@@ -39,7 +39,7 @@ internal sealed class OwnDates(BookingsDbContext db, IFieldsQueries fields, IMat
     /// <summary>The field exists.</summary>
     public async Task<FoundDates> ReadAsync(OwnSlots slots, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var (ownerId, weekly) = (await fields.GetWeeklySlotsAsync(
+        var (ownerId, weekly, isActive) = (await fields.GetWeeklySlotsAsync(
             slots.FieldId, slots.StartsAt, slots.Minutes, slots.Weeks, cancellationToken))!;
         var all = new Span(weekly[0].StartsAt, weekly[^1].EndsAt);
         var closings = await db.Closings.ActiveIn([slots.FieldId], all).ToListAsync(cancellationToken);
@@ -54,7 +54,8 @@ internal sealed class OwnDates(BookingsDbContext db, IFieldsQueries fields, IMat
                     return new OwnDate(
                         w.StartsAt,
                         w.EndsAt,
-                        !w.IsOpen ? OutsideOpeningHours
+                        !isActive ? Closed
+                        : !w.IsOpen ? OutsideOpeningHours
                         : closings.Any(c => c.Time.Overlaps(time)) ? Closed
                         : busy.Any(b => b.Overlaps(time)) ? Taken
                         : null);

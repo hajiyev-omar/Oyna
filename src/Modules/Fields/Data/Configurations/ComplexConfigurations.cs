@@ -40,13 +40,16 @@ internal sealed class FieldConfiguration : IEntityTypeConfiguration<Field>
 {
     public void Configure(EntityTypeBuilder<Field> builder)
     {
-        builder.ToTable("fields");
+        builder.ToTable("fields", table =>
+            table.HasCheckConstraint("ck_request", "(request_id IS NULL) = (request_hash IS NULL)"));
         builder.HasKey(f => f.Id);
         builder.Property(f => f.Id).ValueGeneratedNever();
         builder.Property(f => f.Name).IsRequired();
         builder.Property(f => f.Format).IsRequired();
         builder.Property(f => f.Surface).IsRequired();
+        builder.Ignore(f => f.Look);
         builder.HasMany(f => f.Prices).WithOne().HasForeignKey(p => p.FieldId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(f => new { f.ComplexId, f.RequestId }, "ux_fields_request").HasDatabaseName("ux_fields_request").IsUnique();
     }
 }
 
@@ -86,6 +89,7 @@ internal sealed class PriceChangeConfiguration : IEntityTypeConfiguration<PriceC
         builder.ToTable("price_changes");
         builder.HasKey(c => c.Id);
         builder.Property(c => c.Id).ValueGeneratedNever();
+        builder.Property(c => c.Number).UseIdentityAlwaysColumn();
         builder.Property(c => c.Before).HasColumnType("jsonb").IsRequired();
         builder.Property(c => c.After).HasColumnType("jsonb").IsRequired();
         builder.HasOne<Field>().WithMany().HasForeignKey(c => c.FieldId).OnDelete(DeleteBehavior.Restrict);

@@ -97,6 +97,31 @@ public sealed class PriceGridTests
     }
 
     [Fact]
+    public void Prices_of_closed_hours_should_be_kept_apart_and_come_back_with_the_hours()
+    {
+        HourPrice[] all =
+        [
+            Price(DayOfWeek.Monday, 600, 1440, 3000), Price(DayOfWeek.Friday, 540, 720, 4000), Price(DayOfWeek.Friday, 720, 1620, 5000),
+            Price(DayOfWeek.Saturday, 480, 600, 6000), Price(DayOfWeek.Sunday, 600, 1560, 7000),
+        ];
+
+        var (open, kept) = (PriceGrid.InHours(Hours, all), PriceGrid.OutsideHours(Hours, all));
+
+        Texts(open).ShouldBe(["Friday 600-720 4000", "Friday 720-1560 5000", "Sunday 720-1440 7000"]);
+        Texts(kept).ShouldBe(
+        [
+            "Monday 600-1440 3000", "Friday 540-600 4000", "Friday 1560-1620 5000", "Saturday 480-600 6000", "Sunday 600-720 7000",
+            "Sunday 1440-1560 7000",
+        ]);
+        PriceGrid.AreSame([.. open, .. kept], all).ShouldBeTrue();
+        PriceGrid.HasHoles(Hours, all).ShouldBeTrue();   // Tuesday
+        PriceGrid.HasHoles([Open(DayOfWeek.Friday, 600, 1560)], all).ShouldBeFalse();
+
+        static IEnumerable<string> Texts(IEnumerable<HourPrice> prices) =>
+            prices.Select(p => $"{p.Day} {p.FromMinute}-{p.ToMinute} {p.PricePerHourMinor}");
+    }
+
+    [Fact]
     public void Ten_percent_should_change_only_the_weekend_in_whole_azn()
     {
         PriceCell[] cells =

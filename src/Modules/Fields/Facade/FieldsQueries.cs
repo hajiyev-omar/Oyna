@@ -15,7 +15,7 @@ internal sealed class FieldsQueries(FieldsDbContext db, IBookingsQueries booking
         var now = clock.GetUtcNow();
         var complex = await db.Complexes.AsNoTracking()
             .Where(Complex.VisibleAt(now))
-            .Where(c => c.Fields.Any(f => f.Id == fieldId))
+            .Where(c => c.Fields.Any(f => f.Id == fieldId && f.IsActive))
             .Select(c => new { c.OwnerId, c.TimeZone, c.Hours })
             .SingleOrDefaultAsync(cancellationToken);
         if (complex is null)
@@ -67,7 +67,7 @@ internal sealed class FieldsQueries(FieldsDbContext db, IBookingsQueries booking
         var complexes = await db.Complexes.AsNoTracking()
             .Where(c => complexIds.Contains(c.Id))
             .OrderBy(c => c.Name).ThenBy(c => c.Id)
-            .Select(c => new { Complex = c, c.Hours, FieldIds = c.Fields.Where(f => f.Format == format).Select(f => f.Id).ToList() })
+            .Select(c => new { Complex = c, c.Hours, FieldIds = c.Fields.Where(f => f.Format == format && f.IsActive && f.Prices.Any()).Select(f => f.Id).ToList() })
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
         var fieldIds = complexes.SelectMany(c => c.FieldIds).ToList();
@@ -107,28 +107,49 @@ internal sealed class FieldsQueries(FieldsDbContext db, IBookingsQueries booking
             return null;
         }
 
-        var days = new WorkingDays(TimeZoneInfo.FindSystemTimeZoneById(complex.TimeZone), complex.Hours);
+        var history = await HistoryAsync(complex, from.AddDays(-1), cancellationToken);
+        var days = history.Days;
         List<DateOnly> dates = [.. Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(from.AddDays)];
         return new ComplexSchedule(
             complex.Id, complex.Name, complex.TimeZone,
             [.. dates.Select(days.Of)],
             [
                 .. complex.Fields.OrderBy(f => f.Position).Select(f => new ScheduleField(
-                    f.Id, f.Name, f.Format, [.. dates.SelectMany(date => days.NotForSale(date, f.Prices))])),
-            ]);
+                    f.Id, f.Name, f.Format,
+                    [.. dates.SelectMany(date => days.NotForSale(date, history.IsForSaleOn(f, date) ? history.PricesOn(f, date) : []))],
+                    f.IsActive)),
+            ],
+            history.ExactSince);
+    }
+
+    /// <summary>A day needs the lines since it was: the first one says what was there before.</summary>
+    /// <param name="first">Of the days that will be asked for. A day begins when the night of the one before is over.</param>
+    private async Task<ComplexHistory> HistoryAsync(Complex complex, DateOnly first, CancellationToken cancellationToken)
+    {
+        var (since, fieldIds) = (BakuTime.DayStart(first), complex.Fields.Select(f => f.Id).ToList());
+        return new ComplexHistory(
+            complex,
+            await db.OwnerActions.AsNoTracking()
+                .Where(a => a.ComplexId == complex.Id && a.At >= since && ComplexHistory.Actions.Contains(a.Action))
+                .ToListAsync(cancellationToken),
+            await db.PriceChanges.AsNoTracking()
+                .Where(c => fieldIds.Contains(c.FieldId) && c.At >= since)
+                .ToListAsync(cancellationToken));
     }
 
     public async Task<DateOnly> GetWorkingDayAsync(Guid complexId, DateTimeOffset at, CancellationToken cancellationToken)
     {
         var complex = await db.Complexes.AsNoTracking().Include(c => c.Hours).SingleAsync(c => c.Id == complexId, cancellationToken);
-        return new WorkingDays(TimeZoneInfo.FindSystemTimeZoneById(complex.TimeZone), complex.Hours).At(at);
+        return (await HistoryAsync(complex, BakuTime.DateOf(at).AddDays(-1), cancellationToken)).Days.At(at);
     }
 
     public async Task<WeeklySlots?> GetWeeklySlotsAsync(
         Guid fieldId, DateTimeOffset startsAt, int minutes, int weeks, CancellationToken cancellationToken)
     {
-        var complex = await db.Complexes.AsNoTracking().Include(c => c.Hours)
-            .SingleOrDefaultAsync(c => c.Fields.Any(f => f.Id == fieldId), cancellationToken);
+        var complex = await db.Complexes.AsNoTracking()
+            .Where(c => c.Fields.Any(f => f.Id == fieldId))
+            .Select(c => new { c.OwnerId, c.TimeZone, c.Hours, c.Fields.Single(f => f.Id == fieldId).IsActive })
+            .SingleOrDefaultAsync(cancellationToken);
         if (complex is null)
         {
             return null;
@@ -147,7 +168,8 @@ internal sealed class FieldsQueries(FieldsDbContext db, IBookingsQueries booking
                 var (isOpen, price) = SlotPricing.Look(zone, complex.Hours, prices, start, end);
                 return new WeeklySlot(start, end, isOpen, price);
             }),
-        ]);
+        ],
+        complex.IsActive);
     }
 
     public async Task<FieldStats> GetStatsAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -155,7 +177,7 @@ internal sealed class FieldsQueries(FieldsDbContext db, IBookingsQueries booking
         now = now.ToUniversalTime();
         var before = BakuTime.MonthBefore(now);
 
-        // The row knows only the last hiding, so the past comes from the log. A complex gets all its fields when it is created.
+        // The row knows only the last hiding, so the past comes from the log.
         var activeBefore = db.Complexes
             .Where(c => c.CreatedAt <= before)
             .Where(c => !db.AdminActions
@@ -167,8 +189,9 @@ internal sealed class FieldsQueries(FieldsDbContext db, IBookingsQueries booking
 
         return new FieldStats(
             await db.Complexes.Where(Complex.VisibleAt(now)).SelectMany(c => c.Fields).CountAsync(cancellationToken),
-            await activeBefore.SelectMany(c => c.Fields).CountAsync(cancellationToken),
-            await db.Applications.CountAsync(a => a.Status == ApplicationStatus.Submitted, cancellationToken));
+            await activeBefore.SelectMany(c => c.Fields).CountAsync(f => f.CreatedAt <= before, cancellationToken),
+            await db.Applications.CountAsync(a => a.Status == ApplicationStatus.Submitted, cancellationToken),
+            await db.ComplexChanges.CountAsync(c => c.Status == ChangeStatus.Waiting, cancellationToken));
     }
 
     private static async Task<IReadOnlyList<ComplexCard>> CardsAsync(
@@ -176,6 +199,6 @@ internal sealed class FieldsQueries(FieldsDbContext db, IBookingsQueries booking
         await complexes.AsNoTracking()
             .OrderBy(c => c.Name).ThenBy(c => c.Id)
             .Select(c => new ComplexCard(
-                c.Id, c.Name, c.Address, c.Fields.OrderBy(f => f.Name).Select(f => new ComplexField(f.Id, f.Name, f.Format, f.Position)).ToList()))
+                c.Id, c.Name, c.Address, c.Fields.OrderBy(f => f.Name).Select(f => new ComplexField(f.Id, f.Name, f.Format, f.Position, f.IsActive)).ToList()))
             .ToListAsync(cancellationToken);
 }

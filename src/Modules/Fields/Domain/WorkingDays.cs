@@ -3,8 +3,14 @@ using Fields.Contracts;
 namespace Fields.Domain;
 
 /// <summary>The days of a complex as its staff count them: a night after midnight belongs to the day that opened.</summary>
-internal sealed class WorkingDays(TimeZoneInfo zone, IReadOnlyCollection<OpeningHours> hours)
+/// <param name="hoursOn">The opening hours of the week as they were on a day.</param>
+internal sealed class WorkingDays(TimeZoneInfo zone, Func<DateOnly, IReadOnlyCollection<OpeningHours>> hoursOn)
 {
+    public WorkingDays(TimeZoneInfo zone, IReadOnlyCollection<OpeningHours> hours)
+        : this(zone, _ => hours)
+    {
+    }
+
     /// <summary>A day begins when the one before has closed, but not before midnight.</summary>
     public ScheduleDay Of(DateOnly date)
     {
@@ -51,7 +57,7 @@ internal sealed class WorkingDays(TimeZoneInfo zone, IReadOnlyCollection<Opening
     private DateTimeOffset Begins(DateOnly date) =>
         TimeAt(date, Math.Max(0, (HoursOf(date.AddDays(-1))?.ClosesAt ?? 0) - LocalHours.Day));
 
-    private OpeningHours? HoursOf(DateOnly date) => hours.FirstOrDefault(h => h.Day == date.DayOfWeek);
+    private OpeningHours? HoursOf(DateOnly date) => hoursOn(date).FirstOrDefault(h => h.Day == date.DayOfWeek);
 
     private DateTimeOffset TimeAt(DateOnly date, int minute)
     {

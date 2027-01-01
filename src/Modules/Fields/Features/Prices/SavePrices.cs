@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Common.Endpoints;
 using Common.Identity;
 using Common.Messaging;
@@ -14,7 +13,8 @@ using SharedKernel;
 namespace Fields.Features.Prices;
 
 /// <summary>
-/// PUT /owner/complexes/{complexId}/prices: whole grids of one or several fields, all or none. Bookings have copied their price and keep it.
+/// PUT /owner/complexes/{complexId}/prices: whole grids of one or several fields, all or none. Bookings have copied their price and keep it,
+/// and so do hours that are closed now.
 /// </summary>
 internal static class SavePrices
 {
@@ -65,7 +65,7 @@ internal static class SavePrices
                     return FieldsErrors.NoPrices;
                 }
 
-                if (PriceGrid.AreSame(field.Prices, prices))
+                if (PriceGrid.AreSame(PriceGrid.InHours(complex.Hours, field.Prices), prices))
                 {
                     continue;   // also a repeat of a request whose answer was lost
                 }
@@ -75,7 +75,8 @@ internal static class SavePrices
                     return FieldsErrors.PricesChanged;
                 }
 
-                await ReplaceAsync(field, prices, command.OwnerId, cancellationToken);
+                var kept = PriceGrid.OutsideHours(complex.Hours, field.Prices).Select(PriceCell.Of);
+                await ReplaceAsync(field, PriceGrid.ToPrices(field.Id, cells.Concat(kept)), command.OwnerId, cancellationToken);
             }
 
             await db.SaveChangesAsync(cancellationToken);
@@ -95,13 +96,10 @@ internal static class SavePrices
                 FieldId = field.Id,
                 ChangedBy = ownerId,
                 At = clock.GetUtcNow(),
-                Before = ToJson(field.Prices),
-                After = ToJson(prices),
+                Before = HistoryLog.Of(field.Prices),
+                After = HistoryLog.Of(prices),
             });
         }
-
-        private static string ToJson(IEnumerable<HourPrice> prices) => JsonSerializer.Serialize(
-            prices.Select(p => CellDto.Of(new PriceCell(p.Day, p.FromMinute, p.ToMinute, p.PricePerHourMinor))), JsonSerializerOptions.Web);
     }
 
     internal sealed class Endpoint : IEndpoint

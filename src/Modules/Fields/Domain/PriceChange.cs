@@ -5,13 +5,16 @@ internal sealed class PriceChange
 {
     public Guid Id { get; init; }
 
+    /// <summary>The order.</summary>
+    public long Number { get; init; }
+
     public Guid FieldId { get; init; }
 
     public Guid ChangedBy { get; init; }
 
     public DateTimeOffset At { get; init; }
 
-    /// <summary>JSON of the cells with a price.</summary>
+    /// <summary>JSON of the hours with a price, kept ones of closed hours too.</summary>
     public string Before { get; init; } = null!;
 
     public string After { get; init; } = null!;

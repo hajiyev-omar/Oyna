@@ -21,6 +21,12 @@ internal sealed class FieldsDbContext(DbContextOptions<FieldsDbContext> options)
 
     public DbSet<ComplexPhoto> ComplexPhotos => Set<ComplexPhoto>();
 
+    public DbSet<ComplexChange> ComplexChanges => Set<ComplexChange>();
+
+    public DbSet<PhotoUpload> PhotoUploads => Set<PhotoUpload>();
+
+    public DbSet<OwnerAction> OwnerActions => Set<OwnerAction>();
+
     public DbSet<AdminAction> AdminActions => Set<AdminAction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

@@ -49,6 +49,10 @@ namespace Fields.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("at");
 
+                    b.Property<Guid?>("ChangeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("change_id");
+
                     b.Property<Guid?>("ComplexId")
                         .HasColumnType("uuid")
                         .HasColumnName("complex_id");
@@ -67,16 +71,19 @@ namespace Fields.Data.Migrations
                     b.HasIndex("ApplicationId")
                         .HasDatabaseName("ix_admin_actions_application_id");
 
+                    b.HasIndex("ChangeId")
+                        .HasDatabaseName("ix_admin_actions_change_id");
+
                     b.HasIndex("ComplexId")
                         .HasDatabaseName("ix_admin_actions_complex_id");
 
                     b.ToTable("admin_actions", "fields", t =>
                         {
-                            t.HasCheckConstraint("ck_action", "action IN ('ApplicationApproved', 'ApplicationRejected', 'ComplexHidden', 'ComplexShown')");
+                            t.HasCheckConstraint("ck_action", "action IN ('ApplicationApproved', 'ApplicationRejected', 'ComplexHidden', 'ComplexShown', 'ChangeApproved', 'ChangeRejected')");
 
-                            t.HasCheckConstraint("ck_reason", "action = 'ApplicationApproved' OR reason IS NOT NULL");
+                            t.HasCheckConstraint("ck_reason", "action IN ('ApplicationApproved', 'ChangeApproved') OR reason IS NOT NULL");
 
-                            t.HasCheckConstraint("ck_target", "(action IN ('ApplicationApproved', 'ApplicationRejected')) = (application_id IS NOT NULL) AND (action <> 'ApplicationRejected') = (complex_id IS NOT NULL)");
+                            t.HasCheckConstraint("ck_target", "(action IN ('ApplicationApproved', 'ApplicationRejected')) = (application_id IS NOT NULL) AND (action <> 'ApplicationRejected') = (complex_id IS NOT NULL) AND (action IN ('ChangeApproved', 'ChangeRejected')) = (change_id IS NOT NULL)");
                         });
                 });
 
@@ -183,6 +190,10 @@ namespace Fields.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("hide_reason");
 
+                    b.Property<DateTimeOffset>("HistoryFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("history_from");
+
                     b.Property<Point>("Location")
                         .IsRequired()
                         .HasColumnType("geography (point, 4326)")
@@ -196,6 +207,10 @@ namespace Fields.Data.Migrations
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uuid")
                         .HasColumnName("owner_id");
+
+                    b.Property<int>("SettingsVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("settings_version");
 
                     b.Property<string>("TimeZone")
                         .IsRequired()
@@ -228,6 +243,79 @@ namespace Fields.Data.Migrations
                             t.HasCheckConstraint("ck_hidden", "(hidden_at IS NULL) = (hide_reason IS NULL)");
 
                             t.HasCheckConstraint("ck_hidden_until", "hidden_until IS NULL OR (hidden_at IS NOT NULL AND hidden_until > hidden_at)");
+                        });
+                });
+
+            modelBuilder.Entity("Fields.Domain.ComplexChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<Guid>("ComplexId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("complex_id");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("New")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("new");
+
+                    b.Property<string>("Old")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("old");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_complex_changes");
+
+                    b.HasIndex(new[] { "ComplexId", "SentAt" }, "ix_complex_changes_complex")
+                        .HasDatabaseName("ix_complex_changes_complex");
+
+                    b.HasIndex(new[] { "Status", "SentAt" }, "ix_complex_changes_status")
+                        .HasDatabaseName("ix_complex_changes_status");
+
+                    b.HasIndex(new[] { "ComplexId" }, "ux_complex_changes_one_waiting")
+                        .IsUnique()
+                        .HasDatabaseName("ux_complex_changes_one_waiting")
+                        .HasFilter("status = 'Waiting'");
+
+                    b.ToTable("complex_changes", "fields", t =>
+                        {
+                            t.HasCheckConstraint("ck_closed", "(status = 'Waiting') = (closed_at IS NULL)");
+
+                            t.HasCheckConstraint("ck_decided", "(status IN ('Approved', 'Rejected')) = (decided_by IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_reason", "(status = 'Rejected') = (reason IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_status", "status IN ('Waiting', 'Approved', 'Rejected', 'Replaced', 'Withdrawn')");
                         });
                 });
 
@@ -274,6 +362,10 @@ namespace Fields.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("complex_id");
 
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
                     b.Property<string>("Format")
                         .IsRequired()
                         .HasColumnType("text")
@@ -282,6 +374,10 @@ namespace Fields.Data.Migrations
                     b.Property<bool>("Indoor")
                         .HasColumnType("boolean")
                         .HasColumnName("indoor");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
 
                     b.Property<int?>("LengthMeters")
                         .HasColumnType("integer")
@@ -300,10 +396,22 @@ namespace Fields.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("prices_version");
 
+                    b.Property<byte[]>("RequestHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("request_hash");
+
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
                     b.Property<string>("Surface")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("surface");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
 
                     b.Property<int?>("WidthMeters")
                         .HasColumnType("integer")
@@ -312,10 +420,14 @@ namespace Fields.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_fields");
 
-                    b.HasIndex("ComplexId")
-                        .HasDatabaseName("ix_fields_complex_id");
+                    b.HasIndex(new[] { "ComplexId", "RequestId" }, "ux_fields_request")
+                        .IsUnique()
+                        .HasDatabaseName("ux_fields_request");
 
-                    b.ToTable("fields", "fields");
+                    b.ToTable("fields", "fields", t =>
+                        {
+                            t.HasCheckConstraint("ck_request", "(request_id IS NULL) = (request_hash IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Fields.Domain.FieldApplication", b =>
@@ -481,6 +593,110 @@ namespace Fields.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Fields.Domain.OwnerAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("action");
+
+                    b.Property<string>("After")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("after");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("Before")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("before");
+
+                    b.Property<Guid?>("ChangeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("change_id");
+
+                    b.Property<Guid>("ComplexId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("complex_id");
+
+                    b.Property<Guid?>("FieldId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("field_id");
+
+                    b.Property<long>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("number");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Number"));
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_owner_actions");
+
+                    b.HasIndex("ChangeId")
+                        .HasDatabaseName("ix_owner_actions_change_id");
+
+                    b.HasIndex("FieldId")
+                        .HasDatabaseName("ix_owner_actions_field_id");
+
+                    b.HasIndex(new[] { "ComplexId", "At" }, "ix_owner_actions_complex")
+                        .HasDatabaseName("ix_owner_actions_complex");
+
+                    b.ToTable("owner_actions", "fields", t =>
+                        {
+                            t.HasCheckConstraint("ck_action", "action IN ('HoursChanged', 'AmenitiesChanged', 'ChangeSent', 'ChangeWithdrawn', 'FieldAdded', 'FieldChanged', 'FieldSwitchedOff', 'FieldSwitchedOn')");
+
+                            t.HasCheckConstraint("ck_target", "(action LIKE 'Field%') = (field_id IS NOT NULL) AND (action LIKE 'Change%') = (change_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_values", "action NOT IN ('HoursChanged', 'AmenitiesChanged', 'FieldChanged') OR num_nulls(before, after) = 0");
+                        });
+                });
+
+            modelBuilder.Entity("Fields.Domain.PhotoUpload", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ComplexId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("complex_id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content_type");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("storage_key");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("uploaded_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_photo_uploads");
+
+                    b.HasIndex("ComplexId")
+                        .HasDatabaseName("ix_photo_uploads_complex_id");
+
+                    b.ToTable("photo_uploads", "fields", t =>
+                        {
+                            t.HasCheckConstraint("ck_type", "content_type IN ('image/jpeg', 'image/png')");
+                        });
+                });
+
             modelBuilder.Entity("Fields.Domain.PriceChange", b =>
                 {
                     b.Property<Guid>("Id")
@@ -509,6 +725,13 @@ namespace Fields.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("field_id");
 
+                    b.Property<long>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("number");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Number"));
+
                     b.HasKey("Id")
                         .HasName("pk_price_changes");
 
@@ -525,6 +748,12 @@ namespace Fields.Data.Migrations
                         .HasForeignKey("ApplicationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_admin_actions_applications_application_id");
+
+                    b.HasOne("Fields.Domain.ComplexChange", null)
+                        .WithMany()
+                        .HasForeignKey("ChangeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_admin_actions_complex_changes_change_id");
 
                     b.HasOne("Fields.Domain.Complex", null)
                         .WithMany()
@@ -550,6 +779,16 @@ namespace Fields.Data.Migrations
                         .HasForeignKey("ApplicationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_complexes_applications_application_id");
+                });
+
+            modelBuilder.Entity("Fields.Domain.ComplexChange", b =>
+                {
+                    b.HasOne("Fields.Domain.Complex", null)
+                        .WithMany()
+                        .HasForeignKey("ComplexId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_complex_changes_complexes_complex_id");
                 });
 
             modelBuilder.Entity("Fields.Domain.ComplexPhoto", b =>
@@ -590,6 +829,38 @@ namespace Fields.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_opening_hours_complexes_complex_id");
+                });
+
+            modelBuilder.Entity("Fields.Domain.OwnerAction", b =>
+                {
+                    b.HasOne("Fields.Domain.ComplexChange", null)
+                        .WithMany()
+                        .HasForeignKey("ChangeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_owner_actions_complex_changes_change_id");
+
+                    b.HasOne("Fields.Domain.Complex", null)
+                        .WithMany()
+                        .HasForeignKey("ComplexId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_owner_actions_complexes_complex_id");
+
+                    b.HasOne("Fields.Domain.Field", null)
+                        .WithMany()
+                        .HasForeignKey("FieldId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_owner_actions_fields_field_id");
+                });
+
+            modelBuilder.Entity("Fields.Domain.PhotoUpload", b =>
+                {
+                    b.HasOne("Fields.Domain.Complex", null)
+                        .WithMany()
+                        .HasForeignKey("ComplexId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_photo_uploads_complexes_complex_id");
                 });
 
             modelBuilder.Entity("Fields.Domain.PriceChange", b =>

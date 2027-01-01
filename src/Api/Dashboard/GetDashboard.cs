@@ -34,7 +34,7 @@ internal static partial class GetDashboard
 
     internal sealed record Day(DateOnly Date, int Count);
 
-    internal sealed record FieldsSection(int Active, int ActiveChange, int WaitingApplications);
+    internal sealed record FieldsSection(int Active, int ActiveChange, int WaitingApplications, int WaitingChanges);
 
     internal sealed record CompaniesSection(int WaitingApplications);
 
@@ -106,7 +106,7 @@ internal static partial class GetDashboard
         }
 
         private static FieldsSection Of(FieldStats stats) =>
-            new(stats.Active, stats.Active - stats.ActiveBefore, stats.WaitingApplications);
+            new(stats.Active, stats.Active - stats.ActiveBefore, stats.WaitingApplications, stats.WaitingChanges);
 
         private static SmsSection Of(SmsStats stats) => new(stats.Sent, stats.Confirmed);
 

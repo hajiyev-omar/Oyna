@@ -40,9 +40,15 @@ internal sealed class FieldSearch(FieldsDbContext db, IBookingsQueries bookings,
                 .ToListAsync(cancellationToken))
             .ToLookup(p => p.FieldId);
 
+        var complexIds = candidates.Select(c => c.ComplexId).Distinct().ToList();
+        var hours = (await db.OpeningHours.AsNoTracking()
+                .Where(h => complexIds.Contains(h.ComplexId))
+                .ToListAsync(cancellationToken))
+            .ToLookup(h => h.ComplexId);
+
         var matches = filter.Date is { } date
-            ? await WithHoursAsync(candidates, prices, filter, date, now, cancellationToken)
-            : WithoutDate(candidates, prices, filter);
+            ? await WithHoursAsync(candidates, hours, prices, filter, date, now, cancellationToken)
+            : WithoutDate(candidates, hours, prices, filter);
 
         return
         [
@@ -84,7 +90,7 @@ internal sealed class FieldSearch(FieldsDbContext db, IBookingsQueries bookings,
     private async Task<List<Candidate>> CandidatesAsync(
         FieldFilter filter, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var complexes = db.Complexes.AsNoTracking().Where(Complex.VisibleAt(now));
+        var complexes = db.Complexes.AsNoTracking();
         if (filter.ComplexId is { } complexId)
         {
             complexes = complexes.Where(c => c.Id == complexId);
@@ -96,7 +102,7 @@ internal sealed class FieldSearch(FieldsDbContext db, IBookingsQueries bookings,
             complexes = complexes.Where(c => amenities.All(a => c.Amenities.Contains(a)));
         }
 
-        var fields = db.Fields.AsNoTracking();
+        var fields = db.ForPlayers(now);
         if (filter.Format is { } format)
         {
             fields = fields.Where(f => f.Format == format);
@@ -126,27 +132,23 @@ internal sealed class FieldSearch(FieldsDbContext db, IBookingsQueries bookings,
     }
 
     private static List<Match> WithoutDate(
-        List<Candidate> candidates, ILookup<Guid, HourPrice> prices, FieldFilter filter) =>
+        List<Candidate> candidates, ILookup<Guid, OpeningHours> hours, ILookup<Guid, HourPrice> prices, FieldFilter filter) =>
     [
         .. from candidate in candidates
-           let matching = prices[candidate.FieldId].Select(p => p.PricePerHourMinor).Where(filter.MatchesPrice).ToList()
+           let matching = PriceGrid.InHours([.. hours[candidate.ComplexId]], prices[candidate.FieldId]).Select(p => p.PricePerHourMinor).Where(filter.MatchesPrice).ToList()
            where matching.Count > 0 || !filter.HasPrice
            select new Match(candidate, matching.DefaultIfEmpty().Min(), null),
     ];
 
     private async Task<List<Match>> WithHoursAsync(
         List<Candidate> candidates,
+        ILookup<Guid, OpeningHours> hours,
         ILookup<Guid, HourPrice> prices,
         FieldFilter filter,
         DateOnly date,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var complexIds = candidates.Select(c => c.ComplexId).Distinct().ToList();
-        var hours = (await db.Set<OpeningHours>().AsNoTracking()
-                .Where(h => complexIds.Contains(h.ComplexId))
-                .ToListAsync(cancellationToken))
-            .ToLookup(h => h.ComplexId);
         var earliest = now.AddMinutes((await settings.GetCurrentAsync(cancellationToken)).MinLeadMinutes);
 
         var days = candidates.ToDictionary(c => c.FieldId, c => FreeHours.Starts(

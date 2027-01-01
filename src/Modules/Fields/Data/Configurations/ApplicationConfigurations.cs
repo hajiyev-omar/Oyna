@@ -81,11 +81,12 @@ internal sealed class AdminActionConfiguration : IEntityTypeConfiguration<AdminA
         builder.ToTable("admin_actions", table =>
         {
             table.HasCheckConstraint("ck_action",
-                "action IN ('ApplicationApproved', 'ApplicationRejected', 'ComplexHidden', 'ComplexShown')");
+                $"action IN ({string.Join(", ", Enum.GetNames<AdminActionType>().Select(a => $"'{a}'"))})");
             table.HasCheckConstraint("ck_target",
                 "(action IN ('ApplicationApproved', 'ApplicationRejected')) = (application_id IS NOT NULL) "
-                + "AND (action <> 'ApplicationRejected') = (complex_id IS NOT NULL)");
-            table.HasCheckConstraint("ck_reason", "action = 'ApplicationApproved' OR reason IS NOT NULL");
+                + "AND (action <> 'ApplicationRejected') = (complex_id IS NOT NULL) "
+                + "AND (action IN ('ChangeApproved', 'ChangeRejected')) = (change_id IS NOT NULL)");
+            table.HasCheckConstraint("ck_reason", "action IN ('ApplicationApproved', 'ChangeApproved') OR reason IS NOT NULL");
         });
 
         builder.HasKey(a => a.Id);
@@ -93,5 +94,6 @@ internal sealed class AdminActionConfiguration : IEntityTypeConfiguration<AdminA
         builder.Property(a => a.Action).HasConversion<string>().IsRequired();
         builder.HasOne<FieldApplication>().WithMany().HasForeignKey(a => a.ApplicationId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Complex>().WithMany().HasForeignKey(a => a.ComplexId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ComplexChange>().WithMany().HasForeignKey(a => a.ChangeId).OnDelete(DeleteBehavior.Restrict);
     }
 }
