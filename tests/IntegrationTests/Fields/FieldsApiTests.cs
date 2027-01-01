@@ -122,6 +122,22 @@ public sealed class FieldsApiTests : IClassFixture<FilesFixture>, IAsyncLifetime
         (await MyAsync(owner)).GetProperty("id").GetGuid().ShouldNotBe(id);
     }
 
+    /// <summary>"Kompleks əlavə et" of O-07 is the application again.</summary>
+    [Fact]
+    public async Task An_owner_should_get_another_complex_by_another_application()
+    {
+        var applicant = await SignInAsync(TestSecrets.NewPhone());
+        var first = await ApprovedAsync(await SubmittedAsync(applicant));
+        await UntilAsync(async () => (await GetAsync($"{Auth}/me", applicant.Access)).StatusCode == HttpStatusCode.Unauthorized);
+        var refreshed = await JsonOf(await _client.PostAsJsonAsync($"{Auth}/refresh", new { refreshToken = applicant.Refresh }));
+        var owner = applicant with { Access = refreshed.GetProperty("accessToken").GetString()! };
+
+        var second = await ApprovedAsync(await SubmittedAsync(owner));
+
+        (await JsonOf(await GetAsync("/api/v1/owner/complexes", owner.Access))).GetProperty("items").EnumerateArray()
+            .Select(c => c.GetProperty("id").GetGuid()).ShouldBe([first, second], ignoreOrder: true);
+    }
+
     [Fact]
     public async Task The_admin_lists_should_show_new_and_decided_applications_but_no_drafts()
     {

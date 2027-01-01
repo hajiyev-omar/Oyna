@@ -94,7 +94,11 @@ public sealed class SettingsTests(PostgresFixture postgres, FilesFixture files) 
         TextOf(await ComplexRowAsync(), "waitingChangeId").ShouldBe(id.ToString());
         (await CardAsync()).GetProperty("waitingChange").GetProperty("id").GetGuid().ShouldBe(id);
 
+        var waitingNow = await WaitingOnDashboardAsync();
+        waitingNow.ShouldBe((await JsonOf(await _harness.Admin.GetAsync(Changes))).GetProperty("total").GetInt32());
+
         (await _harness.ApproveAsync(id)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await WaitingOnDashboardAsync()).ShouldBe(waitingNow - 1);
 
         var after = await _harness.SettingsAsync();
         (TextOf(after.GetProperty("visible"), "name"), after.GetProperty("waitingChange").ValueKind).ShouldBe(("Yasamal Park", JsonValueKind.Null));
@@ -106,7 +110,7 @@ public sealed class SettingsTests(PostgresFixture postgres, FilesFixture files) 
         await _harness.UntilAsync(async () => (await ViewAsync(match.Captain, match)).GetRawText().Contains("Yeni küç. 7"), "the match has the old address");
         (await ViewAsync(match.Captain, match)).GetRawText().ShouldContain("Yasamal Park");
 
-        (await _harness.OwnerLogAsync()).ShouldBe("HoursChanged, AmenitiesChanged, ChangeSent");
+        (await _harness.OwnerLogAsync()).ShouldBe("AmenitiesChanged, ChangeSent, HoursChanged");
         (await _harness.Matches.ScalarAsync<string>(
             $"SELECT string_agg(concat_ws(' ', action, change_id), ',') FROM fields.admin_actions WHERE complex_id = '{_harness.Complex.Id}'"))
             .ShouldBe($"ChangeApproved {id}");
@@ -181,7 +185,7 @@ public sealed class SettingsTests(PostgresFixture postgres, FilesFixture files) 
         await ShouldFailAsync(await _harness.PutSettingsAsync(old), HttpStatusCode.Conflict, "Fields.SettingsChanged");
         var repeated = await JsonOf(await _harness.PutSettingsAsync(mine));
         TextOf(repeated, "version").ShouldBe(TextOf(saved, "version"));
-        (await _harness.OwnerLogAsync()).ShouldBe("HoursChanged, ChangeSent");
+        (await _harness.OwnerLogAsync()).ShouldBe("ChangeSent, HoursChanged");
 
         // A decision of an admin counts as a newer form, also a rejection.
         var open = await _harness.FormAsync(("name", "Başqa"));
@@ -529,6 +533,9 @@ public sealed class SettingsTests(PostgresFixture postgres, FilesFixture files) 
             }
         }
     }
+
+    private async Task<int> WaitingOnDashboardAsync() =>
+        (await JsonOf(await _harness.Admin.GetAsync("/api/v1/admin/dashboard"))).GetProperty("fields").GetProperty("waitingChanges").GetInt32();
 
     /// <summary>The card of O-07.</summary>
     private async Task<JsonElement> CardAsync() => (await JsonOf(await _harness.Owner.GetAsync($"{Panel}/complexes"))).GetProperty("items")[0];

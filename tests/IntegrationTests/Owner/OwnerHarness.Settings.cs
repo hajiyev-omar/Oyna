@@ -157,7 +157,7 @@ internal sealed partial class OwnerHarness
         }
     }
 
-    /// <summary>What the owner did, in order.</summary>
+    /// <summary>What the owner did, in order; by name within one save.</summary>
     public Task<string> OwnerLogAsync() => Matches.ScalarAsync<string>(
-        $"SELECT coalesce(string_agg(action, ', ' ORDER BY number), '') FROM fields.owner_actions WHERE complex_id = '{Complex.Id}'");
+        $"SELECT coalesce(string_agg(action, ', ' ORDER BY xmin::text::bigint, action), '') FROM fields.owner_actions WHERE complex_id = '{Complex.Id}'");
 }
