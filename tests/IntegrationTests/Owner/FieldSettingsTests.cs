@@ -196,15 +196,15 @@ public sealed class FieldSettingsTests(PostgresFixture postgres) : IAsyncLifetim
 
         async Task<List<Guid>> SearchAsync()
         {
-            var found = new List<Guid>();
-            var cursor = string.Empty;
-            do
+            var (found, total) = (new List<Guid>(), 0);
+            for (var page = 1; page == 1 || found.Count < total; page++)
             {
-                var page = await JsonOf(await Anyone.GetAsync($"/api/v1/fields?limit=50{cursor}"));
-                found.AddRange(page.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()));
-                cursor = page.TryGetProperty("nextCursor", out var next) && next.ValueKind == JsonValueKind.String ? $"&cursor={Uri.EscapeDataString(next.GetString()!)}" : string.Empty;
+                var answer = await JsonOf(await Anyone.GetAsync($"/api/v1/fields?pageSize=50&page={page}"));
+                var items = answer.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).ToList();
+                items.ShouldNotBeEmpty();
+                found.AddRange(items);
+                total = answer.GetProperty("total").GetInt32();
             }
-            while (cursor.Length > 0);
             return found;
         }
     }
@@ -222,14 +222,14 @@ public sealed class FieldSettingsTests(PostgresFixture postgres) : IAsyncLifetim
         (await CodeOf(switched), await CodeOf(hold)).ShouldBe(("OK", "Bookings.FieldNotFound"));
 
         off = await AgainAsync();
-        var (_, own) = await _harness.QueuedAsync(
+        (switched, var own) = await _harness.QueuedAsync(
             _harness.Field, () => _harness.PutFieldAsync(_harness.Field, off), () => _harness.PostOwnAsync(_harness.Owner, _harness.Tomorrow));
-        (await CodeOf(own)).ShouldBe("Bookings.SlotTaken");
+        (await CodeOf(switched), await CodeOf(own)).ShouldBe(("OK", "Bookings.SlotTaken"));
 
         off = await AgainAsync();
-        var (_, games) = await _harness.QueuedAsync(
+        (switched, var games) = await _harness.QueuedAsync(
             _harness.Field, () => _harness.PutFieldAsync(_harness.Field, off), () => GameAsync(_harness.Field, _harness.Tomorrow));
-        games.ShouldBe(0);
+        (await CodeOf(switched), games).ShouldBe(("OK", 0));
 
         // First come, first served: the hold stays on a field that is then switched off.
         off = await AgainAsync();
@@ -255,11 +255,11 @@ public sealed class FieldSettingsTests(PostgresFixture postgres) : IAsyncLifetim
         (await CodeOf(hold), await CodeOf(format)).ShouldBe(("Created", "Fields.FieldHasBookings"));
 
         // A hold of the new format gives a match of the new format.
-        var (_, later) = await _harness.QueuedAsync(
+        var (bigger, later) = await _harness.QueuedAsync(
             _harness.SecondField,
             async () => await _harness.PutFieldAsync(_harness.SecondField, ("format", "8x8")),
             async () => await _harness.Matches.PostHoldAsync(await _harness.Matches.PlayerAsync(), _harness.SecondField, _harness.Tomorrow));
-        later.StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await CodeOf(bigger), await CodeOf(later)).ShouldBe(("OK", "Created"));
 
         for (var round = 0; round < 6; round++)
         {

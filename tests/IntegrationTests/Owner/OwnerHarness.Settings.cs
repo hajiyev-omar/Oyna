@@ -140,7 +140,13 @@ internal sealed partial class OwnerHarness
 
         async Task WaitersAsync(int count)
         {
-            for (var i = 0; await CountAsync("pg_locks WHERE locktype = 'advisory' AND NOT granted") < count; i++)
+            // Only this lock: hosts of other tests on the same server wait for their own ones.
+            var waiting = $"""
+                pg_locks WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1
+                AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                AND ((classid::bigint << 32) | objid::bigint) = hashtext('field:{field}')::bigint
+                """;
+            for (var i = 0; await CountAsync(waiting) < count; i++)
             {
                 i.ShouldBeLessThan(400, $"{count} calls should wait for the field");
                 await Task.Delay(25);

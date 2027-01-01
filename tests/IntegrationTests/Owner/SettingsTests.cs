@@ -293,7 +293,7 @@ public sealed class SettingsTests(PostgresFixture postgres, FilesFixture files) 
         (await PricesForPlayersAsync()).ShouldBe("6000-8000");
 
         // And they are for sale again.
-        var day = Enumerable.Range(1, 7).Select(d => _harness.Now.AddDays(d)).First(d => d.AddHours(4).DayOfWeek == DayOfWeek.Sunday);
+        var day = Enumerable.Range(2, 7).Select(d => _harness.Now.AddDays(d)).First(d => d.AddHours(4).DayOfWeek == DayOfWeek.Sunday);   // never tomorrow
         (await HoldAsync(day.AddHours(-1))).ShouldBe("6000");
         (await HoldAsync(day.AddHours(13))).ShouldBe("8000");   // 01:00
         (await HoldAsync(_harness.Tomorrow.AddHours(13))).ShouldBe("8000");
@@ -307,7 +307,11 @@ public sealed class SettingsTests(PostgresFixture postgres, FilesFixture files) 
 
         async Task<string> PricesForPlayersAsync()
         {
-            var field = (await PlayersSeeAsync()).GetProperty("field");
+            var card = await PlayersSeeAsync();
+            var field = card.GetProperty("field");
+            var week = card.GetProperty("week").EnumerateArray().SelectMany(d => d.GetProperty("prices").EnumerateArray())
+                .Select(p => p.GetProperty("pricePerHourMinor").GetInt64()).ToList();
+            $"{week.Min()}-{week.Max()}".ShouldBe($"{TextOf(field, "priceFromMinor")}-{TextOf(field, "priceToMinor")}");
             return $"{TextOf(field, "priceFromMinor")}-{TextOf(field, "priceToMinor")}";
         }
 
@@ -348,6 +352,9 @@ public sealed class SettingsTests(PostgresFixture postgres, FilesFixture files) 
         (await BytesAsync(_harness.Admin, $"{Changes}/{change}/photos/{first}")).ShouldBe(Jpeg);
         (await _harness.Admin.GetAsync($"{Changes}/{change}/photos/{unused}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
+        var later = await PhotoAsync();
+        (await _harness.Admin.GetAsync($"{Changes}/{change}/photos/{later}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);   // not of this change
+
         await _harness.ApproveAsync(change);
         (await PhotosOfPlayersAsync()).ShouldBe([second, first]);
         (await CardAsync()).GetProperty("photoId").GetGuid().ShouldBe(second);
@@ -355,7 +362,7 @@ public sealed class SettingsTests(PostgresFixture postgres, FilesFixture files) 
 
         // One goes, one is new, the order changes; the old one stays until the approval.
         var third = await PhotoAsync();
-        var next = await _harness.ChangeAsync(("photoIds", new[] { third, second }));
+        var next = await _harness.ChangeAsync(("photoIds", new[] { third, second }));   // the one that was never used goes
         (await files.KeysAsync($"complexes/{_harness.Complex.Id}")).Length.ShouldBe(3);
         await _harness.ApproveAsync(next);
         (await PhotosOfPlayersAsync()).ShouldBe([third, second]);
@@ -370,22 +377,22 @@ public sealed class SettingsTests(PostgresFixture postgres, FilesFixture files) 
     [Fact]
     public async Task A_photo_that_the_application_still_shows_should_not_be_deleted()
     {
-        var (application, photo, key) = (Guid.NewGuid(), Guid.NewGuid(), $"complexes/{_harness.Complex.Id}/old");
+        // An approved application and its complex share one file.
+        var (application, photo) = (Guid.NewGuid(), await PhotoAsync());
+        var key = $"complexes/{_harness.Complex.Id}/{photo}";
         await _harness.Matches.ExecuteAsync($"""
+            DELETE FROM fields.photo_uploads WHERE id = '{photo}';
+            INSERT INTO fields.complex_photos (id, complex_id, position, storage_key, content_type) VALUES ('{photo}', '{_harness.Complex.Id}', 0, '{key}', 'image/jpeg');
             INSERT INTO fields.applications (id, applicant_id, status, form, version, created_at, saved_at)
             VALUES ('{application}', '{Guid.NewGuid()}', 'Draft', '{"{}"}', 1, now(), now());
             INSERT INTO fields.application_files (id, application_id, kind, name, content_type, size_bytes, storage_key, uploaded_at)
             VALUES ('{photo}', '{application}', 'Photo', 'a', 'image/jpeg', 100, '{key}', now());
-            INSERT INTO fields.complex_photos (id, complex_id, position, storage_key, content_type) VALUES ('{photo}', '{_harness.Complex.Id}', 0, '{key}', 'image/jpeg');
             """);
-        var uploaded = await PhotoAsync();
-        await _harness.Matches.ExecuteAsync($"UPDATE fields.photo_uploads SET storage_key = '{key}' WHERE id = '{uploaded}'");   // any file under this key
-        var before = await files.KeysAsync($"complexes/{_harness.Complex.Id}");
 
         await _harness.ApproveAsync(await _harness.ChangeAsync(("photoIds", Array.Empty<Guid>())));
 
         (await PhotosOfPlayersAsync()).ShouldBeEmpty();
-        (await files.KeysAsync($"complexes/{_harness.Complex.Id}")).ShouldBe(before);
+        (await files.KeysAsync($"complexes/{_harness.Complex.Id}")).ShouldBe([key]);
         _harness.Matches.Api.Errors.ShouldBeEmpty();
     }
 
@@ -481,9 +488,9 @@ public sealed class SettingsTests(PostgresFixture postgres, FilesFixture files) 
 
         await _harness.SaveAsync(("hours", Hours("10:00", "02:00")));
         form = await _harness.FormAsync(("hours", Hours("10:00", "24:00")));
-        var (_, own) = await _harness.QueuedAsync(
+        (saved, var own) = await _harness.QueuedAsync(
             _harness.Field, () => _harness.PutSettingsAsync(form), () => _harness.PostOwnAsync(_harness.Owner, late));
-        (await CodeOf(own)).ShouldBe("Bookings.OutsideOpeningHours");
+        (await CodeOf(saved), await CodeOf(own)).ShouldBe(("OK", "Bookings.OutsideOpeningHours"));
 
         // The other way round the hold is first and stays.
         await _harness.SaveAsync(("hours", Hours("10:00", "02:00")));
