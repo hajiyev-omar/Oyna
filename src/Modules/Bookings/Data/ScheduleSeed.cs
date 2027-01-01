@@ -9,7 +9,7 @@ using Wolverine.EntityFrameworkCore;
 namespace Bookings.Data;
 
 /// <summary>
-/// Ordinary bookings for the chart of the dashboard, from the 1st of the month before until some days ahead. They have no match, which
+/// Ordinary bookings for the chart of the dashboard and for the 90 days of O-14 with the 90 before, until some days ahead. They have no match, which
 /// the real flow never does: a match would change ratings and no-shows. The same slot always gets the same answer, so running it again
 /// adds only what is missing. The hours of the matches of <see cref="DevelopmentSeed"/> and of championship games stay free, those of <see cref="OwnerSeed"/> too, and in the evenings to come so
 /// do two fields in two complexes, for a booking that is shown live.
@@ -17,6 +17,8 @@ namespace Bookings.Data;
 internal static class ScheduleSeed
 {
     public const int DaysAhead = 6;
+
+    private const int DaysBack = 180;
 
     private const string IdPrefix = "5eed0000-0000-4000-c001-";
     private const int FirstHour = 8;
@@ -46,7 +48,7 @@ internal static class ScheduleSeed
     {
         var today = BakuTime.DateOf(now);
         var thisMonth = new DateOnly(today.Year, today.Month, 1);
-        var first = thisMonth.AddMonths(-1);
+        var first = today.AddDays(-DaysBack) < thisMonth.AddMonths(-1) ? today.AddDays(-DaysBack) : thisMonth.AddMonths(-1);
         var last = today.AddDays(DaysAhead);
         var quotes = await QuotesAsync(fields, today.AddDays(1), cancellationToken);
 
@@ -69,7 +71,7 @@ internal static class ScheduleSeed
         {
             foreach (var (slot, quote) in quotes)
             {
-                if (IsKeptFree(slot, day, today) || Draw(slot, day, isBusyMonth: day >= thisMonth) is not { } draw)
+                if (IsKeptFree(slot, day, today) || Draw(slot, day, ShareOf(day)) is not { } draw)
                 {
                     continue;
                 }
@@ -104,6 +106,8 @@ internal static class ScheduleSeed
         }
 
         await transaction.CommitAsync(cancellationToken);
+
+        double ShareOf(DateOnly day) => day >= thisMonth ? 1 : day >= thisMonth.AddMonths(-2) ? 0.85 : 0.7;
     }
 
     /// <param name="Field">Index in <see cref="FieldIds"/>.</param>
@@ -139,8 +143,8 @@ internal static class ScheduleSeed
         || (slot is { Field: 0, Hour: 19 or 20 } && day >= today)   // the semi-finals of Championships are always tomorrow
         || (slot.IsEvening && day >= today && FieldIds[slot.Field] == FreeInTheEvening);
 
-    /// <summary>Fuller in the evening and at the weekend, and this month than the last one. Null: nobody plays.</summary>
-    private static (TimeSpan Ahead, int Player)? Draw(Slot slot, DateOnly day, bool isBusyMonth)
+    /// <summary>Fuller in the evening and at the weekend, and every month a little more than before. Null: nobody plays.</summary>
+    private static (TimeSpan Ahead, int Player)? Draw(Slot slot, DateOnly day, double share)
     {
         var random = new Random(unchecked((day.DayNumber * 7919) + (slot.Field * 104_729) + (slot.Hour * 1_299_709)));
         var isWeekend = day.DayOfWeek is DayOfWeek.Friday or DayOfWeek.Saturday or DayOfWeek.Sunday;
@@ -151,7 +155,7 @@ internal static class ScheduleSeed
             (false, true) => 0.55,
             (false, false) => 0.3,
         };
-        if (random.NextDouble() >= chance * (isBusyMonth ? 1 : 0.85))
+        if (random.NextDouble() >= chance * share)
         {
             return null;
         }

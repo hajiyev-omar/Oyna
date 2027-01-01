@@ -52,7 +52,7 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
             """);
         await using var reader = await command.ExecuteReaderAsync();
         await reader.ReadAsync();
-        (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2)).ShouldBe((3, 6, 1));
+        (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2)).ShouldBe((3, 7, 1));
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
                     || coalesce('=' || r.status || coalesce('/' || r.source, ''), '')
                     || coalesce((SELECT string_agg('!' || d.kind, '') FROM matches.disputes d WHERE d.match_id = m.id), '') AS line
                 FROM matches.matches m JOIN bookings.bookings b ON b.id = m.booking_id LEFT JOIN matches.results r ON r.match_id = m.id
-                WHERE b.id::text LIKE '5eed0000-0000-4000-c000-%') l
+                WHERE b.id::text LIKE '5eed0000-0000-4000-c000-%' AND b.id::text NOT LIKE '5eed0000-0000-4000-c000-02%') l
             """;
         const string timers = """
             SELECT count(*) FROM wolverine.wolverine_incoming_envelopes e
@@ -256,6 +256,67 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
         }
     }
 
+    /// <summary>What the screens of the owner and A-03 show after a seed, and that another one on the same day changes nothing.</summary>
+    [Fact]
+    public async Task The_seed_step_should_fill_the_settings_and_the_analytics_of_the_owner_once()
+    {
+        const string changes = """
+            SELECT string_agg(concat_ws('|', c.name, x.status, x.old ->> 'name' <> x.new ->> 'name', x.old ->> 'address' <> x.new ->> 'address'), ' ' ORDER BY x.number)
+            FROM fields.complex_changes x JOIN fields.complexes c ON c.id = x.complex_id WHERE c.id::text LIKE '5eed0000%'
+            """;
+        const string switchedOff = """
+            SELECT count(*) FROM bookings.bookings b JOIN fields.fields f ON f.id = b.field_id
+            WHERE f.id = '5eed0000-0000-4000-8000-000000000203' AND NOT f.is_active AND b.kind = 'Own' AND lower(b.period) > now()
+            """;
+        const string everything = """
+            SELECT concat_ws(' ', (SELECT count(*) FROM bookings.bookings WHERE id::text LIKE '5eed0000%'), (SELECT count(*) FROM matches.matches),
+                (SELECT count(*) FROM access.check_ins), (SELECT count(*) FROM access.no_shows), (SELECT count(*) FROM fields.complex_changes),
+                (SELECT count(*) FROM fields.photo_uploads), (SELECT count(*) FROM fields.complex_photos), (SELECT count(*) FROM fields.owner_actions),
+                (SELECT string_agg(created_at::text, ',' ORDER BY id) FROM fields.fields WHERE id::text LIKE '5eed0000%'))
+            """;
+        await using var factory = new DevelopmentFactory(postgres, files.Settings);
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        var once = await ScalarAsync<string>(everything);
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+
+        (await ScalarAsync<string>(everything)).ShouldBe(once);
+        (await ScalarAsync<string>(changes)).ShouldBe("Nəsimi Park|Waiting|f|t Xətai Sport|Waiting|t|f");
+        (await ScalarAsync<long>(switchedOff)).ShouldBe(1);
+
+        // Entries and no-shows of the old matches change no rating and leave no timer.
+        const string old = "matches.matches m WHERE m.booking_id::text LIKE '5eed0000-0000-4000-c000-02%'";
+        (await ScalarAsync<long>($"SELECT count(*) FROM {old}")).ShouldBe(28);
+        (await ScalarAsync<long>($"SELECT count(*) FROM access.no_shows n WHERE n.match_id IN (SELECT m.id FROM {old})")).ShouldBe(8);
+        (await ScalarAsync<long>($"SELECT count(*) FROM players.rating_changes r WHERE r.match_id IN (SELECT m.id FROM {old})")).ShouldBe(0);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var ownerId = await ScalarAsync<Guid>("SELECT id FROM identity.users WHERE phone = '+994500000100'");
+        foreach (var days in new[] { 7, 30, 90 })
+        {
+            var numbers = (await scope.ServiceProvider.GetRequiredService<IQueryHandler<GetAnalytics.Query, GetAnalytics.Response>>()
+                .Handle(new GetAnalytics.Query(ownerId, days, ComplexId: null), CancellationToken.None)).Value;
+            numbers.OccupancyPercent.Value!.Value.ShouldBeInRange(20, 80, $"{days} days");
+            numbers.OccupancyPercent.Before!.Value.ShouldBeInRange(20, 80, $"{days} days");
+            numbers.ExpectedIncomeMinor.Before.ShouldBeGreaterThan(0);
+            numbers.NoShows.Players.ShouldBeGreaterThan(0);
+            numbers.Weeks.ShouldAllBe(w => w.IncomeMinor > 0);
+        }
+
+        // Somebody decides in a demo: the next one has both again.
+        await ScalarAsync<object>($"""
+            UPDATE fields.complex_changes SET status = 'Rejected', closed_at = now(), decided_by = '{ownerId}', reason = 'Test'
+            WHERE complex_id = '5eed0000-0000-4000-8000-000000000002' RETURNING id
+            """);
+        await factory.Services.SeedAllAsync(CancellationToken.None);
+        (await ScalarAsync<string>(changes)).ShouldBe("Nəsimi Park|Rejected|f|t Xətai Sport|Waiting|t|f Nəsimi Park|Waiting|f|t");
+
+        async Task<T> ScalarAsync<T>(string sql)
+        {
+            await using var command = postgres.DataSource.CreateCommand(sql);
+            return (T)(await command.ExecuteScalarAsync())!;
+        }
+    }
+
     [Fact]
     public async Task The_seed_step_should_show_the_owner_every_state_tomorrow()
     {
@@ -288,7 +349,7 @@ public sealed class DevelopmentStartupTests(PostgresFixture postgres, FilesFixtu
         var today = BakuTime.DateOf(DateTimeOffset.UtcNow);
         var fields = new List<(Guid Id, Guid ComplexId)>();
         await using (var command = postgres.DataSource.CreateCommand(
-            "SELECT id, complex_id FROM fields.fields WHERE id::text LIKE '5eed0000-0000-4000-8000-%'"))
+            "SELECT id, complex_id FROM fields.fields WHERE id::text LIKE '5eed0000-0000-4000-8000-%' AND is_active"))
         await using (var reader = await command.ExecuteReaderAsync())
         {
             while (await reader.ReadAsync())

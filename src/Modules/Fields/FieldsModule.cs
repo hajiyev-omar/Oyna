@@ -58,8 +58,9 @@ public static class FieldsModule
         var db = scope.ServiceProvider.GetRequiredService<FieldsDbContext>();
         var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
         await DevelopmentSeed.RunAsync(db, ownerId, now, cancellationToken);
-        await ApplicationSeed.RunAsync(
-            db, scope.ServiceProvider.GetRequiredService<IFileStorage>(), applicantIds, now, cancellationToken);
+        var storage = scope.ServiceProvider.GetRequiredService<IFileStorage>();
+        await ApplicationSeed.RunAsync(db, storage, applicantIds, now, cancellationToken);
+        await ChangeSeed.RunAsync(db, storage, now, cancellationToken);
     }
 
     internal static void ConfigureDbContext(DbContextOptionsBuilder options, string connectionString) =>

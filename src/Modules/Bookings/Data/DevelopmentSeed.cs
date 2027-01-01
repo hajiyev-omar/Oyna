@@ -34,6 +34,11 @@ internal static class DevelopmentSeed
     /// <summary>Past matches that are over in every sense. Those from 60 on still wait for something.</summary>
     private const int FirstPast = 100;
 
+    /// <summary>Played every six days of the last half year on a field that has no other bookings, for the no-shows of O-14.</summary>
+    private const int FirstOld = 200;
+
+    private const int OldMatches = 28;
+
     /// <param name="Index">The matches of the seed are known by it.</param>
     /// <param name="Captain">Index of the seeded player.</param>
     /// <param name="Hour">Start in Baku, one hour long.</param>
@@ -65,10 +70,15 @@ internal static class DevelopmentSeed
         new(FirstPast, "5eed0000-0000-4000-8000-000000000101", 0, -7, 21, BookingStatus.Completed),
         new(FirstPast + 1, "5eed0000-0000-4000-8000-000000000202", 0, -4, 20, BookingStatus.Cancelled),
         new(FirstPast + 2, "5eed0000-0000-4000-8000-000000000202", 0, -9, 18, BookingStatus.Completed),
+        .. Enumerable.Range(0, OldMatches).Select(i => new Spec(
+            FirstOld + i, "5eed0000-0000-4000-8000-000000000102", 20 + (i * 10 % 64), -3 - (6 * i), 19 + (i % 3), BookingStatus.Completed)
+            {
+                OtherHours = [18, 17, 16, 15, 14, 13, 12],
+            }),
     ];
 
     /// <summary>Hours that <see cref="ScheduleSeed"/> leaves to the matches on every day: they come again on later days.</summary>
-    public static bool IsHourOfMatch(Guid fieldId, int hour) => Specs.Any(s => s.Hour == hour && Guid.Parse(s.FieldId) == fieldId);
+    public static bool IsHourOfMatch(Guid fieldId, int hour) => Specs.Any(s => s.Index < FirstOld && s.Hour == hour && Guid.Parse(s.FieldId) == fieldId);
 
     /// <summary>All seeded bookings by the index of their match, also those of an earlier run.</summary>
     public static async Task<IReadOnlyList<(int Index, Guid BookingId)>> RunAsync(

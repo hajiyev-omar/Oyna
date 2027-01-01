@@ -74,7 +74,7 @@ internal static class ApplicationSeed
     }
 
     /// <summary>A pitch from above: stripes of grass, the border, the middle line and the circle.</summary>
-    private static byte[] FieldPicture(int index)
+    public static byte[] FieldPicture(int index)
     {
         const int width = 960, height = 540, margin = 40, line = 4;
         return SampleFiles.Png(width, height, (x, y) =>

@@ -60,9 +60,22 @@ internal static class DevelopmentSeed
         foreach (var (matchId, missed) in scanned)
         {
             var match = (await matches.GetRosterAsync(matchId, cancellationToken))!;
-            await TicketsAsync(seatEvents, match, match.StartsAt.AddDays(-1), cancellationToken);
-            await EnterAsync(db, match, tickets => tickets.Where(t => !missed.Contains(t.PlayerId)), cancellationToken);
-            db.NoShows.AddRange(missed.Select(p => new NoShow
+            if (!await db.CheckIns.AnyAsync(c => c.MatchId == matchId, cancellationToken))
+            {
+                await TicketsAsync(seatEvents, match, match.StartsAt.AddDays(-1), cancellationToken);
+                if (await db.Tickets.AnyAsync(t => t.MatchId == matchId && t.Status == TicketStatus.Issued, cancellationToken))
+                {
+                    await EnterAsync(db, match, tickets => tickets.Where(t => !missed.Contains(t.PlayerId)), cancellationToken);
+                }
+                else
+                {
+                    var complex = complexes.Single(c => c.Fields.Any(f => f.Id == match.FieldId));
+                    await EnterByHandAsync(db, match, complex.Id, missed, cancellationToken);
+                }
+            }
+
+            var known = await db.NoShows.Where(n => n.MatchId == matchId).Select(n => n.PlayerId).ToListAsync(cancellationToken);
+            db.NoShows.AddRange(missed.Except(known).Select(p => new NoShow
             {
                 MatchId = matchId, PlayerId = p, StartsAt = match.StartsAt, RecordedAt = match.EndsAt.AddHours(6),
             }));
@@ -128,8 +141,7 @@ internal static class DevelopmentSeed
         var tickets = await db.Tickets.AsNoTracking()
             .Where(t => t.MatchId == match.MatchId && t.Status == TicketStatus.Issued)
             .ToListAsync(cancellationToken);
-        var staffId = await db.Staff.Where(s => s.ComplexId == tickets[0].ComplexId && s.Phone == ScannerPhone)
-            .OrderByDescending(s => s.AddedAt).Select(s => s.Id).FirstAsync(cancellationToken);
+        var staffId = await ScannerOfAsync(db, tickets[0].ComplexId, cancellationToken);
         foreach (var ticket in who(match.Seats.Select(s => tickets.Find(t => t.SeatId == s.SeatId)).OfType<Ticket>()))
         {
             var checkIn = CheckIn.Scan(ticket, staffId, isRepeat: false, match.EntryOpensAt);
@@ -139,4 +151,24 @@ internal static class DevelopmentSeed
 
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    /// <summary>Players without a photo have no QR.</summary>
+    private static async Task EnterByHandAsync(
+        AccessDbContext db, MatchRoster match, Guid complexId, IReadOnlyList<Guid> missed, CancellationToken cancellationToken)
+    {
+        var staffId = await ScannerOfAsync(db, complexId, cancellationToken);
+        foreach (var playerId in match.Seats.Select(s => s.PlayerId).Except(missed))
+        {
+            var entry = CheckIn.ByHand(
+                match, complexId, playerId, staffId, ManualReason.Other, "Profildə şəkil yoxdur", isRepeat: false, match.EntryOpensAt);
+            entry.Confirm(staffId, match.EntryOpensAt);
+            db.CheckIns.Add(entry);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static Task<Guid> ScannerOfAsync(AccessDbContext db, Guid complexId, CancellationToken cancellationToken) =>
+        db.Staff.Where(s => s.ComplexId == complexId && s.Phone == ScannerPhone)
+            .OrderByDescending(s => s.AddedAt).Select(s => s.Id).FirstAsync(cancellationToken);
 }

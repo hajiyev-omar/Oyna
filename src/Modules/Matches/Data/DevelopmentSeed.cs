@@ -22,6 +22,9 @@ internal static class DevelopmentSeed
     {
         /// <summary>Nobody was scanned and nobody sent a score.</summary>
         NoResult,
+
+        /// <summary>Everybody was scanned or missed and nobody sent a score. Long over: it changes no rating and sets no timer.</summary>
+        OldNoResult,
         Final,
         AwaitingScores,
         OneSubmitted,
@@ -93,6 +96,25 @@ internal static class DevelopmentSeed
         },
     };
 
+    /// <summary>The first of the old matches, which are for the analytics of the owner.</summary>
+    private const int FirstOld = 200;
+
+    /// <summary>Old matches with one player who did not come: three of the last 14, five of the 14 before.</summary>
+    private static readonly int[] OldWithNoShow = [1, 6, 11, 15, 17, 20, 22, 25];
+
+    /// <summary>The old ones are all alike: ten of the 64 players of the other teams, in turn.</summary>
+    private static Spec SpecOf(int index)
+    {
+        if (index < FirstOld)
+        {
+            return Specs[index];
+        }
+
+        var number = index - FirstOld;
+        int[] players = [.. Enumerable.Range(0, 10).Select(i => 20 + (((number * 10) + i) % 64))];
+        return Played(Outcome.OldNoResult, players[..5], players[5..]) with { Missed = OldWithNoShow.Contains(number) ? [players[7]] : [] };
+    }
+
     private static Spec Played(Outcome outcome, int[] sideA, int[] sideB) =>
         new(Open, [.. sideA, .. sideB]) { HasSplit = true, SideB = sideB, Status = MatchStatus.Finished, Outcome = outcome };
 
@@ -120,7 +142,7 @@ internal static class DevelopmentSeed
             }
 
             var card = (await fields.GetFieldCardAsync(booking.FieldId, cancellationToken))!;
-            var match = Add(db, Specs[index], booking, card, platform, playerIds, summaries, now);
+            var match = Add(db, SpecOf(index), booking, card, platform, playerIds, summaries, now);
             await db.SaveChangesAsync(cancellationToken);
             if (match.Status == MatchStatus.Active)
             {
@@ -130,14 +152,14 @@ internal static class DevelopmentSeed
 
         await transaction.CommitAsync(cancellationToken);
 
-        var scanned = seededBookings.Where(b => Specs[b.Index].Outcome is not (null or Outcome.NoResult)).ToList();
+        var scanned = seededBookings.Where(b => SpecOf(b.Index).Outcome is not (null or Outcome.NoResult)).ToList();
         var bookingIds = scanned.Select(b => b.BookingId).ToList();
         var ids = await db.Matches.Where(m => bookingIds.Contains(m.BookingId))
             .ToDictionaryAsync(m => m.BookingId, m => m.Id, cancellationToken);
         return
         [
             .. scanned.Where(b => ids.ContainsKey(b.BookingId))
-                .Select(b => (ids[b.BookingId], (IReadOnlyList<Guid>)[.. Specs[b.Index].Missed.Select(p => playerIds[p])])),
+                .Select(b => (ids[b.BookingId], (IReadOnlyList<Guid>)[.. SpecOf(b.Index).Missed.Select(p => playerIds[p])])),
         ];
     }
 
@@ -153,10 +175,20 @@ internal static class DevelopmentSeed
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        if (Specs[booking.Index].Outcome is not { } outcome
+        if (SpecOf(booking.Index).Outcome is not { } outcome
             || await db.Matches.AsNoTracking().SingleOrDefaultAsync(m => m.BookingId == booking.BookingId, cancellationToken) is not { } match
             || await db.Results.AnyAsync(r => r.MatchId == match.Id, cancellationToken))
         {
+            return;
+        }
+
+        if (outcome == Outcome.OldNoResult)
+        {
+            var result = MatchResult.Of(match);
+            result.Accept(ResultSource.NoResult, score: null, disputeUntil: null, ratingAt: result.NoResultAt);
+            result.Close(result.NoResultAt);
+            db.Results.Add(result);
+            await db.SaveChangesAsync(cancellationToken);
             return;
         }
 

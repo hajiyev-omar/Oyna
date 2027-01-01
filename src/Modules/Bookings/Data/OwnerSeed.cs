@@ -10,17 +10,20 @@ namespace Bookings.Data;
 
 /// <summary>
 /// What the calendar of the first complex shows tomorrow besides matches and a championship game: an own booking that repeats every week, a
-/// closed period and a slot that is held now. Each is added when tomorrow has none, so every day of a demo has all states.
+/// closed period and a slot that is held now. Each is added when tomorrow has none, so every day of a demo has all states. And a coming own booking
+/// on the field that is switched off: it stays.
 /// </summary>
 internal static class OwnerSeed
 {
     private const string OwnPrefix = "5eed0000-0000-4000-c002-";
+    private const string SwitchedOffPrefix = "5eed0000-0000-4000-c003-";
     private const int Weeks = 4;
     private const int ClosedHours = 3;
     private const long OwnPriceMinor = 5000;
 
     private static readonly Guid OwnField = Guid.Parse("5eed0000-0000-4000-8000-000000000101");
     private static readonly Guid ClosedField = Guid.Parse("5eed0000-0000-4000-8000-000000000103");
+    private static readonly Guid SwitchedOffField = Guid.Parse("5eed0000-0000-4000-8000-000000000203");
 
     /// <summary>The first hours are kept free by <see cref="ScheduleSeed"/>. The others are for a database that was filled before.</summary>
     private static readonly int[] OwnHours = [18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8];
@@ -46,6 +49,7 @@ internal static class OwnerSeed
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var tomorrow = BakuTime.DateOf(now).AddDays(1);
         await AddOwnAsync(db, outbox, ownerId, tomorrow, now, cancellationToken);
+        await AddOnSwitchedOffFieldAsync(db, outbox, ownerId, tomorrow.AddDays(2), now, cancellationToken);
         await AddClosingAsync(db, ownerId, tomorrow, now, cancellationToken);
         await AddHoldAsync(db, outbox, expiry, fields, platform, playerId, tomorrow, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
@@ -84,20 +88,43 @@ internal static class OwnerSeed
                 continue;
             }
 
-            var booking = Booking.ForOwner(
-                Guid.Parse($"{OwnPrefix}{week:D4}{date:yyyyMMdd}"), OwnField, ownerId, startsAt, endsAt, OwnPriceMinor, now);
-            db.Bookings.Add(booking);
-            db.OwnBookings.Add(new OwnBooking
-            {
-                BookingId = booking.Id,
-                SeriesId = seriesId,
-                CustomerName = "Rauf Həsənov",
-                CustomerPhone = "+994500009001",
-                Note = "Ofis komandası, daimi müştəri",
-            });
-            db.Actions.Add(OwnerAction.Of(OwnerActionType.OwnBookingCreated, new Actor(ownerId, ActorRole.Owner), now, booking.Id));
-            await outbox.ScheduleAsync(new BookingsModule.BookingEnded(booking.Id), endsAt + Booking.TimerDelay);
+            await AddOwnAsync(
+                db, outbox,
+                Booking.ForOwner(Guid.Parse($"{OwnPrefix}{week:D4}{date:yyyyMMdd}"), OwnField, ownerId, startsAt, endsAt, OwnPriceMinor, now),
+                seriesId, ("Rauf Həsənov", "+994500009001", "Ofis komandası, daimi müştəri"), now);
         }
+    }
+
+    private static async Task AddOwnAsync(
+        BookingsDbContext db, IDbContextOutbox<BookingsDbContext> outbox, Booking booking, Guid seriesId,
+        (string Name, string Phone, string Note) customer, DateTimeOffset now)
+    {
+        db.Bookings.Add(booking);
+        db.OwnBookings.Add(new OwnBooking
+        {
+            BookingId = booking.Id, SeriesId = seriesId, CustomerName = customer.Name, CustomerPhone = customer.Phone, Note = customer.Note,
+        });
+        db.Actions.Add(OwnerAction.Of(OwnerActionType.OwnBookingCreated, new Actor(booking.OwnerId, ActorRole.Owner), now, booking.Id));
+        await outbox.ScheduleAsync(new BookingsModule.BookingEnded(booking.Id), booking.EndsAt + Booking.TimerDelay);
+    }
+
+    /// <summary>Made before the field was switched off. When it is over, the next run adds another.</summary>
+    private static async Task AddOnSwitchedOffFieldAsync(
+        BookingsDbContext db, IDbContextOutbox<BookingsDbContext> outbox, Guid ownerId, DateOnly day, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var (startsAt, endsAt, utcNow) = (At(day, 19), At(day, 20), now.UtcDateTime);
+        if (await db.Bookings.FromSql($"SELECT *, xmin FROM bookings.bookings WHERE id::text LIKE {SwitchedOffPrefix + "%"}")
+                .AnyAsync(b => b.Period.UpperBound > utcNow, cancellationToken)
+            || await DevelopmentSeed.IsBusyAsync(db, SwitchedOffField, startsAt, endsAt, cancellationToken))
+        {
+            return;
+        }
+
+        await AddOwnAsync(
+            db, outbox,
+            Booking.ForOwner(Guid.Parse($"{SwitchedOffPrefix}0000{day:yyyyMMdd}"), SwitchedOffField, ownerId, startsAt, endsAt, OwnPriceMinor, now),
+            Guid.NewGuid(), ("Nigar Əliyeva", "+994500009002", "Məktəb komandası"), now);
     }
 
     private static async Task AddClosingAsync(
