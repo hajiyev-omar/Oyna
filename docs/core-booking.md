@@ -1,8 +1,8 @@
 # Oyna: ядро бронирования — состояния, события, таблицы
 
-25 дек. 2026 · онлайн-оплаты нет, бронь подтверждается созданием матча, вход — свой модуль Identity; дедлайн сбора вернулся, правила Matches уточнены (F26–F33). 26 дек.: Access — билет TOTP, персонал, неявки, блокировка (F34–F41). 27 дек.: час для игры чемпионата (T12, T13, F52, F53).
+25 дек. 2026 · онлайн-оплаты нет, бронь подтверждается созданием матча, вход — свой модуль Identity; дедлайн сбора вернулся, правила Matches уточнены (F26–F33). 26 дек.: Access — билет TOTP, персонал, неявки, блокировка (F34–F41). 27 дек.: час для игры чемпионата (T12, T13, F52, F53). 1 янв. 2027: панель владельца — T10, T14, закрытое время (F54–F60).
 
-> Источник истины для Bookings, Matches и Access. Правила кода и границ модулей — в `CLAUDE.md`. Контракты — `docs/api/matches.yaml` (hold и матч), `docs/api/access.yaml` (билет, сканер, персонал), `docs/api/auth.yaml` (вход).
+> Источник истины для Bookings, Matches и Access. Правила кода и границ модулей — в `CLAUDE.md`. Контракты — `docs/api/matches.yaml` (hold и матч), `docs/api/access.yaml` (билет, сканер, персонал), `docs/api/owner.yaml` (календарь, свои брони, отмена, закрытие), `docs/api/auth.yaml` (вход).
 
 ## Основа
 
@@ -78,6 +78,7 @@ stateDiagram-v2
     Held --> Cancelled: T10 владелец, админ / T11 игрок отпустил
     [*] --> Confirmed: T12 час для игры чемпионата
     Confirmed --> Cancelled: T13 игру перенесли или час не нужен
+    [*] --> Confirmed: T14 своя бронь владельца
     Expired --> [*]
     Cancelled --> [*]
     Completed --> [*]
@@ -90,16 +91,18 @@ stateDiagram-v2
 | T3 | `Held` → `Expired` | Bookings, таймер `HoldExpired` или ленивое гашение в `HoldSlot` | `status = Held AND hold_expires_at <= now` и у брони нет матча (`IMatchesQueries`) |
 | T8 | `Confirmed` → `Completed` | Bookings, таймер `BookingEnded` | `status = Confirmed` |
 | T9 | `Held`, `Confirmed` → `Cancelled (ByCaptain` или `NotGathered)` | Matches отменяет матч и публикует `MatchCancelledV1`; Bookings меняет статус | правила проверил Matches |
-| T10 | `Held`, `Confirmed` → `Cancelled (ByOwner` или `ByAdmin)` | Bookings, команда владельца (отмена или блокировка времени) или админа | поле принадлежит владельцу |
+| T10 | `Held`, `Confirmed` → `Cancelled (ByOwner` или `ByAdmin)` | Bookings, команда владельца (отмена или закрытие времени), менеджера (только своя бронь) или админа | до начала; поле принадлежит владельцу; не игра чемпионата; матч ещё не отменён (`IMatchesQueries`). Под блокировкой поля |
 | T11 | `Held` → `Cancelled (ByCaptain)` | Bookings, команда `ReleaseHold` («Geri» на M-15) | hold свой, матча нет |
 | T12 | — → `Confirmed`, `kind = Championship` | Bookings, событие `GameSlotRequestedV1` | под блокировкой поля: час свободен, поле открыто, номер запроса больше последнего. Старый час той же игры освобождается в той же транзакции (T13) |
 | T13 | `Confirmed` → `Cancelled (ByAdmin)` | Bookings, перенос в T12 или событие `GameSlotReleasedV1` | это час той же игры, номер запроса больше последнего |
+| T14 | — → `Confirmed`, `kind = Own` | Bookings, команда владельца или менеджера | под блокировкой поля: час свободен и не закрыт, комплекс открыт (цена не нужна), начало не раньше текущего получаса и не дальше 60 дней |
 
 Номера T4–T7 убраны вместе со сбором денег; остальные сохранены, чтобы ссылки не съехали.
 
 - **Игра чемпионата** — не матч: у брони нет `held_by` и hold, мест и билетов нет. Админ просит час в Championships, Bookings отвечает `GameSlotTakenV1` или `GameSlotRefusedV1`. При отказе старый час остаётся за игрой. У каждой игры свои номера запросов, `bookings.game_slots` хранит последний: повтор и опоздавшее сообщение ничего не меняют, даже если отмена обогнала запрос.
 - **Отмена побеждает.** `MatchCreatedV1` к отменённой или истёкшей брони игнорируется.
-- **Блокировка времени владельцем** — команда Bookings: в одной транзакции отменяет пересекающиеся брони (T10) и вставляет строку `kind = OwnerBlock`. Тот же exclusion constraint защищает оба случая.
+- **Один исход T10.** Капитан (T9), таймер `GatheringEnded` и снятие заблокированного капитана берут блокировку поля до строки матча, как и владелец. Каждая сторона спрашивает другую: Bookings — не отменён ли матч, Matches — не отменена ли бронь. Поэтому событие отмены всегда догоняет только своё решение. Второй получает 409 `Bookings.AlreadyCancelled` (капитан — `Matches.NotActive`), повтор того же человека — 204.
+- **Закрытое время** — строка `bookings.closings`, а не бронь. Всё, что занимает час (T1, T12, T14), под блокировкой поля проверяет действующие закрытия; триггер `tr_bookings_not_closed` — гарантия. Поэтому час, который освободился внутри закрытого периода позже, остаётся закрытым.
 
 ### A2. Место (Matches)
 
@@ -269,7 +272,7 @@ sequenceDiagram
 | --- | --- | --- | --- |
 | `SlotHeldV1` | Bookings | `BookingId`, `FieldId`, `OwnerId`, `HeldBy`, `PeriodStart`, `PeriodEnd`, `PriceMinor`, `HoldExpiresAt` | Пока никто: `CreateMatch` читает бронь через `IBookingsQueries` |
 | `BookingExpiredV1` | Bookings | `BookingId` | Matches: S4, если матч есть |
-| `BookingCancelledV1` | Bookings | `BookingId`, `Reason` | Matches: S4, матч `Cancelled`; билеты отзывает `SeatReleasedV1` каждого места |
+| `BookingCancelledV1` | Bookings | `BookingId`, `Reason`; для T10 `Note` (текст для игроков) или `ClosingReason` (Repair, OwnUse, Other) | Matches: S4, матч `Cancelled` и хранит причину; билеты отзывает `SeatReleasedV1` каждого места |
 | `BookingCompletedV1` | Bookings | `BookingId`, `OwnerId` | Matches: матч `Finished`, ждёт счёт. Access: таймер `NoShowCheck` |
 | `MatchCreatedV1` | Matches | `MatchId`, `BookingId`, `CaptainId` | Bookings: T2 |
 | `SeatTakenV1` | Matches | `SeatId`, `MatchId`, `BookingId`, `PlayerId`, `Source` (Captain, Join, Request, Invite, WrittenIn), `FieldId`, `StartsAt`, `EndsAt`, `EntryOpensAt` | Access: выпускает билет |
@@ -314,9 +317,10 @@ CREATE EXTENSION IF NOT EXISTS btree_gist;  -- bootstrap-миграция Api, �
 
 CREATE TABLE bookings.bookings (
     id              uuid        PRIMARY KEY,
+    number          bigint      GENERATED ALWAYS AS IDENTITY,   -- для людей: #B-80001
     field_id        uuid        NOT NULL,
     owner_id        uuid        NOT NULL,
-    kind            text        NOT NULL CHECK (kind IN ('Match', 'OwnerBlock', 'Championship')),
+    kind            text        NOT NULL CHECK (kind IN ('Match', 'Own', 'Championship')),
     held_by         uuid,
     period          tstzrange   NOT NULL,
     status          text        NOT NULL CHECK (status IN ('Held', 'Confirmed', 'Completed', 'Expired', 'Cancelled')),
@@ -356,13 +360,48 @@ CREATE TABLE bookings.game_slots (
     request_no bigint NOT NULL CHECK (request_no >= 0),
     booking_id uuid   UNIQUE REFERENCES bookings.bookings (id)
 );
+
+-- клиент своей брони: только для владельца и менеджеров, никогда в событиях, логах и ответах requests
+CREATE TABLE bookings.own_bookings (
+    booking_id     uuid PRIMARY KEY REFERENCES bookings.bookings (id),
+    series_id      uuid NOT NULL,      -- даты одного повтора
+    customer_name  text NOT NULL,
+    customer_phone text,
+    note           text
+);
+
+-- закрытое время; undone_at — владелец открыл его снова
+CREATE TABLE bookings.closings (
+    id         uuid        PRIMARY KEY,
+    field_id   uuid        NOT NULL,
+    period     tstzrange   NOT NULL,
+    reason     text        NOT NULL CHECK (reason IN ('Repair', 'OwnUse', 'Other')),   -- её видят игроки
+    comment    text,                                                                   -- его не видят
+    created_by uuid        NOT NULL,
+    created_at timestamptz NOT NULL,
+    undone_at  timestamptz,
+    CONSTRAINT ex_closings_no_overlap EXCLUDE USING gist (field_id WITH =, period WITH &&) WHERE (undone_at IS NULL)
+);
+
+-- журнал владельца, менеджера и админа, только добавление: строка на каждую отмену и каждое закрытие
+CREATE TABLE bookings.actions (
+    id         uuid        PRIMARY KEY,
+    action     text        NOT NULL CHECK (action IN ('OwnBookingCreated', 'BookingCancelled', 'TimeClosed', 'ClosingUndone')),
+    actor_id   uuid        NOT NULL,
+    role       text        NOT NULL CHECK (role IN ('Owner', 'Manager', 'Admin')),
+    booking_id uuid        REFERENCES bookings.bookings (id),
+    target     text        CHECK (target IN ('Match', 'Hold', 'Own')),   -- что отменили
+    closing_id uuid        REFERENCES bookings.closings (id),            -- отмена через закрытие
+    reason     text,
+    at         timestamptz NOT NULL
+);
 ```
 
 **Ленивое гашение.** Истёкший hold не блокирует слот: `HoldSlot` в своей транзакции сначала переводит в `Expired` просроченные `Held` (`hold_expires_at <= now`) **этого поля и этого игрока**, у которых нет матча, затем вставляет свою строку. Иначе таймер, который срабатывает на 60 с позже, оставил бы ложный `SlotTaken` или `HoldAlreadyActive`. Каждая погашенная бронь публикует `BookingExpiredV1` через outbox в той же транзакции. Если вставка падает (`SlotTaken`), гашение откатывается: бронь погасит таймер.
 
 **Таймер `HoldExpired`** меняет бронь только при `status = 'Held' AND hold_expires_at <= now`. `SlotHeldV1` и планирование `HoldExpired` идут через outbox в той же транзакции, что и вставка.
 
-**Блокировки `HoldSlot`.** `pg_advisory_xact_lock(hashtext(<user_id>))`, затем `pg_advisory_xact_lock(hashtext('field:' || <field_id>))`. Ключи общие для Bookings и Matches (`Common.Data.Locks`). Блокировка поля выстраивает вставки на одно поле в очередь: иначе две пересекающиеся вставки ждут друг друга внутри проверки exclusion constraint и PostgreSQL отвечает `40P01`. Порядок «игрок, потом поле» одинаков у всех транзакций. Блокировка времени владельцем берёт ту же блокировку поля.
+**Блокировки `HoldSlot`.** `pg_advisory_xact_lock(hashtext(<user_id>))`, затем `pg_advisory_xact_lock(hashtext('field:' || <field_id>))`. Ключи общие для Bookings и Matches (`Common.Data.Locks`). Блокировка поля выстраивает вставки на одно поле в очередь: иначе две пересекающиеся вставки ждут друг друга внутри проверки exclusion constraint и PostgreSQL отвечает `40P01`. Порядок «игрок, потом поле, потом строка матча» одинаков у всех транзакций. Своя бронь, отмена и закрытие времени берут ту же блокировку поля.
 
 **Порядок guard'ов.** Сначала чтение `bookings.requests` (повтор успешного запроса получает сохранённый ответ), потом `min_lead_minutes` (`Bookings.TooCloseToStart`), потом правила поля из `IFieldsQueries`, среди них предел в 60 дней вперёд, тот же, что у поиска: ночь последнего дня поля ещё можно взять (`Bookings.TooFarAhead`), потом блокировки и вставка.
 
@@ -384,6 +423,8 @@ CREATE TABLE matches.matches (
     needed_position      text,                   -- подсказка и фильтр, не запрет
     status               text        NOT NULL CHECK (status IN ('Active', 'Finished', 'Cancelled')),
     cancel_reason        text        CHECK (cancel_reason IN ('ByCaptain', 'NotGathered', 'ByOwner', 'ByAdmin', 'HoldExpired')),
+    cancel_note          text,                   -- что написал владелец или админ; видят игроки
+    closing_reason       text,                   -- Repair, OwnUse, Other: владелец закрыл время
     starts_at            timestamptz NOT NULL,
     ends_at              timestamptz NOT NULL,
     price_minor          bigint      NOT NULL,   -- информация для игроков
@@ -617,7 +658,7 @@ CREATE TABLE access.no_shows (
 | F10 | Кого впускать вручную | Только игрока с местом `Taken` в этом матче |
 | F11 | Клиент обгоняет событие | Read-only фасады для чтения; команды между модулями — событиями; 409 `NotReady` с повтором — страховка |
 | F12 | `held_by` устаревает | Bookings не использует `held_by` для прав после создания; отмена капитаном — через Matches (T9) |
-| F14 | Кто владеет процессом | Временем и бронью владеет Bookings, блокировка времени — строка `OwnerBlock` в Bookings |
+| F14 | Кто владеет процессом | Временем и бронью владеет Bookings, закрытое время тоже (F57) |
 | F18 | Ссылка-приглашение | Один код на матч (`OYN-` и 6 символов), он же в ссылке; капитан может его заменить. Хранится текстом: M-19 показывает его снова. По ссылке место сразу, без подтверждения и рейтингового фильтра; место не резервируется. Показать ссылку может любой игрок матча |
 | F20 | Селфи | Снимается только в приложении. Билет выдаётся только при статусе `AutoChecked` или `ManualReview`. Пока автоматической проверки нет, загруженное фото получает `ManualReview`. Пересъёмка закрыта за 2 ч до матча |
 | F21 | Рейтинг | Старт 1100 / 1200 / 1300 по опыту. Первые 10 рейтинговых матчей K = 48, затем 24. Меняется только у вошедших по QR и при равных составах. До 10 рейтинговых матчей API отдаёт всем, и админу, `rating: null`, `isNew: true`: старт выдал бы опыт. Диапазон рейтинга на «Yeni» не действует: отказ выдал бы старт. Из открытого списка их входит не больше двух |
@@ -652,6 +693,13 @@ CREATE TABLE access.no_shows (
 | F51 | Деление после начала | Если сторон ещё нет, капитан делит до конца матча, один раз |
 | F52 | Игра чемпионата (27 дек.) | Своя сущность в Championships, а не матч: два состава вместо 10 мест, вместо команды может быть «?», счёт вводит админ, рейтинг игроков не меняется. Билетов и неявок нет, персонал впускает команды сам |
 | F53 | Час игры | Берётся событиями в два шага (T12, T13). A-02 считает только брони матчей |
+| F54 | Отмена владельцем (1 янв. 2027) | Только до начала, с причиной, её видят игроки. Рейтинг не меняется, неявок нет, вход в отменённый матч не даёт права на отзыв. Так же для админа |
+| F55 | Кто что может | Владелец — всё в своих комплексах. Менеджер — календарь, числа, свои брони. Права персонала читаются из Access при каждом запросе |
+| F56 | Своя бронь | Подтверждена сразу, до 8 недель подряд. Занятые даты не создаются и названы до сохранения. Клиент виден только владельцу и менеджерам |
+| F57 | Закрытое время | Отдельная таблица, а не бронь: час, который освободился позже, остаётся закрытым. Владелец решает, отменить ли брони внутри. Открыть снова можно до конца периода, отменённое не возвращается |
+| F58 | Игра чемпионата и владелец | Владелец её не отменяет и не закрывает: переносит только админ чемпионата |
+| F59 | Час без цены | Не продаётся: нет в поиске, нельзя взять игроку и игре. Своя бронь в нём возможна |
+| F60 | Отмены владельца | Считаются по журналу: матчи, в том числе через закрытие; свои брони и hold — нет |
 
 ### Не в первой версии
 

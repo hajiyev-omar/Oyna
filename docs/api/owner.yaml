@@ -528,7 +528,7 @@ components:
         - `Bookings.InvalidPeriod` — not on the half hour, too short or too long
         - `Bookings.InThePast`
         - `Bookings.TooFarAhead`
-        - `Bookings.OutsideOpeningHours` — the first date of an own booking
+        - `Bookings.OutsideOpeningHours` — the first date of an own booking, or a closing without any open hour
       content: *problem
     ComplexNotFound:
       description: '`Bookings.ComplexNotFound` — no such complex of the caller.'
@@ -705,7 +705,7 @@ components:
             - type: 'null'
         game: { $ref: '#/components/schemas/Game' }
     Game:
-      description: Null unless it is a championship game.
+      description: Null unless it is a championship game, and when the game has moved away from this hour.
       oneOf:
         - type: object
           required: [championshipName, teamA, teamB]
