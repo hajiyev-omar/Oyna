@@ -49,6 +49,7 @@ public static class BookingsModule
         services.AddScoped<OwnerGate>();
         services.AddScoped<OccupiedTime>();
         services.AddScoped<OwnDates>();
+        services.AddScoped<ClosingPreview>();
         services.AddScoped<HoldExpiredTimer>();
         services.AddScoped<BookingEndedTimer>();
         services.AddScoped<MatchEventsConsumer>();
