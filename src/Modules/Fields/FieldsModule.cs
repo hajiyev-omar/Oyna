@@ -30,6 +30,7 @@ public static class FieldsModule
         services.AddScoped<IFieldsQueries, FieldsQueries>();
         services.AddScoped<FieldSearch>();
         services.AddScoped<SettingsView>();
+        services.AddScoped<FieldSettingsView>();
         services.AddScoped<PhotoFiles>();
 
         services.AddModuleHandlers(typeof(FieldsModule).Assembly);
