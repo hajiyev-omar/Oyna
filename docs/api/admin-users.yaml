@@ -18,9 +18,10 @@ info:
     **Player data** (`player`) comes from the profile. It is null while the user has no profile: show "—". `rating` is
     null and `isNew` true until 10 rated matches: show "Yeni". The photo: `GET /admin/players/{id}/photo` in `players.yaml`.
 
+    **"Matç" and "Gəlməmə"** of A-07 are `matches` and `noShows`, counted as in `history` of the card (A-08). Null without a profile: "—".
+
     **Not available yet.** These parts of the screens have no data, and the API does not send placeholders. Hide them
     or show "—":
-    - the columns "Matç" and "Gəlməmə" of A-07;
     - "captain" and "manager" next to the role (modules Matches and Fields);
     - a push or SMS about a warning or a block (module Notifications).
 
@@ -349,7 +350,7 @@ components:
         reason: { $ref: '#/components/schemas/Reason' }
     UserListItem:
       type: object
-      required: [id, number, phone, roles, status, blockedUntil, createdAt, player]
+      required: [id, number, phone, roles, status, blockedUntil, createdAt, player, matches, noShows]
       properties:
         id: { type: string, format: uuid }
         number: { type: integer, description: 'Short id for people, "ID 104882" on the screens. Use `id` in URLs.' }
@@ -361,6 +362,8 @@ components:
         blockedUntil: { type: [string, 'null'], format: date-time, description: 'With `Blocked`: null means permanent.' }
         createdAt: { type: string, format: date-time }
         player: { $ref: '#/components/schemas/Player' }
+        matches: { type: [integer, 'null'], description: 'Finished matches where the user had a place, no-shows included. Null without a profile.' }
+        noShows: { type: [integer, 'null'], description: Of all time. Null without a profile. }
     Player:
       description: Null while the user has no profile.
       oneOf:

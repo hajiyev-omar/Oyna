@@ -53,6 +53,7 @@ All requests go through the api/ layer; web uses RTK Query
 The dashboard and the menu badges (A-02): ../docs/api/dashboard.yaml.
 Championships and their games (A-11 to A-13, M-42 to M-45): ../docs/api/championships.yaml.
 Forum and its complaints (A-14, M-38 to M-41): ../docs/api/community.yaml.
+Calendar, own bookings, cancelling, closing time and prices (O-04 to O-06, O-10): ../docs/api/owner.yaml.
 Other endpoints have no contract yet: use mocks and do not invent final shapes.
 
 ## Design

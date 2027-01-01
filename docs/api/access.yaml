@@ -7,7 +7,7 @@ info:
 
     **Staff.** The owner adds a person by phone to one complex, as `Scanner` or `Manager`. The person signs in with the usual
     SMS code (`auth.yaml`); an account is created if there is none. The role `Staff` arrives a moment later: sign in, or
-    refresh once after a 401. Both roles can scan; managers get their own screens later. Removing works on the next request.
+    refresh once after a 401. Both roles can scan; managers also work with the calendar and own bookings (`owner.yaml`). Removing works on the next request.
 
     **Ticket.** Every player of a match has one. It needs a photo: until then `status` is `NoPhoto`. Load it as soon as the
     player is in the match and keep it on the phone: from then on it works without internet. Show the QR from `opensAt` to
@@ -57,8 +57,7 @@ info:
     field did not scan. A no-show also costs rating (`results.yaml`). `autoBlockNoShows` of them in 30 days block the player for 7 days (M-08b, `auth.yaml`).
 
     **Not available yet**, the API does not send placeholders:
-    - an SMS with a link (O-11, S-00) and "Yenidən göndər" (module Notifications);
-    - the screens of managers, the entries on O-05.
+    - an SMS with a link (O-11, S-00) and "Yenidən göndər" (module Notifications).
 
     **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
 servers:

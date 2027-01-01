@@ -21,7 +21,7 @@ info:
     **Not available yet**, the API does not send placeholders:
     - the tax-office check of the VÖEN, a push or SMS about the decision;
     - rating, reviews and complaints of a complex ("★ 4,8", "126 rəy");
-    - changes of an approved complex (the tab "Dəyişikliklər" of A-03, screens O-07 to O-10);
+    - changes of an approved complex (the tab "Dəyişikliklər" of A-03, screens O-07 to O-09; prices are in `owner.yaml`);
     - the card "Növbəti oyununuz" of M-11 (module Matches).
 
     **Finding a field** (M-11 to M-14). `GET /fields` is the list, `GET /fields/map` the points with the same filters,
@@ -676,7 +676,7 @@ components:
         indoor: { type: boolean }
         lengthMeters: { type: [integer, 'null'], minimum: 10, maximum: 150 }
         widthMeters: { type: [integer, 'null'], minimum: 10, maximum: 150 }
-        pricePerHourMinor: { type: integer, minimum: 100, maximum: 100000, multipleOf: 100, description: Whole AZN in qəpik. One price for every hour; the grid of O-10 comes later. }
+        pricePerHourMinor: { type: integer, minimum: 100, maximum: 100000, multipleOf: 100, description: Whole AZN in qəpik. One price for every hour; afterwards the owner changes the grid of O-10 (`owner.yaml`). }
     ApplicationForm:
       type: object
       properties:

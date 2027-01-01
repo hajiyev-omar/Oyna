@@ -1,0 +1,893 @@
+openapi: 3.1.0
+info:
+  title: Oyna — owner panel
+  version: 1.0.0
+  description: |
+    The calendar of a complex, own bookings, cancelling, closing time and prices (O-04, O-04b, O-05, O-05b, O-06, O-10).
+    Staff of a complex (O-11) is in `access.yaml`, the field application in `fields.yaml`.
+
+    **Who may do what.** Start with `GET /owner/workplaces`: it lists the complexes of the caller with `myRole`.
+
+    | | Owner | Manager | Scanner |
+    |---|---|---|---|
+    | calendar, numbers, a booking | yes | yes | no |
+    | create and cancel own bookings | yes | yes | no |
+    | cancel the booking of players, close time, prices | yes | no | no |
+
+    The rights of staff are read on every request, not from the token. For another complex, field, booking or closing the answer is
+    404, the same as for an id that does not exist. What the role does not allow at the own complex is 403 `Bookings.OwnerOnly`.
+    Without the role `Owner` or `Staff` it is 403 without a body.
+
+    **Working days.** A day is the working day of the complex: at Nəsimi Park (10:00–02:00) the hour 01:00 belongs to the evening before.
+    Times are with an offset; draw them in `timeZone`. Bookings start on the hour or the half hour and last 60 minutes or longer, so
+    draw them by time and not as cells of one hour.
+
+    **Held slots.** Count down from `holdExpiresAt` and `serverTime`. Who holds the slot is not told.
+
+    **One outcome.** Two people who cancel at the same time, also the captain and the gathering deadline: the first one decides, the
+    other gets 409 `Bookings.AlreadyCancelled` with `cancelledBy`. The same person repeating the request gets 204.
+
+    **What players see.** The match is `Cancelled` with `ByOwner` or `ByAdmin` and the reason in `cancelNote` (`matches.yaml`); for a closing
+    only its `reason`, never the comment. Nobody loses rating and nobody gets a no-show. There are no notifications yet: players see it
+    when they open the app, so do not promise "bildiriş gedəcək".
+
+    **Customers of own bookings.** Name, phone and note go only to the owner and the managers of that complex.
+
+    **Championship games** have an hour here, but it belongs to the admin of the championship: the owner can neither cancel nor close it. When
+    the admin moves the game out of a closed period, the hour is closed too.
+
+    **Hours without a price** are not for sale: players do not find them and cannot hold them, a game cannot be planned there. The
+    owner can still put an own booking there.
+
+    **Money** is in qəpik and is information only: it is paid at the field.
+
+    **`requestId`** is new for every form and the same for a repeat of it. A repeat answers with the first result and 200; with
+    other data it is 409 `Bookings.RequestPayloadMismatch`.
+
+    **Not available**, the API does not send placeholders. Hide it or show "—":
+    - corporate teams ("AzTech FC"), challenges ("Çağırış") and the team of a match;
+    - the rating of a complex: "Sizin reytinqinizdə" has nothing behind it, but every cancellation is recorded;
+    - whether anybody paid, and "Ödəniş" of O-04b: everything is paid at the field;
+    - "Başqa vaxt təklif et", "Kapitana platformada yazın", the bell.
+
+    **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
+servers:
+  - url: http://localhost:5010
+    description: Local development
+tags:
+  - name: owner-calendar
+    description: The owner and managers.
+  - name: owner-own-bookings
+    description: The owner and managers.
+  - name: owner-cancelling
+    description: Only the owner.
+  - name: owner-prices
+    description: Only the owner.
+  - name: admin-bookings
+    description: Role `Admin`. There is no screen for it.
+security:
+  - bearer: []
+paths:
+  /api/v1/owner/workplaces:
+    get:
+      tags: [owner-calendar]
+      operationId: listWorkplaces
+      summary: The complexes of the caller with the role there, by name
+      description: Own ones and those where the caller is a manager; hidden ones too. Empty for a scanner.
+      responses:
+        '200':
+          description: All of them.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, address, myRole, fields]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        address: { type: string }
+                        myRole: { type: string, enum: [Owner, Manager] }
+                        fields: { type: array, items: { $ref: '#/components/schemas/Field' }, description: In the order of the complex. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/NoRole' }
+  /api/v1/owner/complexes/{complexId}/calendar:
+    parameters:
+      - $ref: '#/components/parameters/ComplexId'
+    get:
+      tags: [owner-calendar]
+      operationId: getCalendar
+      summary: A day or a week of a complex with all its fields (O-04)
+      description: What is not in `entries` and not in `notForSale` is free ("Boş").
+      parameters:
+        - name: date
+          in: query
+          description: Working day, today by default. At most a year back and 180 days ahead.
+          schema: { type: string, format: date, examples: ['2026-12-31'] }
+        - name: view
+          in: query
+          description: '`Week` is from Monday to Sunday around `date`.'
+          schema: { type: string, enum: [Day, Week], default: Day }
+      responses:
+        '200':
+          description: The calendar.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Calendar' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ComplexNotFound' }
+  /api/v1/owner/complexes/{complexId}/numbers:
+    parameters:
+      - $ref: '#/components/parameters/ComplexId'
+    get:
+      tags: [owner-calendar]
+      operationId: getNumbers
+      summary: The four numbers above the calendar (O-04)
+      description: |
+        Always of today and of all fields of the complex, whatever day the calendar shows.
+
+        - **Bu gün bron**: matches, own bookings and championship games that start today. Held slots, cancelled bookings and closed time
+          do not count. `before` is the same for yesterday, only what was booked by this time yesterday.
+        - **Doluluq**: minutes of these bookings out of the minutes that are for sale or booked, without closed time. `before` by the
+          same rule. Show the difference in percentage points.
+        - **Gözlənilən gəlir**: prices of the matches and own bookings of today, also those that are over. Not of championship games: nobody
+          told us who pays for them. Nobody knows what was really paid.
+        - **Gəlməmə**: no-shows at this complex in matches since Monday. They are known 6 hours after a match.
+
+        A booking that was cancelled later is missing in `before` too.
+      responses:
+        '200':
+          description: The numbers.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Numbers' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ComplexNotFound' }
+  /api/v1/owner/bookings/{id}:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    get:
+      tags: [owner-calendar]
+      operationId: getOwnerBooking
+      summary: One booking with its players or its customer (O-05)
+      description: Cancelled ones too, with the players at the moment of cancelling.
+      responses:
+        '200':
+          description: The booking.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/BookingNotFound' }
+  /api/v1/owner/bookings/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      tags: [owner-cancelling]
+      operationId: cancelBooking
+      summary: Cancel the booking of players (O-05b)
+      description: |
+        Only before the start, and it cannot be undone. The match is cancelled a moment later, the slot is free at once. Players see
+        `reason`. Every cancellation is recorded for "Meydança ləğv etdi".
+      requestBody: { $ref: '#/components/requestBodies/Cancel' }
+      responses:
+        '204': { description: Cancelled. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/BookingNotFound' }
+        '409': { $ref: '#/components/responses/CannotCancel' }
+  /api/v1/owner/own-bookings/check:
+    post:
+      tags: [owner-own-bookings]
+      operationId: checkOwnBooking
+      summary: Which dates are free ("Yoxlama" of O-04b)
+      description: Saves nothing. Ask again when the field, the time, the length or the repeat changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OwnSlots' }
+            example: { fieldId: 5eed0000-0000-4000-8000-000000000102, startsAt: '2027-01-10T18:00:00+04:00', minutes: 60, weeks: 8 }
+      responses:
+        '200':
+          description: All dates, the first one is the start of the form.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [priceMinor, dates]
+                properties:
+                  priceMinor: { type: [integer, 'null'], format: int64, description: A suggestion for "Məbləğ" from the prices of the field. Null where an hour has no price. }
+                  dates: { type: array, items: { $ref: '#/components/schemas/OwnDate' } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/FieldNotFound' }
+  /api/v1/owner/own-bookings:
+    post:
+      tags: [owner-own-bookings]
+      operationId: createOwnBooking
+      summary: An own booking by phone or at the desk (O-04b)
+      description: |
+        Confirmed at once. Dates that are not free are not created: send them in `skip` as the check has shown them. The first date must
+        be free. If the free dates have changed since the check, nothing is saved and the answer is 409 `Bookings.DatesChanged` with the
+        new `dates`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/OwnSlots'
+                - type: object
+                  required: [requestId, customerName, priceMinor]
+                  properties:
+                    requestId: { type: string, format: uuid }
+                    customerName: { type: string, minLength: 2, maxLength: 60 }
+                    customerPhone: { type: [string, 'null'], pattern: '^\+994[0-9]{9}$' }
+                    priceMinor: { type: integer, format: int64, minimum: 0, maximum: 10000000, description: Of one date. }
+                    note: { type: [string, 'null'], maxLength: 500, description: '"Şərh (oyunçular görmür)".' }
+                    skip: { type: array, maxItems: 7, items: { type: string, format: date-time }, description: '`startsAt` of the dates that are not created.' }
+            example:
+              requestId: 0b6f3a52-4c1e-4f0a-9a57-0d3b5a1c7e11
+              fieldId: 5eed0000-0000-4000-8000-000000000102
+              startsAt: '2027-01-10T18:00:00+04:00'
+              minutes: 60
+              weeks: 8
+              customerName: Rauf Həsənov
+              customerPhone: '+994500001234'
+              priceMinor: 5500
+              note: Ofis komandası, daimi müştəri
+              skip: ['2027-01-24T18:00:00+04:00', '2027-02-07T18:00:00+04:00']
+      responses:
+        '201': { $ref: '#/components/responses/OwnSeries' }
+        '200': { $ref: '#/components/responses/OwnSeries' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/FieldNotFound' }
+        '409':
+          description: |
+            - `Bookings.SlotTaken` — the first date is not free
+            - `Bookings.DatesChanged` — with `dates`
+            - `Bookings.RequestPayloadMismatch`
+          content: &problem
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/owner/own-bookings/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      tags: [owner-own-bookings]
+      operationId: cancelOwnBooking
+      summary: Cancel an own booking (no screen yet)
+      description: Only dates that have not started. Not counted as "Meydança ləğv etdi". The customer is not in the app, so call them.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope]
+              properties:
+                scope: { type: string, enum: [This, ThisAndLater], description: '`ThisAndLater`: also all later dates of the same repeat.' }
+      responses:
+        '204': { description: Cancelled. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/BookingNotFound' }
+        '409': { $ref: '#/components/responses/CannotCancel' }
+  /api/v1/owner/closings/check:
+    post:
+      tags: [owner-cancelling]
+      operationId: checkClosing
+      summary: What is in the period ("Bu dövrdə 2 bron var" of O-06)
+      description: Saves nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClosingPeriod' }
+      responses:
+        '200':
+          description: By time.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [affected]
+                properties:
+                  affected: { type: array, items: { $ref: '#/components/schemas/Affected' } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/FieldNotFound' }
+  /api/v1/owner/closings:
+    post:
+      tags: [owner-cancelling]
+      operationId: createClosing
+      summary: Close a period of one field (O-06)
+      description: |
+        `Cancel` cancels the bookings that the check has shown with `canBeCancelled`: matches, held slots and own bookings. `Keep` closes
+        only the free hours. Games and what has started stay in both cases. When a booking that stayed is cancelled later, its hour is closed.
+
+        With `Cancel` send the ids that were on the screen in `cancelBookingIds`. If there is now a booking that was not shown, nothing is
+        saved and the answer is 409 `Bookings.PeriodChanged` with the new `affected`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ClosingPeriod'
+                - type: object
+                  required: [requestId, reason, bookings]
+                  properties:
+                    requestId: { type: string, format: uuid }
+                    reason: { $ref: '#/components/schemas/ClosingReason' }
+                    comment: { type: [string, 'null'], maxLength: 500, description: Players do not see it. }
+                    bookings: { type: string, enum: [Cancel, Keep] }
+                    cancelBookingIds: { type: array, maxItems: 1000, items: { type: string, format: uuid }, description: Empty for `Keep`. }
+      responses:
+        '201': { $ref: '#/components/responses/Closing' }
+        '200': { $ref: '#/components/responses/Closing' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/FieldNotFound' }
+        '409':
+          description: |
+            - `Bookings.AlreadyClosed` — a part of the period is closed already; undo that closing first
+            - `Bookings.PeriodChanged` — with `affected`
+            - `Bookings.RequestPayloadMismatch`
+          content: *problem
+  /api/v1/owner/closings/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: '`closing.id` of the calendar.'
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [owner-cancelling]
+      operationId: undoClosing
+      summary: Open the hours again (no screen yet)
+      description: Until the end of the period. Bookings that were cancelled do not come back. Safe to repeat.
+      responses:
+        '204': { description: The hours are free. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: '`Bookings.ClosingNotFound`'
+          content: *problem
+        '409':
+          description: '`Bookings.ClosingOver` — the period has ended.'
+          content: *problem
+  /api/v1/owner/complexes/{complexId}/prices:
+    parameters:
+      - $ref: '#/components/parameters/ComplexId'
+    get:
+      tags: [owner-prices]
+      operationId: getPrices
+      summary: The prices of all fields of a complex (O-10)
+      description: |
+        Every field is a full grid, all days with the same columns. The columns are cut at 12:00, 17:00 and 20:00 as on the screen, at the
+        opening hours and wherever a price changes.
+      responses:
+        '200': { $ref: '#/components/responses/Prices' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PricesForbidden' }
+        '404': { $ref: '#/components/responses/PricesNotFound' }
+    put:
+      tags: [owner-prices]
+      operationId: savePrices
+      summary: Save the prices of one or several fields ("Yadda saxla")
+      description: |
+        All fields together or none. `cells` is the whole grid of the field: an open hour that is missing or null is not for sale.
+        Bookings that exist keep their price.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fields]
+              properties:
+                fields:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [fieldId, version, cells]
+                    properties:
+                      fieldId: { type: string, format: uuid }
+                      version: { type: integer, description: From the last answer. }
+                      cells: { type: array, maxItems: 336, items: { $ref: '#/components/schemas/PriceCell' } }
+      responses:
+        '200': { $ref: '#/components/responses/Prices' }
+        '400':
+          description: |
+            - `Fields.PricesInvalid` — cells overlap or are outside the opening hours, or a price is not in whole AZN from 1 to 1000
+            - `Fields.NoPrices` — a field without any price
+            - `Validation.*`
+          content: *problem
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PricesForbidden' }
+        '404': { $ref: '#/components/responses/PricesNotFound' }
+        '409':
+          description: '`Fields.PricesChanged` — somebody saved in between, load the prices again.'
+          content: *problem
+  /api/v1/owner/complexes/{complexId}/prices/calculate:
+    parameters:
+      - $ref: '#/components/parameters/ComplexId'
+    post:
+      tags: [owner-prices]
+      operationId: calculatePrices
+      summary: '"Sürətli dəyişiklik": the new grid for the form'
+      description: |
+        Saves nothing: put the answer into the form and show "Saxlanılmamış dəyişiklik". Send the grid as it is in the form now.
+        - `WeekendPlus10`: Saturday and Sunday of this field, rounded to whole AZN, at most 1000. Twice is 10% twice.
+        - `CopyToAll` ("Hamısına tətbiq et"): this grid for every field of the complex.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fieldId, change, cells]
+              properties:
+                fieldId: { type: string, format: uuid }
+                change: { type: string, enum: [WeekendPlus10, CopyToAll] }
+                cells: { type: array, maxItems: 336, items: { $ref: '#/components/schemas/PriceCell' } }
+      responses:
+        '200':
+          description: Only the fields that change.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fields]
+                properties:
+                  fields:
+                    type: array
+                    items:
+                      type: object
+                      required: [fieldId, cells]
+                      properties:
+                        fieldId: { type: string, format: uuid }
+                        cells: { type: array, items: { $ref: '#/components/schemas/PriceCell' } }
+        '400':
+          description: '`Fields.PricesInvalid`, `Validation.*`'
+          content: *problem
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/PricesForbidden' }
+        '404': { $ref: '#/components/responses/PricesNotFound' }
+  /api/v1/admin/bookings/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      tags: [admin-bookings]
+      operationId: cancelBookingAsAdmin
+      summary: Cancel one booking of any complex
+      description: |
+        Also an own booking of an owner, but not a championship game: move that one in `championships.yaml`. Only before the start. Players see
+        `reason`. A line in the log: who, when, why.
+      requestBody: { $ref: '#/components/requestBodies/Cancel' }
+      responses:
+        '204': { description: Cancelled. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: The caller does not have the role `Admin` (no body). }
+        '404': { $ref: '#/components/responses/BookingNotFound' }
+        '409': { $ref: '#/components/responses/CannotCancel' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    ComplexId:
+      name: complexId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    BookingId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  requestBodies:
+    Cancel:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [reason]
+            properties:
+              reason: { type: string, minLength: 3, maxLength: 500, description: Players see it. }
+          example: { reason: Meydançada su borusu partlayıb }
+  responses:
+    Unauthorized: { description: 'No, expired or ended access token (no body). Refresh once and retry.' }
+    NoRole: { description: The caller has neither the role `Owner` nor `Staff` (no body). }
+    Forbidden:
+      description: '`Bookings.OwnerOnly` — the role at this complex does not allow it. Without the roles `Owner` and `Staff` there is no body.'
+      content: *problem
+    ValidationError:
+      description: |
+        `Validation.*`, and for times:
+        - `Bookings.InvalidPeriod` — not on the half hour, too short or too long
+        - `Bookings.InThePast`
+        - `Bookings.TooFarAhead`
+        - `Bookings.OutsideOpeningHours` — the first date of an own booking
+      content: *problem
+    ComplexNotFound:
+      description: '`Bookings.ComplexNotFound` — no such complex of the caller.'
+      content: *problem
+    FieldNotFound:
+      description: '`Bookings.FieldNotFound` — no such field of the caller.'
+      content: *problem
+    BookingNotFound:
+      description: '`Bookings.BookingNotFound` — no such booking, for an owner or a manager also one at another complex.'
+      content: *problem
+    CannotCancel:
+      description: |
+        - `Bookings.AlreadyCancelled` — by somebody else, with `cancelledBy`; or the hold has run out
+        - `Bookings.AlreadyStarted` — it has started or is over
+        - `Bookings.ChampionshipGame` — only the admin of the championship can move it
+        - `Bookings.WrongKind` — an own booking on the address for players' bookings, or the other way round
+      content: *problem
+    PricesForbidden: { description: The caller does not have the role `Owner` (no body). }
+    PricesNotFound:
+      description: '`Fields.ComplexNotFound` or `Fields.FieldNotFound` — nothing like that of the caller.'
+      content: *problem
+    OwnSeries:
+      description: 201 for a new booking, 200 for a repeat of the same `requestId`.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [seriesId, bookings]
+            properties:
+              seriesId: { type: string, format: uuid }
+              bookings:
+                type: array
+                items:
+                  type: object
+                  required: [id, number, startsAt, endsAt]
+                  properties:
+                    id: { type: string, format: uuid }
+                    number: { $ref: '#/components/schemas/BookingNumber' }
+                    startsAt: { type: string, format: date-time }
+                    endsAt: { type: string, format: date-time }
+    Closing:
+      description: 201 for a new closing, 200 for a repeat of the same `requestId`.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id, startsAt, endsAt, cancelled, stayed]
+            properties:
+              id: { type: string, format: uuid }
+              startsAt: { type: string, format: date-time }
+              endsAt: { type: string, format: date-time }
+              cancelled: { type: integer, description: How many bookings were cancelled. }
+              stayed: { type: integer, description: How many bookings in the period stayed. }
+    Prices:
+      description: The prices of all fields of the complex.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [fields]
+            properties:
+              fields:
+                type: array
+                description: In the order of the complex.
+                items:
+                  type: object
+                  required: [id, name, format, capacity, version, cells]
+                  properties:
+                    id: { type: string, format: uuid }
+                    name: { type: string }
+                    format: { type: string }
+                    capacity: { type: integer, description: 'Players of a match, "60 AZN / 10 = 6 AZN".' }
+                    version: { type: integer, description: Send it back when saving. }
+                    cells:
+                      type: array
+                      description: Monday first, then by time.
+                      items:
+                        allOf:
+                          - $ref: '#/components/schemas/PriceCell'
+                          - type: object
+                            required: [isOpen]
+                            properties:
+                              isOpen: { type: boolean, description: False when the complex is closed on that day at that time. Do not send such a cell back. }
+  schemas:
+    Field:
+      type: object
+      required: [id, name, format]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, examples: ['Meydança №1'] }
+        format: { type: string, enum: [5x5, 6x6, 7x7, 8x8, 11x11] }
+    Period:
+      type: object
+      required: [startsAt, endsAt]
+      properties:
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+    BookingNumber:
+      type: integer
+      format: int64
+      description: For people, "#B-88214". Use `id` in URLs.
+    Calendar:
+      type: object
+      required: [complexId, timeZone, from, to, fields, serverTime]
+      properties:
+        complexId: { type: string, format: uuid }
+        timeZone: { type: string, examples: [Asia/Baku] }
+        from: { type: string, format: date }
+        to: { type: string, format: date, description: The last day. }
+        fields:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Field'
+              - type: object
+                required: [days]
+                properties:
+                  days:
+                    type: array
+                    items:
+                      type: object
+                      required: [date, opensAt, closesAt, notForSale, entries]
+                      properties:
+                        date: { type: string, format: date }
+                        opensAt: { type: [string, 'null'], format: date-time, description: Null when the complex is closed on that day. }
+                        closesAt: { type: [string, 'null'], format: date-time }
+                        notForSale: { type: array, items: { $ref: '#/components/schemas/Period' }, description: Open hours without a price. They can lie under an entry. }
+                        entries: { type: array, items: { $ref: '#/components/schemas/Entry' }, description: By time. }
+        serverTime: { type: string, format: date-time }
+    Entry:
+      type: object
+      required: [state, bookingId, startsAt, endsAt, priceMinor, holdExpiresAt, match, own, closing, game]
+      properties:
+        state:
+          type: string
+          enum: [Held, Gathering, Confirmed, Own, Closed, Game]
+          description: |
+            `Held` — "Saxlanılır". `Gathering` — "Oyunçular toplanır": there are free places and the deadline has not passed. `Confirmed` —
+            "Təsdiqlənib", also when it is over. `Own` — "Öz bronunuz". `Closed` — "Bağlı", a piece of a closing between the bookings.
+            `Game` — a championship game.
+        bookingId: { type: [string, 'null'], format: uuid, description: Null for `Closed`. }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        priceMinor: { type: [integer, 'null'], format: int64, description: Null for `Closed`. }
+        holdExpiresAt: { type: [string, 'null'], format: date-time, description: Only for `Held`. }
+        match:
+          description: For `Gathering` and `Confirmed`. Null for a moment while the match is being saved.
+          oneOf:
+            - type: object
+              required: [captainName, takenSeats, capacity, gatheringDeadline, entered]
+              properties:
+                captainName: { type: string }
+                takenSeats: { type: integer }
+                capacity: { type: integer }
+                gatheringDeadline: { type: string, format: date-time, description: '"18:00-dək".' }
+                entered: { type: integer, description: '"10/10 keçib": players who were let in. Show it when it is not 0.' }
+            - type: 'null'
+        own:
+          oneOf:
+            - type: object
+              required: [customerName, isRepeated]
+              properties:
+                customerName: { type: string }
+                isRepeated: { type: boolean }
+            - type: 'null'
+        closing:
+          oneOf:
+            - type: object
+              required: [id, reason, comment]
+              properties:
+                id: { type: string, format: uuid }
+                reason: { $ref: '#/components/schemas/ClosingReason' }
+                comment: { type: [string, 'null'] }
+            - type: 'null'
+        game: { $ref: '#/components/schemas/Game' }
+    Game:
+      description: Null unless it is a championship game.
+      oneOf:
+        - type: object
+          required: [championshipName, teamA, teamB]
+          properties:
+            championshipName: { type: string }
+            teamA: { type: [string, 'null'], description: Null while it is not known. }
+            teamB: { type: [string, 'null'] }
+        - type: 'null'
+    Numbers:
+      type: object
+      required: [date, bookings, occupancyPercent, expectedIncomeMinor, noShows, serverTime]
+      properties:
+        date: { type: string, format: date, description: Today. }
+        bookings:
+          type: object
+          required: [value, before]
+          properties:
+            value: { type: integer }
+            before: { type: integer, description: '"+2 dünənə görə" is `value - before`.' }
+        occupancyPercent:
+          type: object
+          required: [value, before]
+          properties:
+            value: { type: [integer, 'null'], description: Null when nothing is for sale on that day. }
+            before: { type: [integer, 'null'] }
+        expectedIncomeMinor: { type: integer, format: int64 }
+        noShows:
+          type: object
+          required: [value, since]
+          properties:
+            value: { type: integer }
+            since: { type: string, format: date, description: Monday of this week. }
+        serverTime: { type: string, format: date-time }
+    Booking:
+      type: object
+      required: [id, number, kind, status, complexId, complexName, field, startsAt, endsAt, priceMinor, holdExpiresAt, canCancel, cancelled, match, own, game, serverTime]
+      properties:
+        id: { type: string, format: uuid }
+        number: { $ref: '#/components/schemas/BookingNumber' }
+        kind: { type: string, enum: [Match, Own, Game] }
+        status: { type: string, enum: [Held, Confirmed, Completed, Expired, Cancelled] }
+        complexId: { type: string, format: uuid }
+        complexName: { type: string }
+        field: { $ref: '#/components/schemas/Field' }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        priceMinor: { type: integer, format: int64 }
+        holdExpiresAt: { type: [string, 'null'], format: date-time, description: Only for `Held`. }
+        canCancel: { type: boolean, description: The caller may cancel it now. }
+        cancelled:
+          description: Null unless the status is `Cancelled`.
+          oneOf:
+            - type: object
+              required: [cancelledBy, at, note]
+              properties:
+                cancelledBy: { $ref: '#/components/schemas/CancelledBy' }
+                at: { type: string, format: date-time }
+                note: { type: [string, 'null'], description: The reason that the owner or the admin wrote. }
+            - type: 'null'
+        match:
+          description: Null for a hold and for the other kinds.
+          oneOf:
+            - type: object
+              required: [id, captain, takenSeats, capacity, gathering, entryOpensAt, players]
+              properties:
+                id: { type: string, format: uuid }
+                captain:
+                  type: object
+                  required: [name, phone, rating, isNew]
+                  properties:
+                    name: { type: string }
+                    phone: { type: [string, 'null'], description: 'Always masked, "+994 50 ••• •• 67".' }
+                    rating: { type: [integer, 'null'], description: 'Null while `isNew`: show "Yeni".' }
+                    isNew: { type: boolean }
+                takenSeats: { type: integer }
+                capacity: { type: integer, description: '"Oyunçu başına" is `priceMinor / capacity`, "təxminən".' }
+                gathering:
+                  type: object
+                  required: [deadline, isOver]
+                  properties:
+                    deadline: { type: string, format: date-time }
+                    isOver: { type: boolean }
+                entryOpensAt: { type: string, format: date-time }
+                players:
+                  type: array
+                  description: By place, the captain among them. All of them have joined ("Qoşulub").
+                  items:
+                    type: object
+                    required: [id, name, isCaptain, entry, isNoShow]
+                    properties:
+                      id: { type: string, format: uuid }
+                      name: { type: string }
+                      isCaptain: { type: boolean }
+                      entry:
+                        description: Null while staff have not let the player in.
+                        oneOf:
+                          - type: object
+                            required: [at, method]
+                            properties:
+                              at: { type: string, format: date-time }
+                              method: { type: string, enum: [Qr, Manual] }
+                          - type: 'null'
+                      isNoShow: { type: boolean, description: Known 6 hours after the match. }
+            - type: 'null'
+        own:
+          description: Null unless it is an own booking.
+          oneOf:
+            - type: object
+              required: [seriesId, customerName, customerPhone, note, later]
+              properties:
+                seriesId: { type: string, format: uuid }
+                customerName: { type: string }
+                customerPhone: { type: [string, 'null'] }
+                note: { type: [string, 'null'] }
+                later: { type: integer, description: Later dates of the same repeat that are not cancelled. }
+            - type: 'null'
+        game: { $ref: '#/components/schemas/Game' }
+        serverTime: { type: string, format: date-time }
+    CancelledBy:
+      type: string
+      enum: [ByCaptain, NotGathered, ByOwner, ByAdmin]
+      description: '`ByOwner` is also a manager for an own booking.'
+    OwnSlots:
+      type: object
+      required: [fieldId, startsAt, minutes]
+      properties:
+        fieldId: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time, description: 'The first date: on the hour or the half hour, from the current half hour on and at most 60 days ahead.' }
+        minutes: { type: integer, minimum: 60, maximum: 720, multipleOf: 30 }
+        weeks: { type: integer, minimum: 1, maximum: 8, default: 1, description: 'How many dates, one a week. 1 is no repeat.' }
+    OwnDate:
+      type: object
+      required: [startsAt, endsAt, problem]
+      properties:
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        problem:
+          type: [string, 'null']
+          enum: [Taken, Closed, OutsideOpeningHours, null]
+          description: 'Null: free.'
+    ClosingPeriod:
+      type: object
+      required: [fieldId, startsAt, endsAt]
+      properties:
+        fieldId: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time, description: 'On the hour or the half hour, from the current half hour on.' }
+        endsAt: { type: string, format: date-time, description: At most 180 days ahead. }
+    ClosingReason:
+      type: string
+      enum: [Repair, OwnUse, Other]
+      description: '"Təmir", "Öz bronumuz", "Digər". Players of a cancelled match see it.'
+    Affected:
+      type: object
+      required: [bookingId, kind, startsAt, endsAt, canBeCancelled, stays, captainName, players, customerName, customerPhone, game]
+      properties:
+        bookingId: { type: string, format: uuid }
+        kind: { type: string, enum: [Held, Match, Own, Game] }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        canBeCancelled: { type: boolean }
+        stays: { type: [string, 'null'], enum: [Game, Started, null], description: Why it stays with `Cancel` too. }
+        captainName: { type: [string, 'null'] }
+        players: { type: [integer, 'null'], description: '"14 oyunçu".' }
+        customerName: { type: [string, 'null'], description: 'Of an own booking. Nobody tells the customer, so show the phone.' }
+        customerPhone: { type: [string, 'null'] }
+        game: { $ref: '#/components/schemas/Game' }
+    PriceCell:
+      type: object
+      required: [day, from, to, pricePerHourMinor]
+      properties:
+        day: { type: string, enum: [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday], description: The working day; 01:00 belongs to the evening before. }
+        from: { type: string, examples: ['20:00'], description: On the clock of the field. }
+        to: { type: string, examples: ['24:00'], description: Up to 06:00 is the next day. }
+        pricePerHourMinor: { type: [integer, 'null'], minimum: 100, maximum: 100000, multipleOf: 100, description: Whole AZN in qəpik. Null is not for sale. }
+    Problem:
+      type: object
+      required: [title, status, code]
+      properties:
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string, description: English text for developers. }
+        code: { type: string, description: Stable; localise by it. }
+        cancelledBy: { $ref: '#/components/schemas/CancelledBy' }
+        dates: { type: array, items: { $ref: '#/components/schemas/OwnDate' }, description: '`Bookings.DatesChanged`.' }
+        affected: { type: array, items: { $ref: '#/components/schemas/Affected' }, description: '`Bookings.PeriodChanged`.' }

@@ -49,8 +49,10 @@ info:
 
     **Not available yet**, the API does not send placeholders. Hide it or show "—":
     - matches of teams against teams (M-33 to M-34b), stars and reviews, the number of played matches;
-    - every notification, also "Xatırlat" of M-18: players see changes when they open the app;
-    - cancelling by the owner of the field.
+    - every notification, also "Xatırlat" of M-18: players see changes when they open the app.
+
+    **Cancelled by the field** (`owner.yaml`): `cancelReason` is `ByOwner` or `ByAdmin` as before, and the match page says why in
+    `cancelNote` or `closingReason`. Nobody loses rating and nobody gets a no-show. Show an unknown value of these enums as no reason.
 
     **Errors** are `application/problem+json` with a stable `code`; clients localise by `code`.
 servers:
@@ -924,11 +926,13 @@ components:
         nextCursor: { $ref: '#/components/schemas/NextCursor' }
     Match:
       type: object
-      required: [id, status, cancelReason, startsAt, endsAt, field, capacity, takenSeats, priceMinor, access, ratingMin, ratingMax, neededPosition, gathering, freeLeaveUntil, entryOpensAt, players, split, me, serverTime]
+      required: [id, status, cancelReason, cancelNote, closingReason, startsAt, endsAt, field, capacity, takenSeats, priceMinor, access, ratingMin, ratingMax, neededPosition, gathering, freeLeaveUntil, entryOpensAt, players, split, me, serverTime]
       properties:
         id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/Status' }
         cancelReason: { $ref: '#/components/schemas/CancelReason' }
+        cancelNote: { type: [string, 'null'], description: 'What the owner or the admin wrote, "Meydançada su borusu partlayıb". Plain text. Null for other reasons and for a closing.' }
+        closingReason: { type: [string, 'null'], enum: [Repair, OwnUse, Other, null], description: 'The owner has closed this time: "Təmir", "Öz bronumuz", "Digər". Only with `ByOwner`.' }
         startsAt: { type: string, format: date-time }
         endsAt: { type: string, format: date-time }
         field: { $ref: '#/components/schemas/Field' }
