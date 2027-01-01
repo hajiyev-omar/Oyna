@@ -78,6 +78,20 @@ internal sealed class HourPriceConfiguration : IEntityTypeConfiguration<HourPric
     }
 }
 
+internal sealed class PriceChangeConfiguration : IEntityTypeConfiguration<PriceChange>
+{
+    public void Configure(EntityTypeBuilder<PriceChange> builder)
+    {
+        // Append-only by tr_price_changes_append_only, see the migration.
+        builder.ToTable("price_changes");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).ValueGeneratedNever();
+        builder.Property(c => c.Before).HasColumnType("jsonb").IsRequired();
+        builder.Property(c => c.After).HasColumnType("jsonb").IsRequired();
+        builder.HasOne<Field>().WithMany().HasForeignKey(c => c.FieldId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 internal sealed class ComplexPhotoConfiguration : IEntityTypeConfiguration<ComplexPhoto>
 {
     public void Configure(EntityTypeBuilder<ComplexPhoto> builder)

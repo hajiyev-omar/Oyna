@@ -150,6 +150,9 @@ internal sealed class Field
 
     public int? WidthMeters { get; init; }
 
+    /// <summary>Grows with every saved change of the prices: a form that was opened before cannot overwrite it.</summary>
+    public int PricesVersion { get; init; }
+
     public List<HourPrice> Prices { get; init; } = [];
 }
 

@@ -296,6 +296,10 @@ namespace Fields.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("position");
 
+                    b.Property<int>("PricesVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("prices_version");
+
                     b.Property<string>("Surface")
                         .IsRequired()
                         .HasColumnType("text")
@@ -477,6 +481,43 @@ namespace Fields.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Fields.Domain.PriceChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("After")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("after");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("Before")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("before");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by");
+
+                    b.Property<Guid>("FieldId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("field_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_price_changes");
+
+                    b.HasIndex("FieldId")
+                        .HasDatabaseName("ix_price_changes_field_id");
+
+                    b.ToTable("price_changes", "fields");
+                });
+
             modelBuilder.Entity("Fields.Domain.AdminAction", b =>
                 {
                     b.HasOne("Fields.Domain.FieldApplication", null)
@@ -549,6 +590,16 @@ namespace Fields.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_opening_hours_complexes_complex_id");
+                });
+
+            modelBuilder.Entity("Fields.Domain.PriceChange", b =>
+                {
+                    b.HasOne("Fields.Domain.Field", null)
+                        .WithMany()
+                        .HasForeignKey("FieldId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_price_changes_fields_field_id");
                 });
 
             modelBuilder.Entity("Fields.Domain.Complex", b =>

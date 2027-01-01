@@ -2,7 +2,7 @@ using SharedKernel;
 
 namespace Fields.Domain;
 
-/// <summary>Codes are part of docs/api/fields.yaml: change them there first.</summary>
+/// <summary>Codes are part of docs/api/fields.yaml and owner.yaml: change them there first.</summary>
 internal static class FieldsErrors
 {
     public static readonly Error ApplicationNotFound = Error.NotFound("Fields.ApplicationNotFound", "No such application.");
@@ -26,6 +26,13 @@ internal static class FieldsErrors
     public static readonly Error ComplexNotFound = Error.NotFound("Fields.ComplexNotFound", "No such complex.");
 
     public static readonly Error FieldNotFound = Error.NotFound("Fields.FieldNotFound", "No such field.");
+
+    public static readonly Error PricesInvalid = Error.Problem(
+        "Fields.PricesInvalid", "Cells overlap or are outside the opening hours, or a price is not in whole AZN from 1 to 1000.");
+
+    public static readonly Error NoPrices = Error.Problem("Fields.NoPrices", "A field needs at least one hour with a price.");
+
+    public static readonly Error PricesChanged = Error.Conflict("Fields.PricesChanged", "Somebody has changed the prices. Load them again.");
 
     public static Error ApplicationIncomplete(IReadOnlyList<string> missing) =>
         Error.Problem("Fields.ApplicationIncomplete", "The application is not complete.").WithDetail("missing", missing);

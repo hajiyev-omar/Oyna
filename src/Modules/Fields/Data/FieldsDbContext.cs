@@ -17,6 +17,8 @@ internal sealed class FieldsDbContext(DbContextOptions<FieldsDbContext> options)
 
     public DbSet<HourPrice> HourPrices => Set<HourPrice>();
 
+    public DbSet<PriceChange> PriceChanges => Set<PriceChange>();
+
     public DbSet<ComplexPhoto> ComplexPhotos => Set<ComplexPhoto>();
 
     public DbSet<AdminAction> AdminActions => Set<AdminAction>();
